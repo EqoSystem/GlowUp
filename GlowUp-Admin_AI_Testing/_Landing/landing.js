@@ -1,8 +1,9 @@
 // GlowUp landing page. Plain script, no Firebase: this page only shows the app.
 
-// TODO: paste the app's download link here (for example a GitHub Release .apk link).
-// While it is empty, the Download buttons show "Coming soon" instead.
-const DOWNLOAD_URL = "";
+// The app's download: the file GlowUp.apk of the NEWEST GitHub Release. "latest" always points to the newest release,
+// so this link (and the QR code drawn from it) never changes: a new version only needs `npm run release`.
+// Emptying it brings back the "Coming soon" note and hides the QR code.
+const DOWNLOAD_URL = "https://github.com/EqoSystem/GlowUp/releases/latest/download/GlowUp.apk";
 
 // ---- Theme: same saved setting ("glowup.theme") as the admin pages ----
 (function themeSwitch() {
@@ -41,6 +42,8 @@ const DOWNLOAD_URL = "";
         if (DOWNLOAD_URL) {
             btn.href = DOWNLOAD_URL;
             btn.setAttribute("rel", "noopener");
+            const hint = document.getElementById("installHint");
+            if (hint) hint.hidden = false;
             return;
         }
         btn.addEventListener("click", e => {
@@ -49,6 +52,33 @@ const DOWNLOAD_URL = "";
             note.hidden = false;
         });
     });
+})();
+
+// ---- QR code of the download link (wide screens only: on a phone the button is right there) ----
+// Same library the admin site loads for "Use my phone" (_Shared/phoneLink.js); jsdelivr is allowed by the site's CSP.
+(function qrCard() {
+    const card = document.getElementById("downloadQr");
+    if (!card) return;
+    if (!DOWNLOAD_URL) { card.hidden = true; return; }
+    if (matchMedia("(max-width: 760px)").matches) return;            // phones: hidden by the CSS, library not loaded
+    // The card's space is kept from the start (no jump of the button); the code fades in once drawn.
+    // If the library does not load, the card is taken away and the button still works.
+    const giveUp = () => { card.hidden = true; };
+    const draw = () => {
+        try {
+            const qr = window.qrcode(0, "M");
+            qr.addData(DOWNLOAD_URL); qr.make();
+            card.querySelector(".lp-qr-code").innerHTML = qr.createSvgTag({ cellSize: 4, margin: 2, scalable: true });
+            card.classList.add("ready");
+        } catch (e) { giveUp(); }
+    };
+    if (window.qrcode) { draw(); return; }
+    const s = document.createElement("script");
+    s.src = "https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js";
+    s.async = true; s.crossOrigin = "anonymous";
+    s.onload = draw; s.onerror = giveUp;
+    setTimeout(() => { if (!card.classList.contains("ready")) giveUp(); }, 10000);   // a very slow network: stop waiting
+    document.head.appendChild(s);
 })();
 
 // ---- Entrance: each block fades in and rises slightly when it scrolls into view ----

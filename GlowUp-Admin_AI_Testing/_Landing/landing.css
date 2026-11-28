@@ -214,6 +214,20 @@ body.landing::before {
 }
 .lp-end h2 { font-size: clamp(calc(22 * var(--u)), 2vw + calc(10 * var(--u)), calc(30 * var(--u))); }
 .lp-end > p:not(.lp-note) { margin: calc(8 * var(--u)) 0 calc(20 * var(--u)); }
+/* button and QR side by side; the QR card only on wide screens (on a phone the button is right there) */
+.lp-get { display: flex; align-items: flex-end; justify-content: center; gap: calc(28 * var(--u)); }   /* hint and QR caption on one line */
+.lp-get-main { display: flex; flex-direction: column; align-items: center; }
+.lp-install { white-space: nowrap; }
+.lp-qr { margin: 0; display: flex; flex-direction: column; align-items: center; gap: calc(8 * var(--u)); }
+.lp-qr[hidden] { display: none; }
+.lp-qr-code {
+    width: calc(120 * var(--u)); height: calc(120 * var(--u)); padding: calc(6 * var(--u));
+    background: #fff; border-radius: calc(12 * var(--u)); border: 1px solid var(--border);   /* white in dark theme too, so it scans */
+}
+.lp-qr-code svg { display: block; width: 100%; height: 100%; }
+.lp-qr .lp-qr-code svg, .lp-qr figcaption { opacity: 0; transition: opacity .4s ease-out; }   /* box reserved, content fades in */
+.lp-qr.ready .lp-qr-code svg, .lp-qr.ready figcaption { opacity: 1; }
+.lp-qr figcaption { font-size: var(--fs-sm); color: var(--muted); white-space: nowrap; }
 
 /* ---------- Footer ---------- */
 .lp-foot {
@@ -232,6 +246,7 @@ body.landing::before {
 .js .reveal.done { transition: border-color .25s, transform .25s var(--ease); }
 @media (prefers-reduced-motion: reduce) {
     .js .reveal { opacity: 1; transform: none; transition: none; }
+    .lp-qr .lp-qr-code svg, .lp-qr figcaption { transition: none; }
     .scan-line { animation: none; top: 50%; }
 }
 
@@ -245,6 +260,7 @@ body.landing::before {
     .lp-float { display: none; }
 }
 @media (max-width: 760px) {
+    .lp-qr { display: none; }                      /* on a phone the Download button is right there */
     .lp-menu-btn { display: grid; }
     .lp-tools { margin-left: auto; }
     .lp-nav {

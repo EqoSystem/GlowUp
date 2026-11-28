@@ -4,6 +4,7 @@
   "description": "Convenience scripts for the checks of the GlowUp repository. The Unity app itself is built with Unity; there is nothing to install here.",
   "scripts": {
     "dev": "node GlowUp-Admin_AI_Testing/tools/devServer.mjs",
+    "release": "node tools/releaseApk.mjs",
     "test": "node GlowUp-Admin_AI_Testing/tests/run-all.mjs",
     "test:rules": "npm --prefix GlowUp-Admin_AI_Testing/tests/rules test",
     "emulators": "npm --prefix GlowUp-Admin_AI_Testing/tests/rules run emulators",

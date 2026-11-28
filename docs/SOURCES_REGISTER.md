@@ -62,6 +62,8 @@ before it goes into the paper.
 | ZXing and Tesseract.js (in the browser) | Barcode and label reading on the website | Foreign | Apache 2.0 (from memory) | From memory |
 | Android document picker (`ACTION_OPEN_DOCUMENT`) | "Import file" on the staff scanner: only the chosen file is handed over, no storage permission | Foreign (Google) | Android platform API | Project record |
 | Office Open XML (.docx, .xlsx) and PDF text streams, read with .NET `System.IO.Compression` | "Import file": product lists from Word, Excel and text PDFs (a scanned PDF has no text and is refused) | Standards (ECMA-376, ISO 32000), written from memory | Open formats | Not checked against the standards text |
+| GitHub Releases (repository `EqoSystem/GlowUp`, public) | Hosting the Android app download: the landing page's Download button and QR code link to `releases/latest/download/GlowUp.apk`; published with `npm run release` (`tools/releaseApk.mjs`, GitHub CLI) | Foreign | GitHub terms; free for public repositories | Project record (repository is public, account can push: checked 28 Nov 2026) |
+| qrcode-generator 1.4.4 (Kazuhiko Arase, loaded from cdn.jsdelivr.net) | QR codes: "Use my phone" (`_Shared/phoneLink.js`) and the landing page's download QR (`_Landing/landing.js`) | Foreign | MIT (from memory) | From memory |
 
 ## E. Related literature and studies, 2024 to now (found by web search, 24 and 25 Nov 2026)
 
@@ -160,6 +162,7 @@ These study AI crawlers and web publishers in general, NOT cosmetic brand sites.
 - Philippine study on any of the above: none found.
 
 ## F. Changes to this register
+- 28 Nov 2026: rows for GitHub Releases (app download) and qrcode-generator (already used by "Use my phone", now also the landing page QR).
 - 25 Nov 2026 (later): studies from 2023 and earlier removed from sections E and G (owner's rule: 2024 or later). Laws and standards in section B stay.
 - 25 Nov 2026: section G added (panel questions: batch upload, many websites, blocked bots, label reading, gaps). Paper not edited.
 - 24 Nov 2026: created. Covers everything added up to app v0.98.5 and the website deploy of 24 Nov 2026, plus the Sensitive reactions work.
