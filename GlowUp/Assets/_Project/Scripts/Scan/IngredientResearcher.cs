@@ -75,7 +75,7 @@ namespace GlowUp.Scan
             List<string> unknown = Unknown(labelNames).Take(Mathf.Max(1, MaximumPerScan)).ToList();
             if (unknown.Count == 0) return 0;
 
-            string apiKey = GlowUp.Security.SecureProfileStore.GetApiKey();
+            string apiKey = GlowUp.Security.AiProxy.ServerHeldKey;
             if (string.IsNullOrEmpty(apiKey)) return 0;
 
             say?.Invoke(unknown.Count == 1 ? "Looking up 1 ingredient we have not seen before" : $"Looking up {unknown.Count} ingredients we have not seen before");

@@ -28,7 +28,7 @@ namespace GlowUp.Scan
         public static bool SearchTheWeb = true;
 
         static GeminiApiConfig ActiveConfig => Config != null ? Config : ScanAnalysisPipeline.AiConfig;
-        static string Key => GlowUp.Security.SecureProfileStore.GetApiKey();
+        static string Key => GlowUp.Security.AiProxy.ServerHeldKey;
         public static bool Available => ActiveConfig != null && !string.IsNullOrEmpty(Key);
 
         // =====================================================================================

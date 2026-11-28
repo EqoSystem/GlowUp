@@ -52,7 +52,7 @@ public class ProductScanner : MonoBehaviour
     void Start()
     {
         // Initialize the GeminiApiClient using the ScriptableObject config and secure store key
-        string apiKey = GlowUp.Security.SecureProfileStore.GetApiKey();
+        string apiKey = GlowUp.Security.AiProxy.ServerHeldKey;
         if (apiConfig != null)
         {
             client = new GeminiApiClient(apiConfig, apiKey);

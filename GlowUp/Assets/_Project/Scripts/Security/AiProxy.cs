@@ -15,6 +15,14 @@ namespace GlowUp.Security
     {
         public const string Endpoint = "https://glowupapp.xyz/api/app-ai";
 
+        /// <summary>
+        /// Stands in for the old "API key" argument (28 November 2026). The real AI key lives only on the server, so the app
+        /// holds none: the AI clients still check that a key is "set" before they try, and this non-empty marker passes that
+        /// check. It replaces SecureProfileStore.GetApiKey(), a file kept out of Git, so the project now builds on any PC and
+        /// the Gemini key is no longer compiled into the APK. Nothing sends this value anywhere.
+        /// </summary>
+        public const string ServerHeldKey = "server-held";
+
         /// <summary>The address for one model of the configured model chain.</summary>
         public static string Url(string model) => Endpoint + "?model=" + UnityWebRequest.EscapeURL(model ?? "");
 
