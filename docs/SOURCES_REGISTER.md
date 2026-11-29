@@ -162,6 +162,7 @@ These study AI crawlers and web publishers in general, NOT cosmetic brand sites.
 - Philippine study on any of the above: none found.
 
 ## F. Changes to this register
+- 29 Nov 2026: Add Product form reads a pasted ingredient label by itself (`_Shared/ingredientPaste.js`: headings, "May contain" lists, 1,2-Hexanediol, footnotes) and, on Save, adds the names the Curator does not know as Pending Curator entries using the existing PubChem row and the built-in rules (`draftIngredient.js`, as Search and import does). No new source; no risk level is set automatically.
 - 28 Nov 2026: rows for GitHub Releases (app download) and qrcode-generator (already used by "Use my phone", now also the landing page QR).
 - 25 Nov 2026 (later): studies from 2023 and earlier removed from sections E and G (owner's rule: 2024 or later). Laws and standards in section B stay.
 - 25 Nov 2026: section G added (panel questions: batch upload, many websites, blocked bots, label reading, gaps). Paper not edited.

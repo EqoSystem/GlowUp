@@ -55,7 +55,8 @@ export function mountIngredientPicker(options) {
 
     const notes = new Map();
 
-    const names = () => toList(textarea.value);
+    // options.split (29 Nov 2026): the product form passes the label reader (ingredientPaste.js), so 1,2-Hexanediol stays one name
+    const names = () => (options.split || toList)(textarea.value);
     const write = (list) => {
         textarea.value = list.join(", ");
         textarea.dispatchEvent(new Event("input", { bubbles: true }));

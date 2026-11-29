@@ -11,6 +11,8 @@ const OFF = { status: 1, product: { code: CODE, product_name: "Superstay Matte I
     ingredients_text_en: "Aqua, Dimethicone, Talc, Glycerin, Mica", categories_tags: ["en:foundations"] } };
 
 async function answerNetwork(ctx) {
+    // a save drafts the ingredients the Curator does not know (29 Nov 2026): PubChem knows none of them here
+    await ctx.route("https://pubchem.ncbi.nlm.nih.gov/**", (route) => route.fulfill({ status: 200, contentType: "application/json", body: "{}", headers: { "access-control-allow-origin": "*" } }));
     await ctx.route("https://world.openbeautyfacts.org/**", (route) => {
         const url = route.request().url();
         const known = url.includes(`/api/v2/product/${CODE}`);

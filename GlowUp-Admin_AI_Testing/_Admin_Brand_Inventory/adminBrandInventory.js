@@ -33,7 +33,7 @@ import { collection, doc, serverTimestamp, getDoc } from "https://www.gstatic.co
 
 
 import { getDocs, addDoc, updateDoc, writeBatch, onListsRefreshed, watchChanges } from "../_Shared/adminStore.js";
-import { TEST_MODE } from "../_Shared/adminClassifications.js";
+import { TEST_MODE, classifications, loadClassifications } from "../_Shared/adminClassifications.js";
 import {
     requireAdmin, wireSignOut, setupNavigationGuard, setupModal, escapeHtml, sameKey, toList, asArray, toWholeNumber, toDate, timeAgo,
     statusBadge, toneBadge, statusGuide, normalizeStatus, notify, describeError, setBusy, setFormError, originLabel, sourceLinks, sourceGuideHtml, COSMETIC_TYPES, STATUSES,
@@ -75,6 +75,8 @@ import { loadCatalogue, lookupProduct, lookupBrand } from "../_Shared/quickFill.
 import { waitingForList, suggestionFrom, LISTS_PER_LOAD } from "../_Shared/productListFill.js";
 import { parseBarcodes, lookupBatch, batchSummary } from "../_Shared/batchBarcodes.js";
 import { mountSearchImport } from "./searchImport.js";
+import { splitIngredientList, joinIngredientList, isKnownName } from "../_Shared/ingredientPaste.js";
+import { draftIngredient, ingredientRecord, MAX_NAMES } from "../_Shared/draftIngredient.js";
 import { attentionLabel } from "../_Shared/planViews.js";
 
 const OTHER_TYPE = "__other__";
@@ -379,8 +381,10 @@ document.addEventListener("DOMContentLoaded", async () => {
     el("productTypeInput").addEventListener("change", showOtherTypeBox);
     el("productBrandInput").addEventListener("change", showBrandHint);
     el("productIngredientsInput").addEventListener("input", showIngredientSummary);
+    el("productIngredientsInput").addEventListener("paste", onIngredientPaste);
     ingredientPicker = mountIngredientPicker({
         textarea: el("productIngredientsInput"), search: el("productIngredientSearch"), results: el("productIngredientResults"), pills: el("productIngredientPills"),
+        split: (text) => splitIngredientList(text).names,
         library: () => curatedList,
         create: createIngredientFromPicker
     });
@@ -1221,8 +1225,50 @@ function flaggedIngredients(names) {
     return out;
 }
 
+// a name is known when ANY spelling of it is in the Curator (name, INCI name or alias; each part of "Aqua/Water/Eau")
 function notCurated(ingredientNames) {
-    return curatorKnown ? ingredientNames.filter((n) => !curatedKeys.has(sameKey(n))) : [];
+    return curatorKnown ? ingredientNames.filter((n) => !isKnownName(n, (k) => curatedKeys.has(k), sameKey)) : [];
+}
+
+// ---- the ingredient box (29 Nov 2026, panel revision) ----
+// The box is read with the label reader (ingredientPaste.js): "Ingredients:" headings, May contain lists, 1,2-Hexanediol and
+// commas inside ( ) are handled. A paste is cleaned at once; the text as pasted is kept under "As given by the source".
+const readIngredientBox = () => splitIngredientList(el("productIngredientsInput").value).names;
+let pasteSkipped = [];
+
+function onIngredientPaste(event) {
+    const box = event.target;
+    const pasted = event.clipboardData ? event.clipboardData.getData("text") : "";
+    if (!pasted || !/[,;\n:]/.test(pasted)) return;                 // a single word: let the browser paste it as usual
+    event.preventDefault();
+    const before = box.value.slice(0, box.selectionStart), after = box.value.slice(box.selectionEnd);
+    const read = splitIngredientList([before, pasted, after].filter((t) => t.trim()).join("\n"));
+    box.value = joinIngredientList(read.names);
+    pasteSkipped = read.skipped;
+    if (!before.trim() && !after.trim()) { ingredientsRaw = { text: pasted.slice(0, 4000), from: "the pasted text" }; paintRawIngredients(); }
+    box.dispatchEvent(new Event("input", { bubbles: true }));
+}
+
+// After a save: the names the Curator does not know yet become Pending Curator entries by themselves (PubChem names and the
+// GlowUp caution rules, as Search and import does), so the admin does not add them one by one. Runs after the window closes;
+// an admin reviews each entry in the Curator. At most MAX_NAMES per save; the rest wait for the next save or the Curator.
+async function draftNewIngredients(names) {
+    const fresh = notCurated(names).slice(0, MAX_NAMES);
+    if (!fresh.length) return;
+    fresh.forEach((n) => curatedKeys.add(sameKey(n)));               // a second save in the meantime does not draft them twice
+    const uid = auth.currentUser ? auth.currentUser.uid : "";
+    await loadClassifications().catch(() => null);
+    let made = 0;
+    for (const printed of fresh) {
+        const parts = printed.includes("/") ? printed.split("/").map((p) => p.trim()).filter(Boolean) : [printed];
+        try {
+            const d = await draftIngredient(parts[0]);
+            d.aliases = Array.from(new Set((d.aliases || []).concat(parts.slice(1)))).slice(0, 8);
+            await addDoc(collection(db, "ingredients"), ingredientRecord(d, { uid, via: "product-form", stamp: serverTimestamp(), classes: classifications() }));
+            made++;
+        } catch (error) { console.warn("A new ingredient entry was not saved:", error && error.code ? error.code : error); }
+    }
+    if (made) notify(`${made} new ingredient${made === 1 ? "" : "s"} added to the Ingredient Curator as Pending: check ${made === 1 ? "it" : "them"} there.`, "info");
 }
 
 
@@ -2042,7 +2088,7 @@ function readProductForm() {
         name: el("productNameInput").value.trim(),
         brand: brand ? brand.name : (el("productBrandInput").value === NEW_BRAND ? pendingBrandName : ""),
         cosmeticType: type, imageUrl: el("productImageInput").value.trim(), barcode: el("productBarcodeInput").value.trim(),
-        fdaNumber: el("productFdaInput").value.trim(), ingredients: toList(el("productIngredientsInput").value),
+        fdaNumber: el("productFdaInput").value.trim(), ingredients: readIngredientBox(),
         shades: formShades.slice()
     };
 }
@@ -2634,7 +2680,8 @@ function openProductForm(product, brandId) {
 
     el("productDescInput").value = product ? product.description : "";
     paintCounters();
-    el("productIngredientsInput").value = product ? product.ingredients.join(", ") : "";
+    el("productIngredientsInput").value = product ? joinIngredientList(product.ingredients) : "";
+    pasteSkipped = [];
     el("productImageInput").value = product ? product.imageUrl : "";
     el("productFdaInput").value = product ? product.fdaNumber : "";
     el("productBarcodeInput").value = product ? product.barcode : "";
@@ -2752,7 +2799,7 @@ function showBrandHint() {
 }
 
 function showIngredientSummary() {
-    const names = toList(el("productIngredientsInput").value);
+    const names = readIngredientBox();
     const hint = el("productIngredientsHint");
     if (names.length === 0) {
         hint.textContent = "Separate the ingredients with commas (or put one on each line).";
@@ -2764,8 +2811,9 @@ function showIngredientSummary() {
     if (curatorKnown && missing.length === 0) text += " All of them are in the Ingredient Curator.";
     else if (missing.length > 0) {
         const shown = missing.slice(0, 6).join(", ") + (missing.length > 6 ? ` and ${missing.length - 6} more` : "");
-        text += ` ${missing.length} not in the Ingredient Curator yet: ${shown}. The app may still know them from its built-in list; add them to the Curator to control the wording.`;
+        text += ` ${missing.length} new to the Ingredient Curator (${shown}): added there as Pending when you save.`;
     }
+    if (pasteSkipped.length) text += ` Not taken from the paste (a sentence or a footnote): ${pasteSkipped.slice(0, 2).map((s) => `"${s.slice(0, 40)}"`).join(", ")}${pasteSkipped.length > 2 ? " and more" : ""}.`;
     const flagged = flaggedIngredients(names);
     if (flagged.length > 0) text += ` ${flagged.length} flagged for allergens, skin types or conditions: ${flagged.slice(0, 4).join(", ")}${flagged.length > 4 ? ` and ${flagged.length - 4} more` : ""}.`;
     if (names.length < 4) text += " The app needs at least 4 ingredients to recognise a scan as this product.";
@@ -2987,7 +3035,7 @@ async function saveProduct(event) {
     let brand = brands.find((b) => b.id === el("productBrandInput").value) || (newBrand ? { id: "", name: newBrand } : null);
     const cosmeticType = el("productTypeInput").value === OTHER_TYPE ? clean("productTypeOtherInput") : el("productTypeInput").value;
     const description = el("productDescInput").value.trim();
-    const ingredients = toList(el("productIngredientsInput").value);
+    const ingredients = readIngredientBox();
     const minAgeText = el("productMinAgeInput").value.trim();
     const minAge = toWholeNumber(minAgeText);
     const statusChosen = el("productStatusInput").value;
@@ -3081,6 +3129,7 @@ async function saveProduct(event) {
         }
         if (!editingProductId) clearDraft();
         productModal.close();
+        draftNewIngredients(ingredients).catch((error) => console.warn("New ingredients were not drafted:", error));   // in the background
         await loadInventory();
     } catch (error) {
         console.error("Error saving product: ", error);
