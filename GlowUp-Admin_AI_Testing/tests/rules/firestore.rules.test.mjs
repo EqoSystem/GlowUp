@@ -512,10 +512,8 @@ await cannotAfter("a profile photo over 200 KB", seedUsers, () => setDoc(doc(use
 await cannotAfter("a profile photo labelled JPEG whose content is not a JPEG (New23)", seedUsers, () => setDoc(doc(user(), "users/u1"), { photoData: "data:image/jpeg;base64,PHN2ZyBvbmxvYWQ9YWxlcnQoMSk+" }, { merge: true }));
 await cannotAfter("a user sets another user's photo", seedUsers, () => setDoc(doc(other(), "users/u1"), { photoData: "data:image/jpeg;base64,AAAA" }, { merge: true }));
 
-// age check (panel revision 22 Nov 2026; 18 and older since 29 Nov 2026)
-await can("a user saves age 18 and a birthday", () => setDoc(doc(user(), "users/u1"), { age: 18, birthday: "2008-01-05" }, { merge: true }));
-await cannot("a user saves age 17", () => setDoc(doc(user(), "users/u1"), { age: 17 }, { merge: true }));
-await cannot("a user saves age 13", () => setDoc(doc(user(), "users/u1"), { age: 13 }, { merge: true }));
+// age check (panel revision 22 Nov 2026)
+await can("a user saves age 13 and a birthday", () => setDoc(doc(user(), "users/u1"), { age: 13, birthday: "2013-01-05" }, { merge: true }));
 await can("a user saves age 0 (not filled in yet)", () => setDoc(doc(user(), "users/u1"), { age: 0, birthday: "" }, { merge: true }));
 await cannot("a user saves age 12", () => setDoc(doc(user(), "users/u1"), { age: 12 }, { merge: true }));
 await cannot("a user saves age 150", () => setDoc(doc(user(), "users/u1"), { age: 150 }, { merge: true }));

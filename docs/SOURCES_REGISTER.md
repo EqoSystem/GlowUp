@@ -37,6 +37,7 @@ before it goes into the paper.
 
 | Rule | Where | Literature to find |
 |---|---|---|
+| Minimum account age 13; 13 to 17 with a parent or guardian's OK (self-declared on the Terms); the birthday calendar offers no date younger than 13 | `Onboarding/OnboardingStep1FlowController.cs`, `Onboarding/DatePickerPopup.cs`, `firestore.rules` (`userAgeOk`), Terms section 2; notes in `docs/AGE_POLICY_DEFENSE.md` | Age at which make-up use starts (teammate's RRL: around 11 to 13); a source for 13 as a usual minimum age for app accounts. Not cited yet |
 | Sulfate cleansers irritate dry, sensitive, eczema and rosacea skin | `_Shared/ingredientFit.js` | Dermatology reviews on surfactants and the skin barrier |
 | Denatured alcohol, menthol and camphor irritate sensitive and rosacea skin | same | Reviews on rosacea triggers and irritant contact dermatitis |
 | Pore-clogging esters and butters for acne-prone and oily skin; yeast-feeding oils for folliculitis | same | Comedogenicity rating studies; Malassezia (fungal acne) folliculitis reviews |

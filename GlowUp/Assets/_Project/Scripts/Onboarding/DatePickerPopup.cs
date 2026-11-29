@@ -31,6 +31,13 @@ namespace GlowUp.Onboarding
         [SerializeField] private int yearsBack = 100;
         [Tooltip("The calendar opens this many years ago when no date is chosen yet")]
         [SerializeField] private int defaultYearsAgo = 20;
+        [Tooltip("The youngest age the calendar offers (29 Nov 2026, panel: 'a baby could register with 2026'). Keep it equal to the sign-up pages' Minimum Age: later dates are not shown at all.")]
+        [SerializeField] private int youngestAge = 13;
+
+        /// <summary>The latest birthday the calendar offers: today, youngestAge years ago.</summary>
+        DateTime Latest => DateTime.Today.AddYears(-Mathf.Max(0, youngestAge));
+        DateTime LatestMonth => new DateTime(Latest.Year, Latest.Month, 1);
+        int YearOptions => Mathf.Max(1, yearsBack - Mathf.Max(0, youngestAge) + 1);
 
         [Header("Colours (filled in from the theme while Use Theme Colors is on)")]
         [SerializeField] private Color dayColor = new Color32(247, 243, 235, 255);
@@ -83,6 +90,7 @@ namespace GlowUp.Onboarding
             hasSelection = current.HasValue;
             selected = current ?? DateTime.Today.AddYears(-defaultYearsAgo);
             viewMonth = new DateTime(selected.Year, selected.Month, 1);
+            if (viewMonth > LatestMonth) viewMonth = LatestMonth;            // a birthday saved before the limit: show the latest month offered
             transform.SetAsLastSibling();             // on top of everything else in the panel
             panelRoot.SetActive(true);
             Refresh();
@@ -106,7 +114,7 @@ namespace GlowUp.Onboarding
 
             yearDropdown.ClearOptions();
             var years = new List<string>();
-            for (int y = DateTime.Today.Year; y >= DateTime.Today.Year - yearsBack; y--) years.Add(y.ToString());
+            for (int y = Latest.Year; y >= DateTime.Today.Year - yearsBack; y--) years.Add(y.ToString());      // starts at the youngest age, not this year
             yearDropdown.AddOptions(years);
             yearDropdown.onValueChanged.AddListener(_ => OnDropdownChanged());
 
@@ -132,8 +140,9 @@ namespace GlowUp.Onboarding
         void OnDropdownChanged()
         {
             if (suppress) return;
-            int year = DateTime.Today.Year - yearDropdown.value;
+            int year = Latest.Year - yearDropdown.value;
             viewMonth = new DateTime(year, monthDropdown.value + 1, 1);
+            if (viewMonth > LatestMonth) viewMonth = LatestMonth;            // e.g. December of the latest year, when only up to November is old enough
             KeepDayInNewMonth();
             Refresh();
         }
@@ -141,7 +150,7 @@ namespace GlowUp.Onboarding
         void Shift(int delta)
         {
             var next = viewMonth.AddMonths(delta);
-            if (next > new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1)) return;
+            if (next > LatestMonth) return;
             if (next.Year < DateTime.Today.Year - yearsBack) return;
             viewMonth = next;
             KeepDayInNewMonth();
@@ -156,8 +165,8 @@ namespace GlowUp.Onboarding
         void KeepDayInNewMonth()
         {
             if (!hasSelection) return;
-            if (viewMonth > new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1)) return;      // a month that has not begun: nothing to choose there
-            DateTime moved = DayIn(viewMonth, selected.Day, DateTime.Today);
+            if (viewMonth > LatestMonth) return;                             // a month with no date old enough: nothing to choose there
+            DateTime moved = DayIn(viewMonth, selected.Day, Latest);
             if (moved == selected.Date) return;
             selected = moved;
             onPicked?.Invoke(selected);
@@ -175,7 +184,7 @@ namespace GlowUp.Onboarding
         {
             suppress = true;
             monthDropdown.SetValueWithoutNotify(viewMonth.Month - 1);
-            yearDropdown.SetValueWithoutNotify(Mathf.Clamp(DateTime.Today.Year - viewMonth.Year, 0, yearsBack));
+            yearDropdown.SetValueWithoutNotify(Mathf.Clamp(Latest.Year - viewMonth.Year, 0, YearOptions - 1));
             suppress = false;
 
             int offset = (int)viewMonth.DayOfWeek;                 // Sunday-first grid
@@ -196,7 +205,7 @@ namespace GlowUp.Onboarding
                 }
 
                 var date = new DateTime(viewMonth.Year, viewMonth.Month, day);
-                bool future = date > DateTime.Today;
+                bool future = date > Latest;                                   // too young (or not yet): shown greyed, cannot be tapped
                 bool isSelected = hasSelection && date == selected.Date;
                 if (label != null)
                 {

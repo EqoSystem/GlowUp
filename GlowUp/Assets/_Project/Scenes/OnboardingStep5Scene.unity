@@ -44795,7 +44795,7 @@ MonoBehaviour:
   generateAnimator: {fileID: 1697821978}
   backButton: {fileID: 1764190832}
   feedbackText: {fileID: 576611995}
-  minimumAge: 18
+  minimumAge: 13
   emailMax: 100
   msgNoEmail: Enter your email address.
   msgNoFirstName: Enter your first name.

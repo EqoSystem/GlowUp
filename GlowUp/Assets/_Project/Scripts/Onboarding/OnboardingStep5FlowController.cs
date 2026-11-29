@@ -54,7 +54,7 @@ namespace GlowUp.Onboarding
         [SerializeField] private TextMeshProUGUI feedbackText;
 
         [Header("Rules")]
-        [SerializeField] private int minimumAge = 18;
+        [SerializeField] private int minimumAge = 13;
         [SerializeField] private int emailMax = 100;
         [SerializeField] private string msgNoEmail = "Enter your email address.";
         [SerializeField] private string msgNoFirstName = "Enter your first name.";
