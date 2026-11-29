@@ -34,7 +34,7 @@ import { getDocs, addDoc, updateDoc, writeBatch, onListsRefreshed, watchChanges 
 import {
     requireAdmin, wireSignOut, setupNavigationGuard, setupModal, escapeHtml, sameKey, toList, asArray, toWholeNumber, toDate, timeAgo,
     notify, describeError, setBusy, setFormError, renderChecks, readChecks, writeChecks, originLabel, sourceLinks, sourceGuideHtml, wireSearch,
-    SKIN_TYPES, dialogIsOpen, statusBadge, toneBadge
+    SKIN_TYPES, dialogIsOpen, liveRefresher, statusBadge, toneBadge
 } from "../_Shared/adminCommon.js";
 import { matchesSearch, normalizeName, evidenceProblem } from "../_Shared/glowupRules.js";
 import { auth } from "../_Database/firebase-console.js";
@@ -186,7 +186,6 @@ let modal = null;
 let sourceUi = null;
 let curatorLiveStops = [];
 let curatorLiveReady = new Set();
-let curatorLiveRefresh = false;
 
 function paintSourceCount() {
     const chip = el("ingredientSourceCount");
@@ -407,7 +406,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         if (item) openIngredientForm(item);
     });
 
-    onListsRefreshed(() => { if (!dialogIsOpen()) loadIngredients(); });
+    onListsRefreshed(curatorRefresh);
     el("ingredientsList").addEventListener("keydown", (event) => { if (event.key === "Enter" && event.target.matches(".ingredient-card")) { event.preventDefault(); toggleDetails(event.target.dataset.id); } });
 
 
@@ -431,14 +430,13 @@ function stopCuratorLive() {
     curatorLiveReady = new Set();
 }
 
+// a change that arrives while a dialog is open or a reload runs is applied afterwards, never dropped (liveRefresher)
+const curatorRefresh = liveRefresher(() => loadIngredients());
+
 function startCuratorLive() {
     stopCuratorLive();
     // only changes made after the page opened (watchChanges): watching the whole collections re-read all of them every visit
-    ["ingredients", "products"].forEach((name) => curatorLiveStops.push(watchChanges(name, () => {
-        if (curatorLiveRefresh || dialogIsOpen()) return;
-        curatorLiveRefresh = true;
-        loadIngredients().finally(() => { curatorLiveRefresh = false; });
-    }, (error) => console.error(`Error watching ${name} for curator cards: `, error))));
+    ["ingredients", "products"].forEach((name) => curatorLiveStops.push(watchChanges(name, curatorRefresh, (error) => console.error(`Error watching ${name} for curator cards: `, error))));
 }
 
 function fromFirstPage() { pageState.page = 1; renderIngredients(); }

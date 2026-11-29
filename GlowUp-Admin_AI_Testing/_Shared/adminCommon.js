@@ -191,6 +191,24 @@ export async function confirmSignOut() {
 
 export const dialogIsOpen = () => Array.from(document.querySelectorAll(".modal-overlay")).some((box) => getComputedStyle(box).display !== "none");
 
+// Real time (29 Nov 2026, panel revision): a live change must never be lost. Before, a change that arrived while a dialog was
+// open, or while the list was already reloading, was dropped: the new product from the app only showed after a page reload.
+// liveRefresher(load) returns poke(). poke() reloads now; while a reload runs it reloads once more afterwards; while a dialog is
+// open it waits until the dialog closes (it only looks at the page every 1.5 s, which reads nothing from the database).
+export function liveRefresher(load, everyMs = 1500) {
+    let running = false, again = false, timer = 0;
+    const run = () => {
+        if (dialogIsOpen()) { if (!timer) timer = setTimeout(() => { timer = 0; run(); }, everyMs); return; }
+        if (running) { again = true; return; }
+        running = true; again = false;
+        Promise.resolve().then(load).catch((error) => console.error("Live refresh failed:", error)).finally(() => {
+            running = false;
+            if (again) run();
+        });
+    };
+    return run;
+}
+
 
 export function setupNavigationGuard() {
     const links = document.querySelectorAll("a[href]:not(.sign-out)");

@@ -37,7 +37,7 @@ import { TEST_MODE } from "../_Shared/adminClassifications.js";
 import {
     requireAdmin, wireSignOut, setupNavigationGuard, setupModal, escapeHtml, sameKey, toList, asArray, toWholeNumber, toDate, timeAgo,
     statusBadge, toneBadge, statusGuide, normalizeStatus, notify, describeError, setBusy, setFormError, originLabel, sourceLinks, sourceGuideHtml, COSMETIC_TYPES, STATUSES,
-    productScope, notMakeup, scopeWords, categoryOutOfScope, BRAND_CATEGORY, wireSearch, dialogIsOpen
+    productScope, notMakeup, scopeWords, categoryOutOfScope, BRAND_CATEGORY, wireSearch, dialogIsOpen, liveRefresher
 } from "../_Shared/adminCommon.js";
 import { matchesSearch, compactName, barcodeKey } from "../_Shared/glowupRules.js";
 import {
@@ -110,7 +110,6 @@ const AUTO_ADD_FDA_CATALOGUE = false;
 let catalogueChecked = false;
 let inventoryLiveStops = [];
 let inventoryLiveReady = new Set();
-let inventoryLiveRefresh = false;
 
 
 const AUTO_APPROVE_FDA = true;
@@ -431,7 +430,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     el("productShadeEditor").addEventListener("keydown", onShadeKey);
 
 
-    onListsRefreshed(() => { if (!dialogIsOpen()) loadInventory(); });
+    onListsRefreshed(inventoryRefresh);
     const firstLoad = loadInventory();
     firstLoad.then(startInventoryLive);
     window.addEventListener("pagehide", stopInventoryLive);
@@ -443,6 +442,9 @@ document.addEventListener("DOMContentLoaded", async () => {
 
 // Keep every inventory stat card tied to live Firestore data. The table is refreshed from
 // the same snapshots' change notifications, so another admin's edit appears without a manual refresh.
+// a change that arrives while a dialog is open or a reload runs is applied afterwards, never dropped (liveRefresher)
+const inventoryRefresh = liveRefresher(() => loadInventory());
+
 function stopInventoryLive() {
     inventoryLiveStops.forEach((stop) => stop());
     inventoryLiveStops = [];
@@ -452,11 +454,7 @@ function stopInventoryLive() {
 function startInventoryLive() {
     stopInventoryLive();
     // only changes made after the page opened (watchChanges): watching the whole collections re-read all of them every visit
-    const watch = (name) => inventoryLiveStops.push(watchChanges(name, () => {
-        if (inventoryLiveRefresh || dialogIsOpen()) return;
-        inventoryLiveRefresh = true;
-        loadInventory().finally(() => { inventoryLiveRefresh = false; });
-    }, (error) => console.error(`Error watching ${name} for inventory cards: `, error)));
+    const watch = (name) => inventoryLiveStops.push(watchChanges(name, inventoryRefresh, (error) => console.error(`Error watching ${name} for inventory cards: `, error)));
     ["brands", "products", "ingredients", "productIngredientSuggestions"].forEach(watch);
 }
 

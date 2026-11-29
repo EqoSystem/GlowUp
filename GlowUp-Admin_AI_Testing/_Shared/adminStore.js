@@ -124,7 +124,9 @@ export function watchChanges(name, onChange, fail) {
     const queries = [
         fb.query(ref, fb.where("updatedAt", ">", fb.Timestamp.fromMillis(since))),
         fb.query(ref, fb.where("createdAt", ">", fb.Timestamp.fromMillis(since))),
-        fb.query(ref, fb.where("addedAtUnix", ">", Math.floor(since / 1000)))
+        // "addedAtUnix" is stamped by the PHONE's clock, which can be minutes or hours behind this computer's. With only the 2-minute
+        // margin, a product sent from such a phone never showed live (29 Nov 2026 fix): it gets the same margin as the sync.
+        fb.query(ref, fb.where("addedAtUnix", ">", Math.floor(since / 1000) - ADDED_OVERLAP_S))
     ];
     const stops = queries.map((target) => onSnapshot(target, (snapshot) => {
         if (snapshot.docChanges().length === 0) return;
