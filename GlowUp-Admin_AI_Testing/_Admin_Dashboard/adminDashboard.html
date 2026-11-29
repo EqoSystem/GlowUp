@@ -74,7 +74,7 @@
             <section class="panel" data-panel="actions" data-label="Quick actions" data-w="4" data-source="quickActions">
                 <div class="panel-head">
                     <h3 class="panel-title">Quick actions</h3>
-                    <button type="button" class="guide-badge" data-tip-title="Quick actions" data-tip="Shortcuts to tasks: what waits for review (a blue tile, only when something waits), adding, cleaning up and the Recycle bin. The pages themselves are in the menu on the left.">i</button>
+                    <button type="button" class="guide-badge" data-tip-title="Quick actions" data-tip="Shortcuts to tasks: what waits for review (a blue tile, only when something waits), adding, the activity log and the Recycle bin. The pages themselves are in the menu on the left.">i</button>
                 </div>
 
 
@@ -87,15 +87,10 @@
                         <a href="../_Admin_Brand_Inventory/adminBrandInventory.html?add=product" class="tile small" data-tip-title="Add product" data-tip="Opens the empty product form straight away." data-tip-preview="In Brand &amp; Product Inventory."><i data-icon="plus"></i><span class="tile-title">Add product</span></a>
                         <a href="../_Admin_Ingredient_Curator/adminIngredientCurator.html?add=1" class="tile small" data-tip-title="Add ingredient" data-tip="Opens the empty ingredient form straight away." data-tip-preview="In the Ingredient Curator."><i data-icon="plus"></i><span class="tile-title">Add ingredient</span></a>
                     </div>
+                    <!-- 29 Nov 2026 (panel revision): Clean up ingredients, Find duplicates and Not explained yet were removed from here.
+                         Clean up still appears on the Ingredient Curator and Inventory pages, but only when their check finds a problem. -->
                     <div class="tile-pair">
-                        <a href="../_Admin_Ingredient_Curator/adminIngredientCurator.html?cleanup=1" class="tile small" data-tip-title="Clean up ingredients" data-tip="Joined names, everyday names, duplicates and stray marks. You see every change and apply one step at a time." data-tip-preview="Opens the Clean up steps in the Ingredient Curator."><i data-icon="sparkle"></i><span class="tile-title">Clean up ingredients</span></a>
-                        <a href="../_Admin_Ingredient_Curator/adminIngredientCurator.html?duplicates=1" class="tile small" data-tip-title="Find duplicates" data-tip="Ingredient entries that explain the same ingredient. Choose which one to keep and merge." data-tip-preview="Opens Find duplicates in the Ingredient Curator."><i data-icon="layers"></i><span class="tile-title">Find duplicates</span></a>
-                    </div>
-                    <div class="tile-pair">
-                        <a href="../_Admin_Ingredient_Curator/adminIngredientCurator.html?show=products" class="tile small" data-tip-title="Not explained yet" data-tip="Ingredients that listed products name but the Ingredient Curator has no entry for. The app falls back to its built-in knowledge for them." data-tip-preview="Opens the Ingredient Curator showing only these."><i data-icon="flask"></i><span class="tile-title">Not explained yet</span></a>
                         <button type="button" id="auditLogTile" class="tile small" data-tip-title="Admin activity log" data-tip="Who changed what on this website, newest first. Records cannot be edited or deleted." data-tip-preview="Opens the log in a window."><i data-icon="list"></i><span class="tile-title">Activity log</span></button>
-                    </div>
-                    <div class="tile-pair">
                         <a href="../_Admin_Recycle_Bin/adminRecycleBin.html" class="tile small" data-tip-title="Recycle bin" data-tip="Entries that were removed or merged. Restore them, or remove them for good." data-tip-preview="Opens the Recycle bin."><i data-icon="trash"></i><span class="tile-title">Recycle bin</span></a>
                     </div>
                 </div>

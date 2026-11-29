@@ -18868,7 +18868,7 @@ MonoBehaviour:
   emailMax: 100
   passwordMin: 8
   passwordMax: 64
-  minimumAge: 13
+  minimumAge: 18
   maximumAge: 120
   requireFirstAndLastName: 1
   nextScene: OnboardingStep2Scene
@@ -20894,7 +20894,7 @@ MonoBehaviour:
   useThemeColors: 1
   checkIcon: {fileID: 850690661}
   label: {fileID: 977107716}
-  requirementText: Minimum of 13 years old
+  requirementText: Minimum of 18 years old
   metColor: {r: 0.09411765, g: 0.6627451, b: 0.34117648, a: 1}
   unmetColor: {r: 0.73882353, g: 0.6927451, b: 0.68764704, a: 1}
   brightCheckWhenMet: 1
@@ -33079,7 +33079,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_text: Minimum of 13 years old
+  m_text: Minimum of 18 years old
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: 94972e5b3335eba41a03646ef15d5c08, type: 2}
   m_sharedMaterial: {fileID: -6060116779845747298, guid: 94972e5b3335eba41a03646ef15d5c08,

@@ -277,9 +277,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         const outside = outsideCount();
         return [
             { label: allClosed ? "Open all brands" : "Close all brands", icon: "down", disabled: view.mode !== "brands" || org.view.kind === "bin", description: allClosed ? "Show every brand's products." : "Show the brands only.", run: () => { if (allClosed) closed.clear(); else shownGroups.forEach((g) => closed.add(g.id)); renderInventory(); } },
-            { separator: true },
-            { label: "Clean up", icon: "sparkle", description: "What is not make-up, what is there twice, kinds and names to put right. You see every change and apply one step at a time.", run: openCleanUp },
-            { label: "Find duplicates", icon: "layers", description: "Products and brands that are (or may be) the same thing. You choose which one to keep.", run: () => openDuplicates("products") },
+            // 29 Nov 2026 (panel revision): Clean up and Find duplicates left Settings; Clean up opens from the page check when needed
             { separator: true },
             { label: `Export to CSV (newest ${EXPORT_MAX_ROWS})`, icon: "download", description: `Saves the newest ${EXPORT_MAX_ROWS} listed products as a spreadsheet file. Nothing is read from the database: it uses what is loaded.`, run: exportProductsCsv },
             { separator: true },
@@ -2500,12 +2498,12 @@ async function saveBrand(event) {
     const name = el("brandNameInput").value.replace(/\s+/g, " ").trim();
     const market = el("brandMarketInput").value.replace(/\s+/g, " ").trim() || "Global";
     const status = el("brandStatusInput").value;
-    const logoUrl = cleanLink(el("brandLogoInput").value), imageUrl = cleanLink(el("brandImageInput").value);
+    // 29 Nov 2026 (panel revision): the logo and picture boxes are hidden. A stored link is kept as it is; one that is not https
+    // is dropped (the admin cannot see the box to fix it, so it must never stop the save).
+    const logoUrl = cleanLink(el("brandLogoInput").value) ?? "", imageUrl = cleanLink(el("brandImageInput").value) ?? "";
 
-    if (logoUrl === null) { setFormError(form, "The logo link must be a web address that starts with https://"); el("brandLogoInput").focus(); return; }
     const website = websiteFromForm(form);
     if (website === null) return;
-    if (imageUrl === null) { setFormError(form, "The picture link must be a web address that starts with https://"); el("brandImageInput").focus(); return; }
     if (!name) { setFormError(form, "Type the brand name."); el("brandNameInput").focus(); return; }
     if (name.length < 2) { setFormError(form, "The brand name is too short."); el("brandNameInput").focus(); return; }
 
@@ -2996,15 +2994,18 @@ async function saveProduct(event) {
     const minAge = toWholeNumber(minAgeText);
     const statusChosen = el("productStatusInput").value;
     const { shades, codes: shadeCodes } = pairShades(formShades, formShadeCodes, MAX_SHADES);
-    const imageUrl = cleanLink(el("productImageInput").value), fdaNumber = cleanFdaNumber(el("productFdaInput").value);
+    // 29 Nov 2026 (panel revision): the photo link, FDA number and barcode boxes are hidden. Their values still come from Quick
+    // Fill, the app and older saves, and are kept. A value that is not valid is dropped instead of stopping the save, since the
+    // admin cannot see the box to fix it.
+    const imageUrl = cleanLink(el("productImageInput").value) ?? "", fdaNumber = cleanFdaNumber(el("productFdaInput").value) ?? "";
     // the barcode is kept as text with its leading zeros; two barcodes are compared without them (barcodeKey)
     const barcodeText = el("productBarcodeInput").value.trim(), barcode = barcodeText ? barcodeDigits(barcodeText) : "";
-
-    if (imageUrl === null) { setFormError(form, "The photo link must be a web address that starts with https://"); el("productImageInput").focus(); return; }
-    if (fdaNumber === null) { setFormError(form, "The FDA registration number may have letters, digits and . , # ( ) _ - / only (at most 40 characters)."); el("productFdaInput").focus(); return; }
-    if (barcodeText && !barcode) { setFormError(form, "A barcode is 6 to 14 digits (the number under the bars). Leave it empty if you do not have it."); el("productBarcodeInput").focus(); return; }
     const sameCode = barcode ? everyProduct.find((p) => p.id !== editingProductId && !p.binned && barcodeKey(p.barcode) === barcodeKey(barcode)) : null;
-    if (sameCode) { setFormError(form, `The barcode ${barcode} is already on "${sameCode.name}" of ${brandNameOf(sameCode)}. A barcode belongs to one product.`); el("productBarcodeInput").focus(); return; }
+    if (sameCode) {
+        el("productBarcodeInput").value = "";
+        setFormError(form, `Quick Fill found barcode ${barcode}, but it is already on "${sameCode.name}" of ${brandNameOf(sameCode)}. It was taken off this product. Press Save again.`);
+        return;
+    }
     if (!name) { setFormError(form, "Type the product name."); el("productNameInput").focus(); return; }
     if (!brand) { setFormError(form, "Choose the brand."); el("productBrandInput").focus(); return; }
     if (!cosmeticType) { setFormError(form, "Choose the cosmetic type."); el("productTypeInput").focus(); return; }

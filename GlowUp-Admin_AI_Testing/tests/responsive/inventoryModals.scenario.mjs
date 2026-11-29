@@ -83,8 +83,7 @@ async function closeWindow(page) { await page.keyboard.press("Escape"); await pa
 async function stressBrand(page) {
     await page.fill("#brandNameInput", LONG.slice(0, 60));
     await page.fill("#brandMarketInput", "Market ".repeat(5).slice(0, 40));
-    await page.fill("#brandLogoInput", LONGURL);
-    await page.fill("#brandImageInput", LONGURL);
+    // the logo and picture links are hidden since 29 Nov 2026 (panel revision)
     await page.fill("#brandWebsiteInput", LONGURL);
     await page.evaluate(() => {
         document.querySelectorAll("#addBrandForm input[type=text], #addBrandForm input[type=url], #addBrandForm select").forEach((n) => n.setAttribute("aria-invalid", "true"));
@@ -96,8 +95,7 @@ async function stressBrand(page) {
 async function stressProduct(page) {
     await page.fill("#productNameInput", LONG.slice(0, 100));
     await page.fill("#productDescInput", "A long description. ".repeat(20));
-    await page.fill("#productImageInput", LONGURL);
-    await page.fill("#productFdaInput", "FDA-" + "1234567890".repeat(3));
+    // the photo link, barcode and FDA number boxes are hidden since 29 Nov 2026 (panel revision)
     await page.fill("#productIngredientsInput", Array.from({ length: 60 }, (_, i) => `Ingredient number ${i + 1}`).join(", "));
     for (let i = 0; i < 12; i++) { const add = page.locator("#productShadeEditor button", { hasText: "Shade" }).first(); if (await add.count()) await add.click().catch(() => {}); }
     await page.evaluate((url) => {
@@ -193,7 +191,7 @@ try {
         ok(await page.evaluate(() => getComputedStyle(document.getElementById("productModal")).display === "none"), "Esc closes the window");
 
         await openAdd(page, "Brand");
-        ok(await page.evaluate(() => Array.from(document.querySelectorAll("#addBrandModal .ing-section-title")).map((h) => h.textContent).join("|") === "Brand|Pictures and website"), "the brand window has two sections");
+        ok(await page.evaluate(() => Array.from(document.querySelectorAll("#addBrandModal .ing-section-title")).map((h) => h.textContent).join("|") === "Brand|Website"), "the brand window has two sections");
         ok(await page.locator("#brandWebsiteConfirm").isVisible() && await page.evaluate(() => { const c = document.getElementById("brandWebsiteConfirm").getBoundingClientRect(); return c.width >= 14 && c.width <= 24; }), "the confirm tick box is an ordinary tick box (not stretched)");
         await closeWindow(page);
         ok(errors.filter((e) => !/404|Failed to load resource/.test(e)).length === 0, "no page errors in the behaviour checks " + errors.join("; "));

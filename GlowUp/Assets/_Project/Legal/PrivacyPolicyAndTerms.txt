@@ -68,7 +68,7 @@ We retain your personal data only for as long as your account is active or as ne
 A few things are kept apart from your profile and are not removed by Delete My Account: the anonymous scan counts (they carry no name, email or account id), and the allergens, ingredients or product photos you sent us as suggestions, which carry your account id until our team has reviewed them. Ask our support team if you want those removed too.
 
 ## 9. Children's Privacy
-GlowUp is not intended for children under 13 years of age, and we do not knowingly collect personal data from them. If you believe a child under 13 has created an account, please contact us so that we can remove it.
+GlowUp is not intended for anyone under 18 years of age, and we do not knowingly collect personal data from them. If you believe someone under 18 has created an account, please contact us so that we can remove it.
 
 ## 10. Your Rights and Choices
 GlowUp follows the Data Privacy Act of 2012 (Republic Act No. 10173) of the Philippines. Under that law you have the right to be informed about how your personal data is used, to see the data we hold about you, to correct it, to object to its use, to ask for it to be deleted or blocked, to receive a copy of it, to be compensated for damage caused by misuse of it, and to withdraw your consent at any time. You can update your profile in the app, delete your account in Settings, and contact us for anything else. If you think your data was handled wrongly, you may also complain to the National Privacy Commission (privacy.gov.ph).
@@ -94,7 +94,7 @@ If you have questions about this Privacy Policy, you can also contact our suppor
 By downloading, installing, or creating an account on GlowUp, you agree to be bound by these Terms and Conditions. If you disagree with any part of these terms, you must discontinue use of the application immediately.
 
 ## 2. Eligibility
-You must be at least 13 years old to use GlowUp. If you are under 18, you confirm that a parent or guardian has read and agreed to these terms on your behalf.
+You must be at least 18 years old to use GlowUp.
 
 ## 3. Medical and Dermatological Disclaimer
 - Not a Medical Device: GlowUp is designed strictly as a cosmetic safety and ingredient-analysis tool. It is not a medical device, clinical diagnostic tool, or a substitute for professional dermatological advice, diagnosis, or treatment.

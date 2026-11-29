@@ -232,7 +232,7 @@
             </header>
             <nav class="ing-nav" aria-label="Sections of this form">
                 <button type="button" class="ing-nav-btn" data-jump="brandSecBasics" aria-current="true">Brand</button>
-                <button type="button" class="ing-nav-btn" data-jump="brandSecLinks">Pictures and website</button>
+                <button type="button" class="ing-nav-btn" data-jump="brandSecLinks">Website</button>
             </nav>
             <form id="addBrandForm" class="modal-form ing-form" novalidate>
                 <div class="ing-body">
@@ -270,17 +270,18 @@
                     </section>
 
                     <section class="ing-section" id="brandSecLinks" aria-labelledby="brandSecLinksTitle">
-                        <h4 class="ing-section-title" id="brandSecLinksTitle">Pictures and website</h4>
+                        <h4 class="ing-section-title" id="brandSecLinksTitle">Website</h4>
                         <div class="ing-grid">
-                            <div class="field half">
+                            <!-- 29 Nov 2026 (panel revision): logo and picture links hidden; a stored value is kept on save -->
+                            <div class="field half" hidden>
                                 <div class="label-row"><label for="brandLogoInput">Logo link</label></div>
                                 <input type="url" id="brandLogoInput" maxlength="300" placeholder="https://... (the brand's official logo)" autocomplete="off" inputmode="url" aria-describedby="brandPicturesHint">
                             </div>
-                            <div class="field half">
+                            <div class="field half" hidden>
                                 <div class="label-row"><label for="brandImageInput">Picture link</label></div>
                                 <input type="url" id="brandImageInput" maxlength="300" placeholder="https://... (the brand's display or pack picture)" autocomplete="off" inputmode="url" aria-describedby="brandPicturesHint">
                             </div>
-                            <p class="field-hint full" id="brandPicturesHint">Only the web address is saved (https). Nothing is uploaded.</p>
+                            <p class="field-hint full" id="brandPicturesHint" hidden>Only the web address is saved (https). Nothing is uploaded.</p>
 
 
                             <div class="field full website-box">
@@ -361,16 +362,18 @@
                                 <div class="label-row"><label for="productDescInput">Description</label></div>
                                 <textarea id="productDescInput" rows="2" maxlength="400" placeholder="One or two sentences about the product (optional)."></textarea>
                             </div>
-                            <div class="field full">
+                            <!-- 29 Nov 2026 (panel revision): photo link, barcode and FDA number hidden. Quick Fill and the app still fill
+                                 them and the values are saved, so the app can still find the product by its barcode. -->
+                            <div class="field full" hidden>
                                 <div class="label-row"><label for="productImageInput">Product photo link</label></div>
                                 <input type="url" id="productImageInput" maxlength="300" placeholder="https://... (the bottle, tube or compact)" autocomplete="off" inputmode="url">
                             </div>
-                            <div class="field full">
+                            <div class="field full" hidden>
                                 <div class="label-row"><label for="productBarcodeInput">Barcode</label></div>
                                 <input type="text" id="productBarcodeInput" maxlength="20" placeholder="The digits under the barcode, e.g. 3600531652300" autocomplete="off" spellcheck="false" inputmode="numeric" aria-describedby="productBarcodeHint">
                                 <div class="hint-row"><p class="field-hint" id="productBarcodeHint">Optional. The app finds this product by its barcode at once, from a photo or a live scan. 6 to 14 digits; spaces are ignored. <span id="productBarcodeCheck"></span></p></div>
                             </div>
-                            <div class="field full">
+                            <div class="field full" hidden>
                                 <div class="label-row"><label for="productFdaInput">FDA registration number</label></div>
                                 <input type="text" id="productFdaInput" maxlength="40" placeholder="The number the FDA Philippines gave this product" autocomplete="off" spellcheck="false" aria-describedby="productFdaHint">
                                 <div class="hint-row"><p class="field-hint" id="productFdaHint">The notification number shown on verification.fda.gov.ph for this product. Letters, digits and . , # ( ) _ - /.</p></div>

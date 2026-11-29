@@ -313,6 +313,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     modal = setupModal(el("addIngredientModal"), () => { editingIngredientId = null; });
 
     org = createOrganizer({
+        noNewFolder: true,                         // 29 Nov 2026 (panel revision): no "New folder" in the Ingredient Curator
         kind: "ingredients", noun: "ingredients", nounOne: "ingredient", allLabel: "All",
         panel: el("ingredientsList").closest(".panel"), host: el("ingredientsList"), shelf: el("ingredientShelf"), shelfAdd: el("ingredientShelfAdd"), shelfEnd: el("ingredientShelfEnd"), bar: el("ingredientBar"),
         folderNames: () => everyIngredient.map((item) => item.folder).filter((name) => name),
@@ -332,13 +333,10 @@ document.addEventListener("DOMContentLoaded", async () => {
 
     wireSearch(el("ingredientSearchInput"), el("ingredientSearchClear"), fromFirstPage);
 
-    setPageSettings(() => [
-        { label: "Manage classifications", icon: "sliders", description: "Add, rename or remove the classifications ingredients can have.", run: manageClassifications },
-        { label: "Import a file", icon: "upload", description: "A file in the GlowUp import format. Saved as Pending for review.", run: () => el("ingredientFileInput").click() },
-        ...(fieldChangeWaits() ? [{ label: "Change the ingredient fields", icon: "layers", description: "One time: back up, add the classification list, move old INCI values into Also Known As.", run: runFieldChange }] : []),
-        { label: "Clean up", icon: "sparkle", description: "Entries that are notes, joined names or label text, and entries that are there twice. You see every change first.", run: openCleanUp },
-        { label: "Find duplicates", icon: "layers", description: "Entries that explain the same ingredient, or have nearly the same name. You choose which one to keep.", run: openDuplicates }
-    ]);
+    // 29 Nov 2026 (panel revision): Manage classifications, Import a file, Change the ingredient fields, Clean up and Find
+    // duplicates were taken out of Settings: too many tools for the panel. The code is kept: Clean up and the field change still
+    // open from the page check (healthLines), only when that check finds something to fix.
+    setPageSettings(() => []);
     el("ingredientSourceFilter").addEventListener("change", fromFirstPage);
     el("ingredientRiskFilter").addEventListener("change", fromFirstPage);
     document.querySelectorAll("[data-cq]").forEach((b) => b.addEventListener("click", () => { queueView.show = b.dataset.cq; queueView.page = 1; paintQueueTable(); }));

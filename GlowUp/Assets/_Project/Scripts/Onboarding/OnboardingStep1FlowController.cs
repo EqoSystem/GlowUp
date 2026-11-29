@@ -46,7 +46,7 @@ namespace GlowUp.Onboarding
         [SerializeField] private RequirementIndicatorItem pwSpecial;
         [SerializeField] private RequirementIndicatorItem pwLength;
         [SerializeField] private RequirementIndicatorItem pwMatch;
-        [Tooltip("The row under Age: \"Minimum of 13 years old\". Ticks once the birthday gives an allowed age.")]
+        [Tooltip("The row under Age: \"Minimum of 18 years old\". Ticks once the birthday gives an allowed age.")]
         [SerializeField] private RequirementIndicatorItem ageMinimum;
 
         [Header("Buttons / Feedback")]
@@ -95,7 +95,7 @@ namespace GlowUp.Onboarding
         [SerializeField] private int emailMax = 100;
         [SerializeField] private int passwordMin = 8;
         [SerializeField] private int passwordMax = 64;
-        [SerializeField] private int minimumAge = 13;
+        [SerializeField] private int minimumAge = 18;
         [Tooltip("An older age is a typing mistake; the database refuses it too (firestore.rules userAgeOk)")]
         [SerializeField] private int maximumAge = 120;
         [Tooltip("First and last name are needed: together with the middle name they identify the user's record in the database")]

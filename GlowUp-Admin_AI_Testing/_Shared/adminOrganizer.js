@@ -65,6 +65,8 @@ function remember(kind, names) {
 export function friendly(message) { const error = new Error(message); error.friendly = true; return error; }
 
 export function createOrganizer(spec) {
+    // spec.noNewFolder (29 Nov 2026, panel revision): no "New folder" anywhere on that page; folders that exist keep working
+    const canMake = () => !spec.noNewFolder && folders().length < MAX_FOLDERS;
     const selected = new Set();
     let view = { kind: "all", name: "" };
     let anchor = null;
@@ -174,6 +176,7 @@ export function createOrganizer(spec) {
 
 
     async function newFolder(keys, fromBin) {
+        if (spec.noNewFolder) return;
         const all = folders();
         if (all.length >= MAX_FOLDERS) { toast(`${MAX_FOLDERS} folders are the most. Delete one first.`, "error"); return; }
         const typed = await askText({ title: "New folder", label: "Name of the folder", placeholder: "For example Lip products", confirmLabel: keys && keys.length ? "Create and move" : "Create", maxLength: 30 });
@@ -192,7 +195,7 @@ export function createOrganizer(spec) {
         const names = folders();
         const items = names.map((name) => ({ label: name, icon: "folder", checked: keys.length > 0 && keys.every((key) => same(spec.folderOf(key), name)), run: () => moveTo(keys, name) }));
         if (names.length > 0) items.unshift({ heading: "Move to" });
-        items.push({ label: "New folder", icon: "folderPlus", description: "Make a folder and put them in it.", run: () => newFolder(keys, false) });
+        if (canMake()) items.push({ label: "New folder", icon: "folderPlus", description: "Make a folder and put them in it.", run: () => newFolder(keys, false) });
         if (keys.some((key) => spec.folderOf(key))) items.push({ separator: true }, { label: "Take out of the folder", icon: "x", run: () => moveTo(keys, "") });
         openMenu(anchorEl, items);
     }
@@ -325,7 +328,7 @@ export function createOrganizer(spec) {
             icon("layers"), spec.allLabel || "All", spec.count({ kind: "all" })));
         names.forEach((name) => kids.push(chip(now.kind === "folder" && same(now.name, name) ? "on" : "", { "data-view": "folder", "data-name": name, "data-drop": "folder:" + name, "data-tip-title": name, "data-tip": "Show only what is in this folder.", "data-tip-preview": "Drop entries here to put them in it." },
             icon("folder"), name, spec.count({ kind: "folder", name }))));
-        if (names.length < MAX_FOLDERS) put(chip("add", { "data-new": "1", "data-drop": "new", "aria-label": "New folder", "data-tip-title": "New folder", "data-tip": `Make a folder to arrange the ${spec.noun}.`, "data-tip-preview": "Drop entries here to make a folder for them." },
+        if (canMake()) put(chip("add", { "data-new": "1", "data-drop": "new", "aria-label": "New folder", "data-tip-title": "New folder", "data-tip": `Make a folder to arrange the ${spec.noun}.`, "data-tip-preview": "Drop entries here to make a folder for them." },
             icon("folderPlus"), names.length === 0 ? "New folder" : "", null), "add");
         if (now.kind === "folder") {
             const more = document.createElement("button");
@@ -396,7 +399,7 @@ export function createOrganizer(spec) {
             button("Restore", "bar-main", () => restore(keys()), "Back to the list. The app uses them again as before.", icon("undo")),
             button("Delete forever", "bar-quiet danger", () => purge(keys()), "Delete them from the database. It asks first."));
         else kids.push(
-            button("Folder", "bar-main", (el) => chooseFolder(el, keys()), "Put them in a folder (or take them out).", icon("folder")),
+            ...(spec.noNewFolder && folders().length === 0 && !keys().some((key) => spec.folderOf(key)) ? [] : [button("Folder", "bar-main", (el) => chooseFolder(el, keys()), "Put them in a folder (or take them out).", icon("folder"))]),
             button("Recycle bin", "bar-quiet danger", () => toBin(keys()), "Remove them. They can be restored from the Recycle bin.", BIN_ICON));
         if (view.kind !== "bin" && typeof spec.selectionActions === "function") {
             spec.selectionActions(keys()).forEach((action) => {
@@ -455,7 +458,7 @@ export function createOrganizer(spec) {
         if (view.kind === "bin") list.appendChild(target("all", icon("undo"), "Restore"));
         else if (keys.some((key) => spec.folderOf(key))) list.appendChild(target("all", icon("x"), "No folder"));
         names.forEach((name) => { if (!(view.kind === "folder" && same(view.name, name))) list.appendChild(target("folder:" + name, icon("folder"), name)); });
-        if (names.length < MAX_FOLDERS) list.appendChild(target("new", icon("folderPlus"), "New folder", "add"));
+        if (canMake()) list.appendChild(target("new", icon("folderPlus"), "New folder", "add"));
         el.appendChild(list);
         if (view.kind !== "bin") el.appendChild(target("bin", BIN_ICON, "Recycle bin", "dock-bin"));
         document.body.appendChild(el);

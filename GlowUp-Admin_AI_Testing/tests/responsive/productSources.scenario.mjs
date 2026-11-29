@@ -43,7 +43,7 @@ try {
         await page.waitForFunction(() => /Nothing is known/.test(document.getElementById("productQuickStatus").textContent), null, { timeout: 8000 }).catch(() => {});
         ok(asked.upc.length === 0, `${label}: a barcode with a wrong check digit is not sent to UPCitemdb`);
         ok(/last digit does not match/.test(await page.textContent("#productQuickStatus")), `${label}: the status says the barcode's last digit is wrong`);
-        await page.fill("#productBarcodeInput", "");
+        await page.evaluate(() => { document.getElementById("productBarcodeInput").value = ""; });
 
         // Open Beauty Facts does not know it, UPCitemdb does
         await page.fill("#productQuickInput", CODE);

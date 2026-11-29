@@ -70,7 +70,8 @@ try {
         await page.selectOption("#productBrandInput", "loreal");
         await page.selectOption("#productTypeInput", "Lipstick");
         await page.fill("#productIngredientsInput", "Dimethicone, Mica, Talc, Glycerin");
-        await page.fill("#productBarcodeInput", "12345678905");
+        // the barcode box is hidden (29 Nov 2026); the value arrives as Quick Fill puts it there
+        await page.evaluate(() => { document.getElementById("productBarcodeInput").value = "12345678905"; });
         await page.click("#saveProductBtn");
         await page.waitForTimeout(300);
         ok(/already on "Superstay Matte Ink.*Mini"/.test(await page.textContent("#productForm .form-error")), `${label}: the same barcode without its zeros is a duplicate`);
