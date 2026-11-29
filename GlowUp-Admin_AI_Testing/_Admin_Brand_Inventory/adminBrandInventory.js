@@ -395,7 +395,8 @@ document.addEventListener("DOMContentLoaded", async () => {
         noteOrigins: (rows, method, score) => { fieldOrigins = originsAfterFill(fieldOrigins, rows, method, score); paintOrigins(); saveDraft(); },
         noteRaw: (text, from) => { ingredientsRaw = { text: String(text || "").slice(0, 4000), from: String(from || "").slice(0, 120) }; paintRawIngredients(); saveDraft(); },
         openExisting: (product) => { productModal.close(); openProductForm(product); },
-        editingId: () => editingProductId || ""
+        editingId: () => editingProductId || "",
+        addShades: (list, host) => addFoundShades(list, `Brand page: ${host}`)
     });
     // Search and import + Review queue (redesign plan, 27 Nov 2026): one panel, one button; imports, app scans and user reports in one queue
     attentionLabel(el("inventorySearchStatus").closest(".panel-head").querySelector(".spacer"), el("notesList"));
@@ -422,11 +423,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     mountShadeFinder({
         button: el("productShadeFind"), status: el("productShadeFindStatus"),
         readForm: readProductForm, room: () => MAX_SHADES - formShades.length,
-        addShades: (list, fromProduct) => {
-            list.forEach((s) => { formShades.push(s.hex); formShadeCodes.push(s.code || ""); if (s.name) shadeNameByHex[s.hex.toUpperCase()] = s.name; });
-            fieldOrigins = { ...fieldOrigins, shades: originEntry(NEEDS_REVIEW, `Makeup API: ${fromProduct}`.slice(0, 80), "lookup") };
-            renderShadeEditor(); paintOrigins(); saveDraft();
-        }
+        addShades: (list, fromProduct) => addFoundShades(list, `Makeup API: ${fromProduct}`)
     });
     el("productShadeEditor").addEventListener("click", onShadeClick);
     el("productShadeEditor").addEventListener("input", onShadeInput);
@@ -2128,6 +2125,19 @@ function paintOrigins() {
         note.hidden = left.length === 0;
         note.textContent = left.length ? `${many(left.length, "value came", "values came")} from a look-up, a photo or the phone and ${left.length === 1 ? "is" : "are"} not checked yet: ${left.map((f) => f.label.toLowerCase()).join(", ")}. Compare ${left.length === 1 ? "it" : "them"} with the pack, then press Mark checked.` : "";
     }
+}
+// Shades found online (Makeup API, or the brand's own page): into the editor, as many as fit, marked Needs review, since a
+// swatch on a screen is not a measured colour. list: [{ hex, name, code }]; from: where they came from, shown with the field.
+function addFoundShades(list, from) {
+    const have = new Set(formShades.map((h) => String(h).toUpperCase()));
+    list.filter((s) => /^#[0-9A-F]{6}$/i.test(s.hex) && !have.has(s.hex.toUpperCase())).slice(0, Math.max(0, MAX_SHADES - formShades.length)).forEach((s) => {
+        const hex = s.hex.toUpperCase();
+        have.add(hex);
+        formShades.push(hex); formShadeCodes.push(s.code || "");
+        if (s.name) shadeNameByHex[hex] = s.name;
+    });
+    fieldOrigins = { ...fieldOrigins, shades: originEntry(NEEDS_REVIEW, String(from).slice(0, 80), "lookup") };
+    renderShadeEditor(); paintOrigins(); saveDraft();
 }
 function paintRawIngredients() {
     const box = el("productIngredientsRaw");

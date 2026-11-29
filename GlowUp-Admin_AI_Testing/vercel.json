@@ -71,6 +71,10 @@
       "maxDuration": 10,
       "includeFiles": "_Shared/data/fdaCatalogue.json"
     },
+    "api/official-page.js": {
+      "maxDuration": 45,
+      "includeFiles": "_Shared/sourceLinkRules.mjs"
+    },
     "api/upc-lookup.js": { "maxDuration": 15 }, "api/app-ai.js": {
       "maxDuration": 60
     }

@@ -11,6 +11,7 @@ import { lookupProduct } from "../_Shared/quickFill.js";
 import { brandFor, existingProduct, queryKind, officialLinks } from "../_Shared/smartAdd.js";
 import { planFill, chosenValues, matchRoute, ROUTE_WORDS, fieldLabel } from "../_Shared/capture.js";
 import { barcodeKey, compactName } from "../_Shared/glowupRules.js";
+import { splitIngredientList } from "../_Shared/ingredientPaste.js";
 
 const el = (id) => document.getElementById(id);
 // the fields autoFill tries to complete (the photo link and the shades are left to the admin)
@@ -20,7 +21,8 @@ const AUTO_KEYS = ["name", "brand", "cosmeticType", "barcode", "fdaNumber", "ing
 // fill(values, { partial }): puts values into the form. noteOrigins(rows, method, score): marks the filled fields as Detected.
 // noteRaw(text, from): keeps the ingredient statement exactly as the source gave it.
 // editingId(): the id of the product open in the form ("" for a new one), so its own inventory row is not "already in the inventory".
-export function mountProductQuickFill({ brands, products, readForm, fill, openExisting, noteOrigins, noteRaw, editingId = () => "" }) {
+// addShades(list of { hex, name, code }, from): puts shades with a colour into the shade editor (marked Needs review).
+export function mountProductQuickFill({ brands, products, readForm, fill, openExisting, noteOrigins, noteRaw, editingId = () => "", addShades = null }) {
     let shown = [];
     let run = 0;                                   // a newer fill (or a closed form) makes an older automatic fill stop
     const status = (text, tone) => { const s = el("productQuickStatus"); s.textContent = text || ""; s.className = "field-hint qf-status" + (tone ? " " + tone : ""); };
@@ -59,7 +61,65 @@ export function mountProductQuickFill({ brands, products, readForm, fill, openEx
         }).join("");
     }
 
+    // ---- "Fill from the brand's page" (29 Nov 2026, panel revision): one official link in, a filled form out ----
+    // api/official-page.js reads the page; every value it returns was checked to be printed on that page.
+    const hostOf = (url) => { try { return new URL(url).hostname.toLowerCase().replace(/^www\./, ""); } catch (error) { return ""; } };
+    const sameSite = (a, b) => !!a && !!b && (a === b || a.endsWith("." + b) || b.endsWith("." + a));
+    function officialNote(pageHost, brandName) {
+        const brand = brandFor(brandName, brands());
+        if (!brand) return { tone: "warn", text: "Brand not in the inventory yet: check this is the brand's own website." };
+        const saved = hostOf(brand.website || "");
+        if (!saved) return { tone: "warn", text: `No official website is saved for ${brand.name}: check this is its own site, then save it on the brand.` };
+        return sameSite(pageHost, saved) ? { tone: "ok", text: `Official site of ${brand.name}.` } : { tone: "warn", text: `Not ${brand.name}'s saved website (${saved}): check this is the official page.` };
+    }
+
+    async function findLink(url) {
+        const mine = ++run;
+        status("Reading the brand's page...");
+        el("productQuickFind").disabled = true;
+        try {
+            let response;
+            try {
+                response = await fetch("/api/official-page", { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + await token() }, body: JSON.stringify({ url }) });
+            } catch (error) { if (mine === run) status("The page could not be read: no connection. Try again.", "warn"); return; }
+            if (mine !== run) return;
+            const answer = await response.json().catch(() => ({}));
+            if (response.status === 401) { status("Sign in again, then try the link once more.", "warn"); return; }
+            if (response.status === 429) { status("Six pages a minute at most. Wait a minute, then try again.", "warn"); return; }
+            if (response.status === 503) { status("Reading pages is not set up on this website yet.", "warn"); return; }
+            if (!response.ok) { status("The page could not be read this time. Try again in a minute, or paste the ingredient list from the page.", "warn"); return; }
+            if (!answer.found) { paint([]); status(answer.message || "Nothing could be read from that page.", "warn"); return; }
+
+            const form = readForm();
+            const official = officialNote(answer.host, form.brand || answer.brand);
+            const read = splitIngredientList(answer.ingredientsText || "");
+            const c = {
+                name: answer.name || "", brand: form.brand || answer.brand || "", cosmeticType: answer.cosmeticType || "", barcode: "", fdaNumber: "", imageUrl: "",
+                ingredients: read.names, ingredientsText: answer.ingredientsText || "", score: 1, makeup: "makeup",
+                origins: [`the brand's page (${answer.host})`], sources: [`${(answer.title || answer.host).slice(0, 100)} | ${answer.url}`],
+                note: official.text, conflicts: [], fieldFrom: {}, shades: answer.shades || [], fromLink: true
+            };
+            paint([c]);
+            if (!sameAsOpen(c)) await useCandidate(c);
+            if (mine !== run) return;
+
+            const coloured = c.shades.filter((s) => s.hex);
+            const plain = c.shades.length - coloured.length;
+            let shadeText = "";
+            if (coloured.length && addShades && !readForm().shades.length) {
+                addShades(coloured.map((s) => ({ hex: s.hex, name: s.name, code: s.code })), answer.host);
+                shadeText = ` ${coloured.length} shade${coloured.length === 1 ? "" : "s"} added with the page's own colours (Needs review).`;
+            } else if (coloured.length) shadeText = ` The page shows ${coloured.length} shade colours; the form already has shades, so they were not added.`;
+            if (plain) shadeText += ` ${plain} shade${plain === 1 ? "" : "s"} on the page ${plain === 1 ? "has" : "have"} no colour code: add ${plain === 1 ? "its" : "their"} colour in the Shades box.`;
+            const left = [answer.dropped && answer.dropped.ingredients ? "the ingredient list (it was not printed as read: paste it from the page)" : "",
+                answer.dropped && answer.dropped.name ? "the name" : ""].filter(Boolean);
+            const before = el("productQuickStatus").textContent;          // what useCandidate said about the filled fields
+            status(`${before} ${official.text}${shadeText}${left.length ? " Not taken: " + left.join("; ") + "." : ""}`.trim(), official.tone === "ok" && !left.length ? "ok" : "warn");
+        } finally { if (mine === run) el("productQuickFind").disabled = false; }
+    }
+
     async function find(text) {
+        if (/^https?:\/\//i.test(String(text || "").trim())) return findLink(String(text).trim());
         const query = queryKind(text);
         if (query.kind === "empty") { status("Type a product name or a barcode first.", "warn"); el("productQuickInput").focus(); return; }
         const mine = ++run;
