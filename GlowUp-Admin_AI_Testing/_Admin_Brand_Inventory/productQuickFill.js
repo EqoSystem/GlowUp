@@ -12,6 +12,7 @@ import { brandFor, existingProduct, queryKind, officialLinks } from "../_Shared/
 import { planFill, chosenValues, matchRoute, ROUTE_WORDS, fieldLabel } from "../_Shared/capture.js";
 import { barcodeKey, compactName } from "../_Shared/glowupRules.js";
 import { splitIngredientList } from "../_Shared/ingredientPaste.js";
+import { swatchColours } from "../_Shared/swatchColour.js";
 
 const el = (id) => document.getElementById(id);
 // the fields autoFill tries to complete (the photo link and the shades are left to the admin)
@@ -22,7 +23,8 @@ const AUTO_KEYS = ["name", "brand", "cosmeticType", "barcode", "fdaNumber", "ing
 // noteRaw(text, from): keeps the ingredient statement exactly as the source gave it.
 // editingId(): the id of the product open in the form ("" for a new one), so its own inventory row is not "already in the inventory".
 // addShades(list of { hex, name, code }, from): puts shades with a colour into the shade editor (marked Needs review).
-export function mountProductQuickFill({ brands, products, readForm, fill, openExisting, noteOrigins, noteRaw, editingId = () => "", addShades = null }) {
+// needColour(list of { name, code }): shades the page names without a readable colour; the editor offers to pick each one.
+export function mountProductQuickFill({ brands, products, readForm, fill, openExisting, noteOrigins, noteRaw, editingId = () => "", addShades = null, needColour = null }) {
     let shown = [];
     let run = 0;                                   // a newer fill (or a closed form) makes an older automatic fill stop
     const status = (text, tone) => { const s = el("productQuickStatus"); s.textContent = text || ""; s.className = "field-hint qf-status" + (tone ? " " + tone : ""); };
@@ -102,18 +104,34 @@ export function mountProductQuickFill({ brands, products, readForm, fill, openEx
             paint([c]);
             if (!sameAsOpen(c)) await useCandidate(c);
             if (mine !== run) return;
+            const before = el("productQuickStatus").textContent;              // what useCandidate said about the filled fields
 
-            const coloured = c.shades.filter((s) => s.hex);
-            const plain = c.shades.length - coloured.length;
+            // 3c: a shade with a swatch picture but no colour code gets the picture's colour (read in this browser)
+            const shades = c.shades.map((s) => ({ ...s }));
+            const pictured = shades.filter((s) => !s.hex && s.swatch);
+            if (pictured.length && !readForm().shades.length) {
+                status(`${before} Reading the colours of ${pictured.length} swatch picture${pictured.length === 1 ? "" : "s"}...`);
+                const colours = await swatchColours(pictured.map((s) => s.swatch), await token());
+                if (mine !== run) return;
+                pictured.forEach((s) => { if (colours[s.swatch]) { s.hex = colours[s.swatch]; s.fromPicture = true; } });
+            }
+            const coloured = shades.filter((s) => s.hex), plain = shades.filter((s) => !s.hex);
+            const fromPictures = coloured.filter((s) => s.fromPicture).length;
             let shadeText = "";
             if (coloured.length && addShades && !readForm().shades.length) {
                 addShades(coloured.map((s) => ({ hex: s.hex, name: s.name, code: s.code })), answer.host);
-                shadeText = ` ${coloured.length} shade${coloured.length === 1 ? "" : "s"} added with the page's own colours (Needs review).`;
+                shadeText = ` ${coloured.length} shade${coloured.length === 1 ? "" : "s"} added (Needs review)${fromPictures ? `, ${fromPictures} of them from the page's swatch pictures` : ""}.`;
+                if (plain.length && needColour) {
+                    needColour(plain.map((s) => ({ name: s.name, code: s.code })));
+                    shadeText += ` ${plain.length} still need${plain.length === 1 ? "s" : ""} a colour: pick ${plain.length === 1 ? "it" : "each"} under Shades.`;
+                }
             } else if (coloured.length) shadeText = ` The page shows ${coloured.length} shade colours; the form already has shades, so they were not added.`;
-            if (plain) shadeText += ` ${plain} shade${plain === 1 ? "" : "s"} on the page ${plain === 1 ? "has" : "have"} no colour code: add ${plain === 1 ? "its" : "their"} colour in the Shades box.`;
+            else if (plain.length && needColour && !readForm().shades.length) {
+                needColour(plain.map((s) => ({ name: s.name, code: s.code })));
+                shadeText = ` ${plain.length} shade${plain.length === 1 ? "" : "s"} found without a colour: pick ${plain.length === 1 ? "it" : "each"} under Shades.`;
+            }
             const left = [answer.dropped && answer.dropped.ingredients ? "the ingredient list (it was not printed as read: paste it from the page)" : "",
                 answer.dropped && answer.dropped.name ? "the name" : ""].filter(Boolean);
-            const before = el("productQuickStatus").textContent;          // what useCandidate said about the filled fields
             status(`${before} ${official.text}${shadeText}${left.length ? " Not taken: " + left.join("; ") + "." : ""}`.trim(), official.tone === "ok" && !left.length ? "ok" : "warn");
         } finally { if (mine === run) el("productQuickFind").disabled = false; }
     }

@@ -12,20 +12,34 @@ const ANSWER = {
     name: "Velvet Lip Tint", brand: "Maybelline New York", cosmeticType: "Lipstick",
     ingredientsText: "Aqua, Dimethicone, 1,2-Hexanediol, Mica (CI 77019), Glycerin. May contain: CI 15850.",
     shades: [{ name: "101 Rosewood", code: "101", hex: "#A0525C", swatch: "" }, { name: "Cherry Pop", code: "", hex: "#CC3333", swatch: "" },
-        { name: "Nude Beige", code: "", hex: "", swatch: "https://www.maybelline.example/swatch-nude.png" }],
+        { name: "Nude Beige", code: "", hex: "", swatch: "https://www.maybelline.example/swatch-nude.png" },
+        { name: "Plum Night", code: "", hex: "", swatch: "" }],
     dropped: { name: false, ingredients: false, shades: 0 }
 };
 
 const browser = await launch();
 try {
     const { page, ctx, errors, settle } = await openPage(browser, "inv", { width: 1280, height: 860 });
-    const asked = [];
+    // the browser's eyedropper, answered by the test: it "picks" #5A1E3C on the screen
+    await page.addInitScript(() => { window.EyeDropper = class { open() { return Promise.resolve({ sRGBHex: "#5a1e3c" }); } }; });
+    await page.reload(); await settle(500);
+    const asked = [], swatchAsks = [];
     let reply = { status: 200, body: ANSWER };
+    // a real swatch picture, drawn in this browser: a #C4A08C disc on a see-through background
+    const swatchData = await page.evaluate(() => {
+        const c = document.createElement("canvas"); c.width = 24; c.height = 24;
+        const g = c.getContext("2d"); g.fillStyle = "#C4A08C"; g.beginPath(); g.arc(12, 12, 10, 0, Math.PI * 2); g.fill();
+        return c.toDataURL("image/png");
+    });
     await ctx.route("**/api/official-page", async (route) => {
-        asked.push({ body: route.request().postDataJSON(), auth: route.request().headers().authorization || "" });
+        const body = route.request().postDataJSON();
+        if (Array.isArray(body.swatches)) {
+            swatchAsks.push(body.swatches);
+            return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ images: body.swatches.filter((u) => u.endsWith("swatch-nude.png")).map((url) => ({ url, data: swatchData })) }) });
+        }
+        asked.push({ body, auth: route.request().headers().authorization || "" });
         return route.fulfill({ status: reply.status, contentType: "application/json", body: JSON.stringify(reply.body) });
     });
-    await settle(500);
 
     await page.evaluate(() => document.getElementById("addMenuBtn").click());
     await page.waitForTimeout(200);
@@ -45,11 +59,26 @@ try {
     const box = await page.inputValue("#productIngredientsInput");
     ok(box === "Aqua, Dimethicone, 1,2-Hexanediol, Mica (CI 77019), Glycerin, CI 15850", `the ingredients are read with the label reader: "${box}"`);
     ok(await page.isVisible("#productIngredientsRaw"), "the statement as printed on the page is kept");
-    const shades = await page.evaluate(() => Array.from(document.querySelectorAll("#productShadeEditor input[type=color], #productShadeEditor [data-hex]")).length);
-    ok(shades >= 2, `the two shades with a colour on the page are in the editor (${shades})`);
+    await page.waitForFunction(() => /still needs a colour/.test(document.getElementById("productQuickStatus").textContent), null, { timeout: 8000 }).catch(() => {});
+    const hexes = () => page.evaluate(() => Array.from(document.querySelectorAll("#productShadeEditor .shade-item:not(.shade-new) .shade-hex")).map((i) => i.value.toUpperCase()));
+    ok(swatchAsks.length === 1 && swatchAsks[0].length === 1 && swatchAsks[0][0].endsWith("swatch-nude.png"), "only the swatch picture of the shade without a colour code is asked for");
+    ok(JSON.stringify(await hexes()) === JSON.stringify(["#A0525C", "#CC3333", "#C4A08C"]), "page colours and the swatch picture's colour, in the page's order: " + JSON.stringify(await hexes()));
     const status = await page.textContent("#productQuickStatus");
-    ok(/2 shades added with the page's own colours/.test(status), "the status says the shades came from the page: " + status);
-    ok(/1 shade on the page has no colour code/.test(status), "the shade without a colour is named");
+    ok(/3 shades added \(Needs review\), 1 of them from the page's swatch pictures/.test(status), "the status says where the colours came from: " + status);
+    ok(/1 still needs a colour/.test(status), "the shade with no colour at all is named");
+    ok(!/Reading the colours/.test(status), "the 'reading' line is replaced by the result");
+
+    // that shade is a chip: one click, the eyedropper picks, and it is added with its name
+    const chip = page.locator("#productShadeEditor [data-pick-name]");
+    ok(await chip.count() === 1 && /Plum Night/.test(await chip.first().textContent()), "a chip for Plum Night");
+    ok(await page.locator("#pickScreenBtn").count() === 1, "a Pick from screen button next to + Shade");
+    const chipBox = await chip.first().boundingBox();
+    ok(chipBox && chipBox.height < 60, "the chip label stays on one line");
+    await chip.first().click();
+    await page.waitForTimeout(200);
+    ok(JSON.stringify(await hexes()) === JSON.stringify(["#A0525C", "#CC3333", "#C4A08C", "#5A1E3C"]), "the picked colour is added: " + JSON.stringify(await hexes()));
+    ok(await page.locator("#productShadeEditor [data-pick-name]").count() === 0, "the chip is gone once picked");
+    ok(/Plum Night: #5A1E3C added/.test(await page.textContent("#productShadeEditor")), "it says which shade got which colour");
     ok(/No official website is saved for Maybelline New York/.test(status), "the admin is told no official website is saved for the brand");
     ok(/the brand's page \(maybelline\.example\)/.test(await page.textContent("#productQuickResults")), "the result says where it came from");
 

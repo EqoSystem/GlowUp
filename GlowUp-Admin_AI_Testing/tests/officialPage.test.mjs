@@ -83,6 +83,17 @@ ok(fine.ok && fine.text === "<html>fine</html>", "a public page is read");
 const blocked = await fetchPage("https://glowbrand.example/p", { lookup: publicDns, fetcher: async () => ({ status: 403, ok: false, headers: { get: () => null } }) });
 ok(blocked.why === "blocked", "a site that refuses robots says so");
 
+// swatch pictures (3c): pictures only, never an SVG, at most 200 KB
+const picHeaders = (type) => ({ get: (h) => (h.toLowerCase() === "content-type" ? type : null) });
+const png = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
+const pic = await fetchPage("https://cdn.example/swatch.png", { lookup: publicDns, picture: true, fetcher: async () => ({ status: 200, ok: true, headers: picHeaders("image/png"), arrayBuffer: async () => png }) });
+ok(pic.ok && pic.type === "image/png" && pic.bytes.equals(png), "a png swatch is read as bytes");
+const svg = await fetchPage("https://cdn.example/swatch.svg", { lookup: publicDns, picture: true, fetcher: async () => ({ status: 200, ok: true, headers: picHeaders("image/svg+xml"), arrayBuffer: async () => Buffer.from("<svg/>") }) });
+ok(!svg.ok && svg.why === "not-picture", "an SVG is refused");
+const big = await fetchPage("https://cdn.example/big.jpg", { lookup: publicDns, picture: true, fetcher: async () => ({ status: 200, ok: true, headers: picHeaders("image/jpeg"), arrayBuffer: async () => Buffer.alloc(300 * 1024) }) });
+ok(!big.ok && big.why === "too-large", "a picture over 200 KB is refused");
+ok((await fetchPage("https://inside.example/s.png", { lookup: privateDns, picture: true })).why === "private", "a picture on a private address is refused");
+
 console.log(`checks made: ${checks}`);
 console.log(failed ? `${failed} FAILED` : "ALL PASSED");
 process.exit(failed ? 1 : 0);

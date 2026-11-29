@@ -76,6 +76,7 @@ import { waitingForList, suggestionFrom, LISTS_PER_LOAD } from "../_Shared/produ
 import { parseBarcodes, lookupBatch, batchSummary } from "../_Shared/batchBarcodes.js";
 import { mountSearchImport } from "./searchImport.js";
 import { splitIngredientList, joinIngredientList, isKnownName } from "../_Shared/ingredientPaste.js";
+import { canPickFromScreen, pickFromScreen } from "../_Shared/swatchColour.js";
 import { draftIngredient, ingredientRecord, MAX_NAMES } from "../_Shared/draftIngredient.js";
 import { attentionLabel } from "../_Shared/planViews.js";
 
@@ -396,7 +397,8 @@ document.addEventListener("DOMContentLoaded", async () => {
         noteRaw: (text, from) => { ingredientsRaw = { text: String(text || "").slice(0, 4000), from: String(from || "").slice(0, 120) }; paintRawIngredients(); saveDraft(); },
         openExisting: (product) => { productModal.close(); openProductForm(product); },
         editingId: () => editingProductId || "",
-        addShades: (list, host) => addFoundShades(list, `Brand page: ${host}`)
+        addShades: (list, host) => addFoundShades(list, `Brand page: ${host}`),
+        needColour: (list) => { shadesToPick = list.slice(0, MAX_SHADES); renderShadeEditor(); }
     });
     // Search and import + Review queue (redesign plan, 27 Nov 2026): one panel, one button; imports, app scans and user reports in one queue
     attentionLabel(el("inventorySearchStatus").closest(".panel-head").querySelector(".spacer"), el("notesList"));
@@ -2701,6 +2703,7 @@ function openProductForm(product, brandId) {
     el("productMinAgeInput").value = product && product.minAge > 0 ? product.minAge : "";
     el("productStatusInput").value = product && STATUSES.includes(product.status) ? product.status : "Active";
     formShades = product ? product.shades.slice() : [];
+    shadesToPick = [];
     formShadeCodes = product ? formShades.map((_, at) => (product.shadeCodes || [])[at] || "") : [];
     shadeAdding = false; shadeMessage = "";
     sourceEditor.reset();
@@ -2909,6 +2912,8 @@ const fdaLinkOf = (sources) => {
 
 
 let shadeAdding = false, shadeMessage = "", shadeDraft = "#C24B62", shadeNearOk = "";
+// 3c (29 Nov 2026): shades the brand's page names without a readable colour; each is a chip the admin picks from the screen
+let shadesToPick = [];
 
 function renderShadeEditor() {
     // a hex colour only: a stored value never reaches the style attribute as other CSS (url(), etc.)
@@ -2931,12 +2936,17 @@ function renderShadeEditor() {
             <button type="button" class="row-btn" id="confirmShadeBtn">Add</button>
             <button type="button" id="cancelShadeBtn" aria-label="Cancel adding a shade">×</button>
         </span>`;
-    } else if (formShades.length < MAX_SHADES) tail = `<button type="button" class="row-btn" id="addShadeBtn">${icon("plus")}Shade</button>`;
+    } else if (formShades.length < MAX_SHADES) tail = `<span class="shade-actions"><button type="button" class="row-btn" id="addShadeBtn">${icon("plus")}Shade</button>`
+        + (canPickFromScreen() ? `<button type="button" class="row-btn" id="pickScreenBtn" data-tip="Click, then click any colour on your screen (the swatch on the brand's page) to add it as a shade.">${icon("palette")}Pick from screen</button>` : "") + "</span>";
     else tail = `<span class="field-hint">A product can have up to ${MAX_SHADES} shades.</span>`;
+    const pickRow = shadesToPick.length && formShades.length < MAX_SHADES
+        ? `<div class="shade-pick-row" role="group" aria-label="Shades that still need a colour"><span class="field-hint">Still need a colour:</span>${shadesToPick.map((s, at) =>
+            `<button type="button" class="row-btn shade-pick" data-pick-name="${at}" title="Pick the colour of ${escapeHtml(s.name)} from your screen">${icon("palette")}<span class="shade-pick-name">${escapeHtml(s.name)}</span></button>`).join("")}</div>`
+        : "";
     const note = shadeMessage ? `<span class="field-hint shade-msg" role="alert">${escapeHtml(shadeMessage)}</span>` : "";
 
     const strip = formShades.length >= SHADE_STRIP_FROM;
-    el("productShadeEditor").innerHTML = (strip ? `<div class="shade-strip" role="group" aria-label="${formShades.length} shades, scroll to see them all">${items}</div><span class="field-hint">${formShades.length} shades. Scroll the list to see them all.</span>` : items) + tail + note;
+    el("productShadeEditor").innerHTML = (strip ? `<div class="shade-strip" role="group" aria-label="${formShades.length} shades, scroll to see them all">${items}</div><span class="field-hint">${formShades.length} shades. Scroll the list to see them all.</span>` : items) + tail + pickRow + note;
     if (strip && shadeAdding) { const row = el("productShadeEditor").querySelector(".shade-strip"); if (row) row.scrollTop = row.scrollHeight; }
 }
 
@@ -2963,9 +2973,29 @@ function addShadeFromDraft() {
     if (next) next.focus();
 }
 
+// A colour picked from the screen (the browser's eyedropper): added as a shade, marked Needs review like any colour read from a
+// screen. named = { name, code } for a chip of a shade the brand's page names; null for "Pick from screen".
+async function pickShadeFromScreen(named, at) {
+    if (!canPickFromScreen()) { shadeMessage = "This browser cannot pick colours from the screen. Use Chrome or Edge, or add the colour with + Shade."; renderShadeEditor(); return; }
+    const hex = await pickFromScreen();
+    if (!hex) return;                                                    // Escape: nothing picked, nothing changes
+    if (formShades.some((h) => String(h).toUpperCase() === hex)) { shadeMessage = `${hex} is in the list already.`; renderShadeEditor(); return; }
+    if (formShades.length >= MAX_SHADES) return;
+    const code = named ? shadeCodeOf(named.code || "") : "";
+    formShades.push(hex);
+    formShadeCodes.push(code && !formShadeCodes.includes(code) ? code : "");
+    if (named && named.name) shadeNameByHex[hex] = named.name;
+    if (named) shadesToPick.splice(at, 1);
+    fieldOrigins = { ...fieldOrigins, shades: originEntry(NEEDS_REVIEW, "Picked from the screen", "lookup") };
+    shadeMessage = named ? `${named.name}: ${hex} added.` : `${hex} added.`;
+    renderShadeEditor(); paintOrigins(); saveDraft();
+}
+
 function onShadeClick(event) {
     const button = event.target.closest("button");
     if (!button) return;
+    if (button.id === "pickScreenBtn") { pickShadeFromScreen(null, -1); return; }
+    if (button.hasAttribute("data-pick-name")) { const at = Number(button.getAttribute("data-pick-name")); if (shadesToPick[at]) pickShadeFromScreen(shadesToPick[at], at); return; }
     if (button.id === "addShadeBtn") { shadeAdding = true; shadeMessage = ""; renderShadeEditor(); const field = el("newShadeHex"); if (field) field.select(); return; }
     if (button.id === "confirmShadeBtn") { addShadeFromDraft(); return; }
     if (button.id === "cancelShadeBtn") { shadeAdding = false; shadeMessage = ""; renderShadeEditor(); return; }

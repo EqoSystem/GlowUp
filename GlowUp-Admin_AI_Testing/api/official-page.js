@@ -19,6 +19,7 @@ const { adminUid } = require("./_adminAuth.js");
 const MODEL = "gemini-flash-latest";
 const PAGE_SECONDS = 8, AI_SECONDS = 28, MAX_BYTES = 1500000, MAX_REDIRECTS = 4, PER_MINUTE = 6;
 const MAX_TEXT = 50000, MAX_LD = 15000, MAX_SHOP = 10000, MAX_SHADES = 100;
+const MAX_PICTURE = 200 * 1024, MAX_PICTURES = 24, MAX_ANSWER = 3 * 1024 * 1024, PICTURE_TYPES = ["image/png", "image/jpeg", "image/webp", "image/gif"];
 const AGENT = "Mozilla/5.0 (compatible; GlowUpAdmin/1.0; admin-started product page read)";
 const TYPES = ["Foundation", "Lipstick", "Lip gloss", "Lip tint", "Lip liner", "Blush", "Concealer", "Mascara", "Eyeliner", "Eyeshadow", "Powder",
     "Primer", "Brow", "Highlighter", "Bronzer", "Contour", "BB cream", "CC cream", "Setting spray", "Other make-up"];
@@ -30,14 +31,16 @@ function send(res, status, body) {
     res.end(JSON.stringify(body));
 }
 
-const seen = new Map();
-function withinLimit(uid) {
+// two counters per admin: page reads (they use Gemini) and swatch picture batches (no AI, so a page read with swatches costs one)
+const seen = { page: new Map(), pictures: new Map() };
+function withinLimit(uid, kind = "page") {
+    const map = seen[kind], most = kind === "page" ? PER_MINUTE : 2 * PER_MINUTE;
     const minute = Math.floor(Date.now() / 60000);
-    const s = seen.get(uid) || { minute, count: 0 };
+    const s = map.get(uid) || { minute, count: 0 };
     if (s.minute !== minute) { s.minute = minute; s.count = 0; }
-    s.count++; seen.set(uid, s);
-    if (seen.size > 2000) seen.delete(seen.keys().next().value);
-    return s.count <= PER_MINUTE;
+    s.count++; map.set(uid, s);
+    if (map.size > 2000) map.delete(map.keys().next().value);
+    return s.count <= most;
 }
 
 // ---------- safe fetching ----------
@@ -65,8 +68,22 @@ async function readSome(response) {
     return Buffer.concat(chunks.map((c) => Buffer.from(c))).toString("utf8").slice(0, MAX_BYTES);
 }
 
-/** Fetches a public https page. Returns { ok, url, text } or { ok: false, why }. */
-async function fetchPage(url, { fetcher = fetch, lookup = dns.lookup, accept = "text/html,application/xhtml+xml" } = {}) {
+async function readBytes(response, most) {
+    if (!response.body || !response.body.getReader) { const all = Buffer.from(await response.arrayBuffer()); return all.length > most ? null : all; }
+    const reader = response.body.getReader();
+    const chunks = []; let size = 0;
+    for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        size += value.length;
+        if (size > most) { try { await reader.cancel(); } catch (error) { /* closed */ } return null; }
+        chunks.push(Buffer.from(value));
+    }
+    return Buffer.concat(chunks);
+}
+
+/** Fetches a public https page. Returns { ok, url, text } or { ok: false, why }. With picture: true, { ok, url, type, bytes }. */
+async function fetchPage(url, { fetcher = fetch, lookup = dns.lookup, accept = "text/html,application/xhtml+xml", picture = false } = {}) {
     const stop = new AbortController();
     const timer = setTimeout(() => stop.abort(), PAGE_SECONDS * 1000);
     try {
@@ -86,6 +103,13 @@ async function fetchPage(url, { fetcher = fetch, lookup = dns.lookup, accept = "
             }
             if (response.status === 403 || response.status === 429) return { ok: false, why: "blocked" };
             if (!response.ok) return { ok: false, why: "dead" };
+            if (picture) {
+                // a swatch picture: png, jpeg, webp or gif only (an SVG is a program, not a picture), at most 200 KB
+                const type = String(response.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
+                if (!PICTURE_TYPES.includes(type)) return { ok: false, why: "not-picture" };
+                const bytes = await readBytes(response, MAX_PICTURE);
+                return bytes ? { ok: true, url: address, type, bytes } : { ok: false, why: "too-large" };
+            }
             return { ok: true, url: address, text: await readSome(response) };
         }
         return { ok: false, why: "dead" };
@@ -269,8 +293,27 @@ module.exports = async (req, res) => {
         if (!key) return send(res, 503, { error: "not-set-up" });
         const uid = await adminUid(String((req.headers && req.headers.authorization) || "").replace(/^Bearer\s+/i, ""));
         if (!uid) return send(res, 401, { error: "sign-in" });
-        if (!withinLimit(uid)) return send(res, 429, { error: "wait" });
         const body = typeof req.body === "string" ? JSON.parse(req.body || "{}") : (req.body || {});
+
+        // 3c: the swatch pictures of shades the page shows without a colour code. The browser cannot read pixels of another
+        // site's picture, so they are fetched here (same safety rules) and handed back as data; the browser reads the colour.
+        if (Array.isArray(body.swatches)) {
+            if (!withinLimit(uid, "pictures")) return send(res, 429, { error: "wait" });
+            const wanted = Array.from(new Set(body.swatches.map((u) => String(u || "").slice(0, 700)).filter((u) => /^https:\/\//i.test(u)))).slice(0, MAX_PICTURES);
+            const got = await Promise.all(wanted.map((u) => fetchPage(u, { accept: "image/png,image/jpeg,image/webp,image/gif", picture: true }).catch(() => ({ ok: false }))));
+            const images = [];
+            let total = 0;                                                       // the answer must stay under Vercel's 4.5 MB
+            got.forEach((g, i) => {
+                if (!g.ok) return;
+                const data = `data:${g.type};base64,${g.bytes.toString("base64")}`;
+                if (total + data.length > MAX_ANSWER) return;
+                total += data.length;
+                images.push({ url: wanted[i], data });
+            });
+            return send(res, 200, { images });
+        }
+        if (!withinLimit(uid)) return send(res, 429, { error: "wait" });
+
         const url = String(body.url || "").trim().slice(0, 700);
         if (!/^https:\/\//i.test(url)) return send(res, 200, { found: false, why: "not-https", message: WHY["not-https"] });
 
