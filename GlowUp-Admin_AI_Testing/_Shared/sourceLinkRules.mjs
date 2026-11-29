@@ -115,3 +115,50 @@ export function statementOf(r) {
     parts.push("EU restriction: " + (r.restriction ? String(r.restriction) : "none listed") + ".");
     return parts.join(" ");
 }
+
+
+// ---- Phase 4 (29 Nov 2026, panel revision: "ingredients should come from an API") ----
+// The CosIng index (cosingchecker.com, CC BY 4.0) answers with the EU's official INCI name, its functions and, in "description",
+// often the other names separated by ";" ("Glycerine ;Glycerol (INN); Glycerolum (EP)"). These helpers read that answer.
+const keyOf = (t) => String(t || "").toLowerCase().replace(/[^a-z0-9]+/g, "");
+const NAME_TAGS = /\s*\((?:INN|RIFM|EP|USP|JAN|BAN|USAN|INCI|PH\.? ?EUR\.?)\)\s*/gi;
+
+/** The other names of a CosIng entry: the ";" list in its description (only when it is a list, not a sentence) and its INN. */
+export function cosingOtherNames(r) {
+    const entry = r || {};
+    const out = [];
+    const parts = String(entry.description || "").includes(";") ? String(entry.description).split(";") : [];
+    if (parts.length && parts.every((p) => p.trim().length <= 70)) parts.forEach((p) => out.push(p.replace(NAME_TAGS, " ").replace(/\s+/g, " ").trim()));
+    if (entry.inn_name) out.push(String(entry.inn_name).trim());
+    const seen = new Set([keyOf(entry.inci_name || entry.inci)]);
+    return out.filter((n) => { const k = keyOf(n); if (n.length < 2 || !k || seen.has(k)) return false; seen.add(k); return true; }).slice(0, 12);
+}
+
+/** The entry whose INCI name is exactly one of the names asked (first name first); null when none is exact. Never a near match. */
+export function cosingPick(results, names) {
+    for (const name of names || []) {
+        const k = keyOf(name);
+        if (!k) continue;
+        const hit = (results || []).find((r) => keyOf(r.inci_name || r.inci) === k);
+        if (hit) return hit;
+    }
+    return null;
+}
+
+// functions that say nothing about make-up on the skin
+const NOT_MAKEUP_FUNCTION = /^(HAIR|ORAL|NAIL|ANTIDANDRUFF|DEPILATORY|DENATURANT|BLEACHING|TANNING|DEODORANT|ANTIPERSPIRANT|ANTI-SEBUM|REFRESHING)/;
+/** A Purpose line from the CosIng functions: "Humectant, skin conditioning, solvent" (cut at a comma to fit `most`). */
+export function cosingPurpose(functions, most = 120) {
+    const list = (Array.isArray(functions) ? functions : String(functions || "").split(","))
+        .map((f) => String(f).trim().toUpperCase()).filter((f) => f && !NOT_MAKEUP_FUNCTION.test(f)).map((f) => f.toLowerCase());
+    let text = "";
+    for (const f of list) { const next = text ? `${text}, ${f}` : f; if (next.length > most) break; text = next; }
+    return text ? text[0].toUpperCase() + text.slice(1) : "";
+}
+
+// short INCI words that stay in capitals
+const KEEP_CAPS = new Set(["CI", "PEG", "PPG", "BHT", "BHA", "EDTA", "DEA", "MEA", "TEA", "PCA", "HCL", "UV", "SD", "PVP", "PTFE", "MIPA", "DNA", "RNA"]);
+/** "1,2-HEXANEDIOL" -> "1,2-Hexanediol", "CI 77491" stays, "PEG-8 DIMETHICONE" -> "PEG-8 Dimethicone": the library's style. */
+export function inciTitle(inci) {
+    return String(inci || "").toLowerCase().replace(/[a-z][a-z0-9']*/g, (word) => (KEEP_CAPS.has(word.toUpperCase()) ? word.toUpperCase() : word[0].toUpperCase() + word.slice(1)));
+}

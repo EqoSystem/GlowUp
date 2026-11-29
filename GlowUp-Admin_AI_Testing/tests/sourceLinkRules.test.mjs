@@ -85,6 +85,9 @@ check(answer.status === 200 && answer.body.results[0].inci === "GLYCERIN" && ans
 equal(answer.body.results[0].page, "https://cosingchecker.com/ingredients/34040-glycerin/", "its page address");
 equal(answer.body.results.find((x) => x.inci === "X").page, "", "a result without a trusted page has no page");
 check(/CC BY 4.0/.test(answer.body.attribution) && /Unofficial/.test(answer.body.label), "attribution and label");
+equal(JSON.stringify(answer.body.results[0].functions), '["HUMECTANT"]', "Phase 4: the functions are passed on");
+equal(JSON.stringify(answer.body.results.find((x) => x.inci === "GLYCERYL STEARATE").functions), '["EMOLLIENT"]', "Phase 4: functions given as one text become a list");
+check(Array.isArray(answer.body.results[0].names) && answer.body.results[0].restriction === "", "Phase 4: other names and an empty restriction");
 answer = await api.cosingSearch("glycerin", async () => { calls++; return json(200, data); }, 1000 + 3600 * 1000);
 check(answer.body.cached === true && calls === 1, "the same name within 24 hours comes from the cache");
 answer = await api.cosingSearch("glycerin", async () => { calls++; return json(200, data); }, 1000 + 25 * 3600 * 1000);
@@ -98,6 +101,24 @@ api.recent.clear();
 let allowedCount = 0;
 for (let i = 0; i < 25; i++) if (api.allowed("admin1", 10000 + i)) allowedCount++;
 check(allowedCount === 20 && api.allowed("admin1", 10000 + 61000), "20 a minute per admin, then free again");
+
+// ---- Phase 4: reading a CosIng index answer (the GLYCERIN entry as the index gave it on 29 Nov 2026) ----
+const GLYCERIN = { inci_name: "GLYCERIN", inn_name: "glycerol", description: "Glycerine ;Glycerol (INN); Glycerol (RIFM); Glycerolum (EP); Glycyl Alcohol; 1,2,3-Propanetriol; 1,2,3-Trihydroxypropane",
+    functions: ["DENATURANT", "HAIR CONDITIONING", "HUMECTANT", "ORAL CARE", "PERFUMING", "SKIN CONDITIONING", "SKIN PROTECTING", "SOLVENT", "VISCOSITY CONTROLLING"] };
+equal(JSON.stringify(r.cosingOtherNames(GLYCERIN)), JSON.stringify(["Glycerine", "Glycerol", "Glycerolum", "Glycyl Alcohol", "1,2,3-Propanetriol", "1,2,3-Trihydroxypropane"]), "other names: tags removed, each once, not the INCI name itself");
+equal(r.cosingOtherNames({ inci_name: "X", description: "This is a filtrate of the product obtained by the fermentation of many fruits; and more text that is a sentence of its own here" }).length, 0, "a description sentence is not a list of names");
+equal(r.cosingPurpose(GLYCERIN.functions), "Humectant, perfuming, skin conditioning, skin protecting, solvent, viscosity controlling", "purpose from functions, hair and oral care left out");
+equal(r.cosingPurpose(GLYCERIN.functions, 30), "Humectant, perfuming", "purpose cut at a comma to fit");
+equal(r.cosingPurpose("EMOLLIENT, SKIN CONDITIONING"), "Emollient, skin conditioning", "functions given as one text");
+equal(r.cosingPurpose([]), "", "no functions, no purpose");
+const LIST = [{ inci: "GLYCERYL STEARATE" }, { inci: "GLYCERIN" }, { inci: "POLYGLYCERIN-3" }];
+equal((r.cosingPick(LIST, ["glycerin"]) || {}).inci, "GLYCERIN", "the exact INCI name is picked from a list");
+equal(r.cosingPick(LIST, ["glycerine"]), null, "a near name is never picked");
+equal((r.cosingPick(LIST, ["glycerine", "Glycerin"]) || {}).inci, "GLYCERIN", "the second name asked can match");
+equal(r.inciTitle("1,2-HEXANEDIOL"), "1,2-Hexanediol", "INCI title: digits");
+equal(r.inciTitle("CI 77491"), "CI 77491", "INCI title: CI stays");
+equal(r.inciTitle("PEG-8 DIMETHICONE"), "PEG-8 Dimethicone", "INCI title: PEG stays");
+equal(r.inciTitle("BUTYROSPERMUM PARKII (SHEA) BUTTER"), "Butyrospermum Parkii (Shea) Butter", "INCI title: brackets");
 
 console.log(failed === 0 ? `ALL PASSED  (checks made: ${checks})` : `${failed} FAILED  (checks made: ${checks})`);
 process.exit(failed === 0 ? 0 : 1);

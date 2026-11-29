@@ -42,6 +42,8 @@ export async function openPage(browser, key, { theme = "light", width = 1440, he
         }
         if (url.host === "glowup.test") {
             if (url.pathname === "/api/email-otp") return route.fulfill({ status: 503, contentType: "application/json", body: '{"error":"not-set-up"}' });   // the 6-digit code is not set up here: the page keeps the link
+            // the CosIng index (asked by the Curator's look-up since Phase 4): knows nothing here unless a test answers it itself
+            if (url.pathname === "/api/source-link" && /"mode"\s*:\s*"cosing"/.test(route.request().postData() || "")) return route.fulfill({ status: 200, contentType: "application/json", body: '{"results":[]}' });
             if (url.pathname.startsWith("/api/")) return route.fulfill({ status: 404, body: "{}" });
             const file = path.join(SITE, decodeURIComponent(url.pathname));
             if (!fs.existsSync(file) || fs.statSync(file).isDirectory()) return route.fulfill({ status: 404, body: "not found" });

@@ -139,7 +139,8 @@ try {
         ok(got.desc === "Typed by the admin.", "ingredient: a box the admin typed in is left alone");
         ok(got.risk === "", "ingredient: the risk level is never filled");
         ok(/Humectant/i.test(got.cls) || got.cls === "Choose a classification", `ingredient: classification chosen when the list has it (${got.cls})`);
-        ok(/Filled:/.test(got.status), `ingredient: the status lists what was filled (${got.status.slice(0, 90)})`);
+        // since Phase 4 the boxes fill already when the admin leaves the name box; the button then finds nothing new
+        ok(/Filled:/.test(got.status) || /Nothing new to fill/.test(got.status), `ingredient: the status lists what was filled, or that it was filled already (${got.status.slice(0, 90)})`);
         await page.fill("#ingredientNameInput", "Zz");
         await page.click("#ingredientQuickBtn");
         ok(/at least 3 letters/.test(await page.textContent("#ingredientQuickStatus")), "ingredient: a too-short name is refused with a reason");

@@ -60,6 +60,7 @@ import { lookupIngredient, lookupHazards } from "../_Shared/quickFill.js";
 import { planFit } from "../_Shared/fitReasons.js";
 import { judgeEntry } from "../_Shared/importChain.js";
 import { suggestClassification, friendlyStarter, pubchemPage as pubchemCompoundPage } from "../_Shared/smartAdd.js";
+import { cosingPick, cosingPurpose, inciTitle } from "../_Shared/sourceLinkRules.mjs";
 import { SOURCE_LINK_FIELDS } from "../_Shared/fieldSources.js";
 import { autoFitPatch, autoDetailsPatch, suggestFit, refFunction, REF_CREDIT } from "../_Shared/ingredientFit.js";
 import { FIELD_GUIDE, SOURCES, linksFor, allSourcesFor, addReference, labelBareUrls, pubchemLookupUrl, firstCompoundId, pubchemPageUrl, insertPaste } from "../_Shared/fieldSources.js";
@@ -392,6 +393,13 @@ document.addEventListener("DOMContentLoaded", async () => {
     });
     el("ingredientNameInput").addEventListener("input", () => sourceUi.refresh());
     el("ingredientQuickBtn").addEventListener("click", quickFillIngredient);
+    // leaving the box after typing a new name fills the empty boxes, but not when the admin is going to the section bar
+    // (boxes growing during that jump would land it in the wrong place), closing, or pressing Quick fill (it runs anyway)
+    el("ingredientNameInput").addEventListener("focusout", (event) => {
+        const next = event.relatedTarget;
+        if (next && next.closest && next.closest(".ing-nav, [data-close], #ingredientQuickBtn")) return;
+        autoFillOnName();
+    });
     // Enter in the name box fills too. It never runs by itself on leaving the box: the form would move under the admin's pointer.
     el("ingredientNameInput").addEventListener("input", () => forgetSkinFit(true));
     el("ingredientNameInput").addEventListener("keydown", (event) => { if (event.key === "Enter") { event.preventDefault(); quickFillIngredient(); } });
@@ -739,8 +747,40 @@ async function fillSkinFit(name, found, filled) {
     return true;
 }
 
+// ---- the EU CosIng index (Phase 4, 29 Nov 2026: "ingredients should come from an API") ----
+// Asked through api/source-link.js (mode "cosing", answers kept a day there and for this visit here). Only an EXACT INCI name
+// counts: first the typed name, then up to 3 of the other names PubChem gave ("Glycerine" -> glycerin -> GLYCERIN).
+const cosingAnswers = new Map();
+async function askCosing(name) {
+    const key = name.trim().toLowerCase();
+    if (cosingAnswers.has(key)) return cosingAnswers.get(key);
+    let results = [];
+    try {
+        const token = auth.currentUser ? await auth.currentUser.getIdToken() : "";
+        const res = await fetch("/api/source-link", { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + token }, body: JSON.stringify({ mode: "cosing", name }), signal: AbortSignal.timeout(12000) });
+        if (!res.ok) return null;                                            // busy or not reachable: not kept, so a later try asks again
+        const body = await res.json();
+        results = Array.isArray(body.results) ? body.results : [];
+    } catch (error) { return null; }
+    cosingAnswers.set(key, results);
+    return results;
+}
+async function cosingFor(typed, otherNames) {
+    const tries = [typed].concat((otherNames || []).filter((n) => /^[a-z0-9][a-z0-9 ,.\-/()']{2,60}$/i.test(n)).slice(0, 3));
+    let reached = false;
+    for (const name of tries) {
+        const results = await askCosing(name);
+        if (results === null) continue;
+        reached = true;
+        const hit = cosingPick(results, [name]);
+        if (hit) return { hit, via: name, reached };
+    }
+    return { hit: null, via: "", reached };
+}
+
 // Quick fill: empty boxes only. PubChem gives other names and the technical description (with its page as the source
-// link of those boxes); the classification is chosen from words in the name. The risk level is never set here.
+// link of those boxes); the CosIng index gives the official INCI name, its other names and its functions (Purpose); the
+// classification is chosen from words in the name. The risk level is never set here.
 async function quickFillIngredient() {
     const status = (text, tone) => { const s = el("ingredientQuickStatus"); s.textContent = text || ""; s.className = "field-hint qf-status" + (tone ? " " + tone : ""); };
     const name = el("ingredientNameInput").value.replace(/\s+/g, " ").trim();
@@ -749,28 +789,59 @@ async function quickFillIngredient() {
     if (button.disabled) return;
     forgetSkinFit(true);
     setBusy(button, true, "Looking up...");
-    status(`Looking up "${name}" on PubChem...`);
+    lastAutoName = sameKey(name);                                    // leaving the box afterwards does not ask again
+    status(`Looking up "${name}" on PubChem and the EU CosIng index...`);
     const filled = [];
     try {
-        const found = await lookupIngredient(name);
+        const found = await lookupIngredient(name).catch(() => null);
+        const cos = await cosingFor(name, found ? found.aliases : []);
+        const hit = cos.hit;
         const empty = (id) => !el(id).value.trim();
         const put = (id, value, label) => { if (value && empty(id)) { el(id).value = value; el(id).dispatchEvent(new Event("input", { bubbles: true })); filled.push(label); return true; } return false; };
-        if (found && found.cid) {
-            if (put("ingredientAliasesInput", found.aliases.join(", ").slice(0, 300), "other names")) sourceUi.setIfEmpty("aliases", pubchemCompoundPage(found.cid));
-            if (put("ingredientChemInput", found.chemical.slice(0, 600), "what the chemical is")) sourceUi.setIfEmpty("chemicalDescription", pubchemCompoundPage(found.cid));
-        }
+        // Also known as: the official INCI name (when the typed one differs), CosIng's other names, then PubChem's; cut at a comma
+        const others = [];
+        if (hit && sameKey(hit.inci) !== sameKey(name)) others.push(inciTitle(hit.inci));
+        if (hit) others.push(...(hit.names || []));
+        if (found && found.cid) others.push(...found.aliases);
+        const seenNames = new Set([sameKey(name)]);
+        let aliasText = "";
+        for (const n of others) { const k = sameKey(n); if (!k || seenNames.has(k)) continue; seenNames.add(k); const next = aliasText ? `${aliasText}, ${n}` : n; if (next.length > 300) break; aliasText = next; }
+        if (put("ingredientAliasesInput", aliasText, "other names")) sourceUi.setIfEmpty("aliases", hit && hit.page ? hit.page : found && found.cid ? pubchemCompoundPage(found.cid) : "");
+        if (found && found.cid && put("ingredientChemInput", found.chemical.slice(0, 600), "what the chemical is")) sourceUi.setIfEmpty("chemicalDescription", pubchemCompoundPage(found.cid));
+        if (hit && put("ingredientPurposeInput", cosingPurpose(hit.functions, MAX_PURPOSE), "purpose (CosIng functions)") && hit.page) sourceUi.setIfEmpty("purpose", hit.page);
         const select = el("ingredientClassInput");
         let className = classificationName(select.value) || "";
         if (!select.value) {
-            const guess = suggestClassification(name, found ? found.chemical : "", classifications());
+            const guess = suggestClassification(name, [found ? found.chemical : "", hit ? (hit.functions || []).join(" ") : ""].join(" "), classifications());
             if (guess) { select.value = guess.id; select.dataset.last = guess.id; if (classCombo) classCombo.refresh(); className = guess.name; filled.push(`classification (${guess.name})`); }
         }
         if (className && empty("ingredientPurposeInput")) put("ingredientPurposeInput", className.split("/")[0].trim().slice(0, MAX_PURPOSE), "purpose");
         put("ingredientDescInput", friendlyStarter(name, className.split("/")[0].trim()), "a first plain-words sentence");
         if (!(await fillSkinFit(name, found, filled))) { status(""); return; }
         showNameClash(); paintLimited(); paintSourceCount();
-        if (filled.length === 0) status(found ? "Nothing new to fill: the boxes already have text, or PubChem has nothing more." : `PubChem does not know "${name}". Check the spelling, or fill the boxes by hand.`, "warn");
-        else status(`Filled: ${filled.join(", ")}. Read each box and the notes under the groups, then press Save. Nothing is saved yet.`, "ok");
+        // what the CosIng index said: the official name, how it was found, and any EU restriction (never turned into a risk level)
+        const official = hit ? `EU CosIng: ${hit.inci}${cos.via !== name ? ` (found through "${cos.via}")` : ""}.` + (hit.restriction ? ` EU restriction listed: ${hit.restriction.slice(0, 140)}. Read it before you set the risk level.` : "")
+            : cos.reached ? `"${name}" is not an INCI name in the EU CosIng index: check the spelling on the pack.` : "The CosIng index could not be reached; PubChem only.";
+        if (filled.length === 0) status(`${official} ${found || hit ? "Nothing new to fill: the boxes already have text." : `PubChem does not know "${name}" either. Fill the boxes by hand.`}`, "warn");
+        else status(`${official} Filled: ${filled.join(", ")}. Read each box, then press Save. Nothing is saved yet.`, hit && !hit.restriction ? "ok" : "warn");
+        // the typed name is not the official one: offer it as the name (the typed one stays as Also known as)
+        if (hit && sameKey(hit.inci) !== sameKey(name)) {
+            const use = document.createElement("button");
+            use.type = "button"; use.className = "row-btn qf-use-inci"; use.textContent = `Use ${inciTitle(hit.inci)}`;
+            use.title = "Make the official INCI name the name; what you typed is kept under Also known as";
+            use.addEventListener("click", () => {
+                const official = inciTitle(hit.inci), typedName = el("ingredientNameInput").value.trim();
+                const aliases = toList(el("ingredientAliasesInput").value).filter((a) => sameKey(a) !== sameKey(official));
+                if (typedName && !aliases.some((a) => sameKey(a) === sameKey(typedName))) aliases.unshift(typedName);
+                el("ingredientNameInput").value = official;
+                el("ingredientAliasesInput").value = aliases.join(", ").slice(0, 300);
+                ["ingredientNameInput", "ingredientAliasesInput"].forEach((id) => el(id).dispatchEvent(new Event("input", { bubbles: true })));
+                lastAutoName = sameKey(official);
+                use.remove();
+                showNameClash();
+            });
+            el("ingredientQuickStatus").append(" ", use);
+        }
     } catch (error) { status("The look-up did not finish. Check the internet connection and try again.", "warn"); }
     finally { setBusy(button, false); }
 }
@@ -1843,6 +1914,7 @@ function openIngredientForm(item) {
 
     el("ingredientNameInput").value = item ? item.name : "";
     el("ingredientQuickStatus").textContent = "";
+    lastAutoName = item ? sameKey(item.name) : "";
     paintFieldSources();
     showNameClash();
     fillClassInput(item ? item.classificationId : "");
@@ -1874,8 +1946,17 @@ function openIngredientForm(item) {
 }
 
 function autoFillIngredient() {
-    el("ingredientQuickStatus").textContent = "Filling the empty boxes by itself from PubChem and GlowUp's rules...";
+    el("ingredientQuickStatus").textContent = "Filling the empty boxes by itself from PubChem, the EU CosIng index and GlowUp's rules...";
     quickFillIngredient();
+}
+
+// Phase 4: a NEW ingredient fills itself when the admin leaves the name box (no button to find). Once per name.
+let lastAutoName = "";
+function autoFillOnName() {
+    const name = el("ingredientNameInput").value.replace(/\s+/g, " ").trim();
+    if (editingIngredientId || name.length < 3 || sameKey(name) === lastAutoName) return;
+    lastAutoName = sameKey(name);
+    autoFillIngredient();
 }
 
 async function saveIngredient(event) {

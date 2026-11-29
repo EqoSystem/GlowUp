@@ -47,6 +47,8 @@ try {
     for (const [label, width, height] of [["360", 360, 740], ["768", 768, 900], ["1024", 1024, 800], ["1440", 1440, 900], ["zoom200", 720, 450]]) {
         const { page, errors, settle } = await openPage(browser, "cur", { width, height });
         await settle(400);
+        // Phase 4: leaving the name box looks the name up by itself; PubChem knows nothing here (a clean, quiet answer)
+        await page.route("https://pubchem.ncbi.nlm.nih.gov/**", (route) => route.fulfill({ status: 200, contentType: "application/json", body: "{}", headers: { "access-control-allow-origin": "*" } }));
         await page.click("#addIngredientBtn");
         await page.waitForSelector("#addIngredientForm", { state: "visible" });
         await page.fill("#ingredientNameInput", "Glycerin");

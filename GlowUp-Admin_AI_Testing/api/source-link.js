@@ -118,7 +118,10 @@ async function cosingSearch(name, fetcher = fetch, now = Date.now()) {
         list.sort((a, b) => (String(b.inci_name).toUpperCase() === wanted) - (String(a.inci_name).toUpperCase() === wanted) || String(a.inci_name).length - String(b.inci_name).length);
         const results = list.slice(0, 5).map((x) => ({
             inci: String(x.inci_name), cas: String(x.cas_number || ""), ec: String(x.ec_number || ""), ref: String(x.ref_number || ""),
-            statement: r.statementOf(x), page: r.cosingCheckerPage(x.url), exact: String(x.inci_name).toUpperCase() === wanted
+            statement: r.statementOf(x), page: r.cosingCheckerPage(x.url), exact: String(x.inci_name).toUpperCase() === wanted,
+            // Phase 4 (29 Nov 2026): what the Curator's look-up fills from the official entry
+            functions: (Array.isArray(x.functions) ? x.functions : String(x.function || "").split(",")).map((f) => String(f).trim()).filter(Boolean).slice(0, 20),
+            names: r.cosingOtherNames(x), restriction: x.restriction ? String(x.restriction).slice(0, 300) : ""
         }));
         const body = { results, attribution: "Data: CosIng Checker (CC BY 4.0)", label: "Unofficial index of EU CosIng data. Verify at the official source." };
         cosingCache.set(key, { at: now, body });
