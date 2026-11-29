@@ -19,6 +19,8 @@ namespace GlowUp.Scan
 
         // the skin-tone colours used on the onboarding tiles (also the base for foundation suggestions)
         static readonly string[] ToneHex = { "#F7F4E2", "#F2DEC9", "#D4A86F", "#B69772", "#9D855D", "#5F453B" };
+        /// <summary>The colour of each skin tone, in the order of SkinToneMatch.Names (read by the AR shade accuracy check).</summary>
+        public static IReadOnlyList<string> ToneColours => ToneHex;
 
         static readonly string[][] LipShades =
         {
@@ -71,6 +73,16 @@ namespace GlowUp.Scan
             if (t.Contains("eye") || t.Contains("mascara")) return Eyes;
             if (t.Contains("foundation") || t.Contains("concealer") || t.Contains("powder") || t.Contains("primer") || t.Contains("setting")) return Face;
             return Lips;        // a kind with no part of its own; lips are the default preview
+        }
+
+        /// <summary>
+        /// True for make-up that puts no colour on the face (a primer, a setting spray or fixing mist): AR Try-On has nothing to
+        /// show for it, and says so instead of painting lipstick (AreaFor's default part).
+        /// </summary>
+        public static bool HasNoColour(string cosmeticType)
+        {
+            string t = (cosmeticType ?? "").ToLowerInvariant();
+            return t.Contains("primer") || t.Contains("setting") || t.Contains("fixing") || t.Contains("mist");
         }
 
         /// <summary>The colour a face powder is shown in: white. Its box or its beige look in the pan says nothing about how it looks on skin.</summary>

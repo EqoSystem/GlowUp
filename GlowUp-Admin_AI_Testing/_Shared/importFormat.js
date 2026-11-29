@@ -91,6 +91,17 @@ export function pairShades(rawShades, rawCodes, most = 24) {
     return { shades, codes };
 }
 
+// A product's texture as AR Try-On uses it (products/{id}.finish): matte, satin, glossy, shimmer or metallic, otherwise "".
+// The app's GlowUp.Data.ProductFinish.Clean understands the same words, so the website and the app agree.
+export const FINISHES = ["matte", "satin", "glossy", "shimmer", "metallic"];
+export function cleanFinish(raw) {
+    let f = String(raw ?? "").trim().toLowerCase();
+    if (f === "gloss" || f === "shine" || f === "shiny") f = "glossy";
+    if (f === "metal" || f === "foil") f = "metallic";
+    if (f === "shimmery" || f === "glitter" || f === "sparkle") f = "shimmer";
+    return FINISHES.includes(f) ? f : "";
+}
+
 
 function homePage(raw) {
     const url = httpsUrl(unwrap(raw));

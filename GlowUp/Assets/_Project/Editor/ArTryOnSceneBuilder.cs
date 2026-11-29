@@ -185,11 +185,8 @@ namespace GlowUp.EditorTools
             A.Size(productText, -1, 50);
             A.Shrink(productText, 23);
 
-            // where the colour goes (only the part the product is made for can be chosen)
-            ChoiceTabs tabs = TabRow(list, "AreaTabs", ShadeAdvisor.Areas, 30);
-            // the texture of the colour
-            ChoiceTabs finishTabs = TabRow(list, "FinishTabs", new[] { "Matte", "Satin", "Glossy", "Shimmer", "Metallic" }, 26);
-            // 22 Nov 2026 (panel): one small line says where the starting texture came from
+            // 29 Nov 2026: no part or texture chips. Both come from the product's details (ArAutoLook); one small line says
+            // which part and texture are shown and where the texture came from, e.g. "Lips · Glossy · from the product's details"
             TextMeshProUGUI finishSource = A.Label(list, "FinishSourceText", "", 24, ThemeRole.SecondaryText, FontRole.Body, TextAlignmentOptions.Center);
             A.Size(finishSource, -1, 40);
             A.Shrink(finishSource, 18);
@@ -318,7 +315,7 @@ namespace GlowUp.EditorTools
             A.Set(controller, "cameraFeed", camera); A.Set(controller, "makeup", makeup); A.Set(controller, "statusText", status);
             A.Set(controller, "cameraCard", waitView);
             A.Set(controller, "productText", productText); A.Set(controller, "changeProductButton", change);
-            A.Set(controller, "areaTabs", tabs); A.Set(controller, "finishTabs", finishTabs); A.Set(controller, "finishSourceText", finishSource); A.Set(controller, "split", splitView);
+            A.Set(controller, "finishSourceText", finishSource); A.Set(controller, "split", splitView);
             A.Set(controller, "productShadesGroup", productGroup);
             Kit.SetArray(controller, "productShadeButtons", productShades); Kit.SetArray(controller, "recommendedShadeButtons", recommendedShades);
             A.Set(controller, "recommendedLabel", recommendedLabel);
@@ -355,28 +352,6 @@ namespace GlowUp.EditorTools
         }
 
         /// <summary>A row of pill tabs where one is chosen (a line of the controls list).</summary>
-        static ChoiceTabs TabRow(Transform list, string name, string[] captions, float fontSize)
-        {
-            GameObject tabsObject = A.Node(list, name, typeof(ChoiceTabs));
-            A.Size(tabsObject.transform, -1, 76);
-            A.HStack(tabsObject, 10, 0, 0, 0, 0, TextAnchor.MiddleCenter, true);
-            var buttons = new Button[captions.Length];
-            var labels = new TextMeshProUGUI[captions.Length];
-            for (int i = 0; i < captions.Length; i++)
-            {
-                Button tab = A.PillButton(tabsObject.transform, captions[i] + "Tab", captions[i], fontSize, ThemeRole.InputBackground, ThemeRole.MainText);
-                A.Size(tab, 100, 76, 1);
-                buttons[i] = tab; labels[i] = A.LabelOf(tab);
-                A.Shrink(labels[i], fontSize * 0.72f);
-                // ChoiceTabs paints the chosen / not chosen colours itself
-                Object.DestroyImmediate(tab.GetComponent<ThemedGraphic>());
-                Object.DestroyImmediate(labels[i].GetComponent<ThemedGraphic>());
-            }
-            var tabs = tabsObject.GetComponent<ChoiceTabs>();
-            Kit.SetArray(tabs, "tabs", buttons); Kit.SetArray(tabs, "labels", labels);
-            return tabs;
-        }
-
         /// <summary>One colour shape on the face guide, placed by its position inside the guide (0..1 across, 0..1 up).</summary>
         static Image Shape(Transform face, string name, Sprite sprite, float across, float up, float width, float height, Color sample)
         {

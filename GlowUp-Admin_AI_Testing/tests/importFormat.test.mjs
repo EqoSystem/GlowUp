@@ -1,6 +1,6 @@
 
 
-import { parseImportText, hexOf, shadeCodeOf, pairShades } from "../_Shared/importFormat.js";
+import { parseImportText, hexOf, shadeCodeOf, pairShades, cleanFinish } from "../_Shared/importFormat.js";
 
 let checks = 0, failed = 0;
 const check = (ok, what) => { checks++; if (!ok) { failed++; console.log("FAILED: " + what); } };
@@ -157,5 +157,8 @@ const wrapped = parseImportText("=== PRODUCT ===\nBRAND_NAME: Ab\nPRODUCT_NAME: 
 equal([wrapped.imageUrl, wrapped.sources], ["https://a.example.com/xy.jpg?h=12", ["https://a.example.com/lumi-foundation", "https://b.example.com/"]], "a link a PDF broke over lines is joined again");
 const coded = parseImportText("=== PRODUCT ===\nBRAND_NAME: Ab\nPRODUCT_NAME: Cd\nDESCRIPTION: Liquid foundation.\nSHADES: not found\nSHADE_CODES: 110 | 115 |\n 220\nINGREDIENTS: Talc").draft.products[0];
 equal([coded.description, coded.shades], ["Liquid foundation. Shade codes: 110, 115, 220", []], "shade codes without colours are kept in the description");
+// the texture AR Try-On shows (products/{id}.finish): the five words, written any way; anything else is "not set"
+equal(["Matte", " GLOSSY ", "gloss", "Foil", "glitter", "satin", "metallic"].map(cleanFinish), ["matte", "glossy", "glossy", "metallic", "shimmer", "satin", "metallic"], "finish: the five textures, written any way");
+equal([undefined, null, "", "dewy", "velvet"].map(cleanFinish), ["", "", "", "", ""], "finish: anything else is not set");
 console.log(failed === 0 ? "ALL PASSED" : failed + " FAILED");
 process.exit(failed === 0 ? 0 : 1);

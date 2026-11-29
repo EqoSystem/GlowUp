@@ -409,6 +409,18 @@
                                 <div class="shade-find-bar"><button type="button" class="btn" id="productShadeFind"><i data-icon="search"></i>Find shades online</button><p class="field-hint" id="productShadeFindStatus" role="status" aria-live="polite"></p></div>
                                 <div class="hint-row"><p class="field-hint">The colours of the product (lips, cheeks, eyes, face). AR Try-On shows these shades. Brands print a shade CODE on the pack (such as 119 or N20), not a colour: type it in the Code box next to the colour, so the app finds the colour from the code it reads on a scanned pack.</p></div>
                             </div>
+                            <div class="field half">
+                                <div class="label-row"><label for="productFinishInput">Finish</label></div>
+                                <select id="productFinishInput" aria-describedby="productFinishHint">
+                                    <option value="">Not set</option>
+                                    <option value="matte">Matte</option>
+                                    <option value="satin">Satin</option>
+                                    <option value="glossy">Glossy</option>
+                                    <option value="shimmer">Shimmer</option>
+                                    <option value="metallic">Metallic</option>
+                                </select>
+                            </div>
+                            <p class="field-hint full" id="productFinishHint">AR Try-On shows the colour with this texture. Not set: the app uses what the scan read, or the usual texture for the kind.</p>
                         </div>
                     </section>
 

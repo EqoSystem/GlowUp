@@ -89,6 +89,10 @@ for (const [label, who] of [["nobody signed in", anon], ["a plain user", user], 
 }
 await cannot("an admin writes a product with a name that is not text", () => setDoc(doc(adminDoc(), "products/p3"), { ...newProduct, name: 42 }));
 await cannot("an admin writes a product with an image that is not https", () => setDoc(doc(adminDoc(), "products/p3"), { ...newProduct, imageUrl: "http://example.com/a.png" }));
+// the texture AR Try-On shows: one of the five, or not set (29 Nov 2026)
+await can("an admin sets a product's finish", () => setDoc(doc(adminDoc(), "products/p3"), { ...newProduct, finish: "glossy" }));
+await can("an admin leaves a product's finish empty", () => setDoc(doc(adminDoc(), "products/p3"), { ...newProduct, finish: "" }));
+await cannot("an admin sets a finish the app does not know", () => setDoc(doc(adminDoc(), "products/p3"), { ...newProduct, finish: "dewy" }));
 await cannot("an admin writes a product with 301 ingredients", () => setDoc(doc(adminDoc(), "products/p3"), { ...newProduct, ingredients: Array.from({ length: 301 }, (_, i) => "n" + i) }));
 await cannot("an admin sets a brand's website without confirming it", () => setDoc(doc(adminDoc(), "brands/b3"), { ...newBrand, website: "https://example.com/" }));
 await can("an admin sets a brand's website and records themselves as the one who confirmed it", () => setDoc(doc(adminDoc(), "brands/b3"), { ...newBrand, website: "https://example.com/", websiteConfirmedBy: "a1" }));
@@ -137,6 +141,7 @@ await cannot("the app adds a hair product (shampoo)", () => setDoc(doc(user(), "
 await cannot("the app adds a product without ingredients", () => setDoc(doc(user(), "products/scan_seen"), { ...appProduct, ingredients: [] }));
 await cannot("the app adds a product with 81 ingredients", () => setDoc(doc(user(), "products/scan_seen"), { ...appProduct, ingredients: Array.from({ length: 81 }, (_, i) => "n" + i) }));
 await cannot("the app adds a product with a barcode that is not digits", () => setDoc(doc(user(), "products/scan_seen"), { ...appProduct, barcode: "abc" }));
+await cannot("the app sets a product's finish", () => setDoc(doc(user(), "products/scan_seen"), { ...appProduct, finish: "matte" }));     // only admins set the texture
 await cannot("nobody signed in adds a product", () => setDoc(doc(anon(), "products/scan_seen"), appProduct));
 
 await can("the app adds an AI-found ingredient, not reviewed", () => setDoc(doc(user(), "ingredients/ai_zinc"), appIngredient));

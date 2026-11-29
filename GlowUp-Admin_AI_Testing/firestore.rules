@@ -259,7 +259,9 @@ service cloud.firestore {
         && request.resource.data.get('name', '').size() <= 200
         && sizedList('ingredients', 300) && sizedList('shades', 100) && sizedList('sources', 40) && sizedList('aliases', 60)
         && sizedList('tags', 20) && sizedList('ingredientIds', 300) && sizedList('ingredientNotes', 100)
-        && httpsOrEmpty('imageUrl') && httpsOrEmpty('logoUrl') && httpsOrEmpty('website') && httpsOrEmpty('websiteSuggested');
+        && httpsOrEmpty('imageUrl') && httpsOrEmpty('logoUrl') && httpsOrEmpty('website') && httpsOrEmpty('websiteSuggested')
+        // a product's texture for AR Try-On: one of the five, or not set
+        && request.resource.data.get('finish', '') in ['', 'matte', 'satin', 'glossy', 'shimmer', 'metallic'];
     }
     // A brand's CONFIRMED website (its pages are labelled "Manufacturer's own site" in the app and on the website) may only
     // be set by an admin who records themself as the one who confirmed it. A suggestion (websiteSuggested) is not trusted.

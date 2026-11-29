@@ -174,6 +174,8 @@ namespace GlowUp.Scan
         [Min(0f)] [SerializeField] private float lookupStableSeconds = 0.5f;
         [Tooltip("Longest side, in pixels, of the picture given to the text reader (smaller = faster)")]
         [SerializeField] private int readPictureSize = 900;
+        [Tooltip("A flat picture (dim room, pale print, shiny pack) gets its contrast stretched for the text reader only. The kept pictures and the shade colour are not changed.")]
+        [SerializeField] private bool stretchFlatPictures = true;
         [Tooltip("After this many pictures in a row that looked out of focus, one is read anyway (and the camera is asked to focus again): the text reader then decides")]
         [SerializeField] private int blurrySkipsBeforeReadingAnyway = 2;
         [Tooltip("A paused scan is forgotten after this many seconds, and the camera is switched off")]
@@ -434,6 +436,12 @@ namespace GlowUp.Scan
         bool lastFrameWasRotated = false;
         float nextRankTime = 0f;
         int[] rotatedPixels = null;
+        /// <summary>Which turn (0, 90, 180, 270) each picture gets, so text at any angle is read (see ScanOrientation).</summary>
+        readonly ScanOrientation orientation = new ScanOrientation();
+        /// <summary>The turn of the picture that is being read now (only one is read at a time).</summary>
+        int sentTurn;
+        /// <summary>The contrast-stretched copy of a flat picture, for the text reader only (see ScanContrast).</summary>
+        int[] stretchedPixels;
 
         bool ProductKnown => identity.productName.Length > 0 || (identity.brandName.Length > 0 && identity.cosmeticType.Length > 0);
 
@@ -1048,23 +1056,27 @@ namespace GlowUp.Scan
             sentSharpness = measure.sharpness; sentAt = Time.unscaledTime;
 
             frameScanIndex++;
-            bool rotateThisFrame = !sentCloseLook && (frameScanIndex % 3 == 0);
-            if (rotateThisFrame)
+            // ANY ANGLE: a whole picture may be read turned by 90, 180 or 270 degrees (sideways or upside-down packs).
+            // Close looks at small print are always upright: the text tracer measures them in the upright picture.
+            sentTurn = sentCloseLook ? 0 : orientation.Next();
+            // LOW CONTRAST (dim room, pale print, shiny pack): the reader gets a stretched copy; `pixels` stay as the camera saw them
+            int[] wholePicture = pixels, closePicture = closePixels;
+            if (stretchFlatPictures)
             {
-                int rotDegrees = (frameScanIndex % 6 == 0) ? 90 : 270;
-                int[] sendPixels = (rotDegrees == 90)
-                    ? RotatePixels90(pixels, pixelsW, pixelsH, ref rotatedPixels)
-                    : RotatePixels270(pixels, pixelsW, pixelsH, ref rotatedPixels);
-                int sendW = pixelsH;
-                int sendH = pixelsW;
+                if (sentCloseLook) { if (ScanContrast.Stretch(closePixels, closeW * closeH, ref stretchedPixels)) closePicture = stretchedPixels; }
+                else if (ScanContrast.Stretch(pixels, pixelsW * pixelsH, ref stretchedPixels)) wholePicture = stretchedPixels;
+            }
+            if (sentTurn != 0)
+            {
+                int[] sendPixels = ScanOrientation.Turn(wholePicture, pixelsW, pixelsH, sentTurn, ref rotatedPixels, out int sendW, out int sendH);
                 lastFrameWasRotated = true;
-                readingOut = reader.Read(sendPixels, sendW, sendH, false, OnReaderAnswerRotated);
+                readingOut = reader.Read(sendPixels, sendW, sendH, wantBarcodeNow, OnReaderAnswerRotated);
             }
             else
             {
                 lastFrameWasRotated = false;
-                readingOut = sentCloseLook ? reader.Read(closePixels, closeW, closeH, false, OnReaderAnswer)             // a block of text: no barcode is looked for
-                                           : reader.Read(pixels, pixelsW, pixelsH, wantBarcodeNow, OnReaderAnswer, OnEarlyBarcode);
+                readingOut = sentCloseLook ? reader.Read(closePicture, closeW, closeH, false, OnReaderAnswer)             // a block of text: no barcode is looked for
+                                           : reader.Read(wholePicture, pixelsW, pixelsH, wantBarcodeNow, OnReaderAnswer, OnEarlyBarcode);
             }
         }
 
@@ -1106,17 +1118,18 @@ namespace GlowUp.Scan
             lock (answerLock) { answerReading = reading ?? new FrameReading(); answerWaiting = true; }
         }
 
+        // a turned picture: its boxes are put back into the upright picture, then it is an answer like any other.
+        // (It used to be left out of the answers, so after each turned picture the scan waited for ReaderAnswerSeconds.)
         void OnReaderAnswerRotated(FrameReading reading, string problem)
         {
             if (problem != null) { }
             if (reading != null)
             {
                 reading.isRotated = true;
-                if (reading.lines != null)
-                {
-                    PoolTokensFromLines(reading.lines);
-                }
+                ScanOrientation.BackToUpright(reading, sentTurn);
+                if (reading.lines != null) PoolTokensFromLines(reading.lines);
             }
+            lock (answerLock) { answerReading = reading ?? new FrameReading(); answerWaiting = true; }
         }
 
         // called on the barcode reader's thread as soon as a barcode/QR code is found (10-25ms)
@@ -1174,18 +1187,21 @@ namespace GlowUp.Scan
         /// <summary>A picture was read: what does it show, and what does it do for the ring?</summary>
         void OnReading(FrameReading reading)
         {
-            if (reading == null || reading.isRotated) return;
+            if (reading == null) return;
+            bool turned = reading.isRotated;
+            // the turn that read most becomes the main one (a pack held sideways or upside-down is then read turned)
+            orientation.Learn(turned ? sentTurn : 0, reading, ScanEvidence.UsableLine);
             // a close look showed one part of the frame: its places become places of the frame, like every other reading's
-            bool closeLook = sentCloseLook;
+            bool closeLook = sentCloseLook && !turned;
             if (closeLook) TextTracer.ToFrame(reading, sentPart);
             // PRODUCT DETECTION: only the words that stand on the product are used, not a keyboard's or a laptop badge's in the same picture
-            // (a close look is one block of the product already)
+            // (a close look is one block of the product already). It groups lines by how they lie upright, so a turned picture skips it.
             ProductRegion.Result onProduct = new ProductRegion.Result { reading = reading };
-            if (detectProduct && !closeLook)
+            if (detectProduct && !closeLook && !turned)
                 onProduct = ProductRegion.Find(reading, frameHigh > 0 ? (float)frameWide / frameHigh : 0f, words => FindBrand(words) != null, ScanEvidence.UsableLine);
             reading = ScanEvidence.PrimaryLabelOnly(onProduct.reading);
-            tracer.Take(reading, framePixelsHigh, closeLook);
-            ShowTrace();
+            // the text tracer measures letter heights of upright lines: turned lines would mislead it
+            if (!turned) { tracer.Take(reading, framePixelsHigh, closeLook); ShowTrace(); }
             readLines = 0; readSure = 0f;
             foreach (FrameReading.Line line in reading.lines)
                 if (line != null && line.confidence >= ScanEvidence.UsableLine && !string.IsNullOrWhiteSpace(line.text)) { readLines++; readSure += line.confidence; }
@@ -1974,45 +1990,12 @@ namespace GlowUp.Scan
             brandLoading = false;
             loggedMatchSummary = false;
             frameScanIndex = 0;
+            orientation.Reset();
             scanStartTime = Time.unscaledTime;
             nextTimeoutCheck = 1.0f;
             shortlistShownForTimeout = false;
             lastFrameWasRotated = false;
             nextRankTime = 0f;
-        }
-
-        static int[] RotatePixels90(int[] src, int w, int h, ref int[] dst)
-        {
-            int len = w * h;
-            if (dst == null || dst.Length < len) dst = new int[len];
-            int newW = h;
-            for (int y = 0; y < h; y++)
-            {
-                int srcRow = y * w;
-                int dstCol = h - 1 - y;
-                for (int x = 0; x < w; x++)
-                {
-                    dst[x * newW + dstCol] = src[srcRow + x];
-                }
-            }
-            return dst;
-        }
-
-        static int[] RotatePixels270(int[] src, int w, int h, ref int[] dst)
-        {
-            int len = w * h;
-            if (dst == null || dst.Length < len) dst = new int[len];
-            int newW = h;
-            for (int y = 0; y < h; y++)
-            {
-                int srcRow = y * w;
-                for (int x = 0; x < w; x++)
-                {
-                    int dstY = w - 1 - x;
-                    dst[dstY * newW + y] = src[srcRow + x];
-                }
-            }
-            return dst;
         }
 
         bool TokenMatchesWord(string targetWord, Dictionary<string, int> tokens)

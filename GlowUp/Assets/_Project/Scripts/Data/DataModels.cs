@@ -116,6 +116,7 @@ namespace GlowUp.Data
         public List<string> pigmentsPreservatives = new List<string>();
         public List<string> shades = new List<string>();              // hex colours, e.g. #C24B62
         public List<string> shadeCodes = new List<string>();          // OPTIONAL: the shade codes as printed ("12A", "131"), in the same order as shades ("" = not known)
+        public string finish = "";                                    // OPTIONAL: the texture, "matte" | "satin" | "glossy" | "shimmer" | "metallic" ("" = not known). AR Try-On uses it.
         public List<string> sources = new List<string>();             // pages the entry's details came from, each as "page title | address" (written on the website)
         public string fdaNumber;                 // the FDA Philippines notification number the website keeps with the product ("" = none on file)
         public bool binned;                      // in the website's Recycle bin: never used, but known, so it is not added a second time

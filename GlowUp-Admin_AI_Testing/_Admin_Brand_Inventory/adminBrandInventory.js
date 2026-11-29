@@ -51,7 +51,7 @@ import { createOrganizer, cleanFolder, friendly } from "../_Shared/adminOrganize
 import { setAssistPage, registerAssist, refreshAssist } from "../_Shared/adminAssist.js";
 import { readAdminDocument } from "../_Shared/adminDocumentReader.js";
 import { startImport } from "../_Shared/importReview.js";
-import { parseImportText, pairShades, shadeCodeOf, ingredientsNotHere } from "../_Shared/importFormat.js";
+import { parseImportText, pairShades, shadeCodeOf, ingredientsNotHere, cleanFinish } from "../_Shared/importFormat.js";
 import { parseLabeledProducts } from "../_Shared/ingredientBlock.js";
 import { nearShade } from "../_Shared/listRules.js";
 import { mountIngredientPicker } from "../_Shared/adminIngredientPicker.js";
@@ -678,6 +678,7 @@ async function loadInventory() {
                 ingredients: asArray(data.ingredients),
                 shades: paired.shades,
                 shadeCodes: paired.codes,
+                finish: cleanFinish(data.finish),
                 minAge: toWholeNumber(data.minAge),
                 status: normalizeStatus(data.status),
                 rawStatus: String(data.status || ""),
@@ -2705,6 +2706,7 @@ function openProductForm(product, brandId) {
     formShades = product ? product.shades.slice() : [];
     shadesToPick = [];
     formShadeCodes = product ? formShades.map((_, at) => (product.shadeCodes || [])[at] || "") : [];
+    el("productFinishInput").value = product ? cleanFinish(product.finish) : "";
     shadeAdding = false; shadeMessage = "";
     sourceEditor.reset();
     sourceEditor.paint();
@@ -3125,6 +3127,7 @@ async function saveProduct(event) {
         ingredientsRaw: ingredientsRaw.text, ingredientsRawFrom: ingredientsRaw.text ? ingredientsRaw.from : "",
 
         shadeCodes: shadeCodes.some(Boolean) ? shadeCodes : [],
+        finish: cleanFinish(el("productFinishInput").value),
         shadeNames: shades.some((h) => shadeNameByHex[String(h).toUpperCase()]) ? shades.map((h) => shadeNameByHex[String(h).toUpperCase()] || "") : [],
 
         ingredientIds: Array.from(new Set(ingredients.map(libraryIdOf).filter(Boolean))),

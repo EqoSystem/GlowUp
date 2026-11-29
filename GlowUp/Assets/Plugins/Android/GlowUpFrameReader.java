@@ -36,7 +36,8 @@ public final class GlowUpFrameReader {
     public interface Callback {
         /**
          * lines   = one row per line of text, the parts separated by tabs:
-         *           confidence (0 to 1), left, top, right, bottom (each 0 to 1 of the picture, from its top-left corner), text.
+         *           confidence (0 to 1), left, top, right, bottom (each 0 to 1 of the picture, from its top-left corner), text,
+         *           angle (how far the line is turned, in degrees, clockwise positive, -180 to 180; 0 when unknown).
          *           "" when no text was read.
          * barcode = the digits under a barcode in the picture, or "". When its place in the picture is known, the digits
          *           are followed by a tab and left, top, right, bottom (each 0 to 1, separated by tabs).
@@ -152,6 +153,8 @@ public final class GlowUpFrameReader {
                 Rect box = line.getBoundingBox();
                 float confidence;
                 try { confidence = line.getConfidence(); } catch (Throwable t) { confidence = 1f; }
+                float angle;
+                try { angle = line.getAngle(); } catch (Throwable t) { angle = 0f; }
                 if (out.length() > 0) out.append('\n');
                 out.append(confidence).append('\t');
                 if (box != null) {
@@ -160,7 +163,7 @@ public final class GlowUpFrameReader {
                 } else {
                     out.append("0\t0\t0\t0\t");
                 }
-                out.append(words);
+                out.append(words).append('\t').append(angle);
                 count++;
             }
         }

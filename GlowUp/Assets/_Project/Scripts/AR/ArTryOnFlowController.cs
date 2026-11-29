@@ -38,18 +38,24 @@ namespace GlowUp.AR
         [SerializeField] private string productNone = "Choose a product to try on";
         [SerializeField] private Button changeProductButton;
 
-        [Header("Where the colour goes (tabs in this order: Lips, Cheeks, Eyes, Face, Brows)")]
+        [Header("Part and texture, chosen from the product (29 Nov 2026)")]
+        [Tooltip("On = the part of the face and the texture follow from the product's details (no chips; the tabs below are hidden if the scene still has them). Off = the old Lips/Cheeks/... and Matte/Satin/... tabs can be tapped again.")]
+        [SerializeField] private bool autoAreaAndFinish = true;
+        [Tooltip("Said when the product puts no colour on the face (a primer, a setting spray)")]
+        [SerializeField] private string msgNoColour = "This product adds no colour, so there is nothing to preview. Pick a lipstick, blush, eyeshadow or foundation.";
+
+        [Header("Where the colour goes (tabs in this order: Lips, Cheeks, Eyes, Face, Brows). Only used when Auto Area And Finish is off.")]
         [SerializeField] private ChoiceTabs areaTabs;
         [Tooltip("On = only the part the product is made for can be chosen (a lipstick: Lips only). Off = every part can be chosen.")]
         [SerializeField] private bool onlyMatchingArea = true;
         [Tooltip("Said in the guided preview when brows are chosen: brow colour needs live face tracking")]
-        [SerializeField] private string msgBrowsNeedLive = "Brow colour needs live face tracking, which this phone does not offer. Try lips, cheeks or eyes here.";
+        [SerializeField] private string msgBrowsNeedLive = "Brow colour needs live face tracking, which this phone does not offer. Pick a lip, cheek or eye product to try here.";
 
-        [Header("Finish (tabs in the order of Finish Names)")]
+        [Header("Finish (tabs in the order of Finish Names). The tabs are only used when Auto Area And Finish is off.")]
         [SerializeField] private ChoiceTabs finishTabs;
         [Tooltip("The finish of each tab. The names must match the list 'Finishes' on FallbackMakeupOverlay.")]
         [SerializeField] private string[] finishNames = { "matte", "satin", "glossy", "shimmer", "metallic" };
-        [Tooltip("22 Nov 2026 (panel): says where the starting texture came from (the product's scan, your own choice, a guess from the kind of product). Built in the scene (FinishSourceText).")]
+        [Tooltip("One line: the part, the texture and where the texture came from, e.g. \"Lips · Glossy · from the product's details\". Built in the scene (FinishSourceText).")]
         [SerializeField] private TextMeshProUGUI finishSourceText;
         [Tooltip("The finish used when the scan did not tell the product's finish")]
         [SerializeField] private string defaultFinish = "satin";
@@ -114,16 +120,19 @@ namespace GlowUp.AR
             if (backButton != null) backButton.onClick.AddListener(() => { StopCamera(); SceneNavigator.Go(backScene); });
             if (changeProductButton != null) changeProductButton.onClick.AddListener(OpenPicker);
             if (pickerScanButton != null) pickerScanButton.onClick.AddListener(() => { StopCamera(); SceneNavigator.Go(scanScene); });
+            // 29 Nov 2026: the part and the texture follow from the product. A scene built before then still has the tabs: they are hidden.
+            if (autoAreaAndFinish)
+            {
+                if (areaTabs != null) areaTabs.gameObject.SetActive(false);
+                if (finishTabs != null) finishTabs.gameObject.SetActive(false);
+                areaTabs = null; finishTabs = null;
+            }
             if (areaTabs != null) areaTabs.Changed += _ => OnAreaChanged();
             if (finishTabs != null) finishTabs.Changed += index =>
             {
                 ApplyFinish(index);
-                // a tap is the user's own choice: it is remembered for products whose scan did not tell the finish
-                if (finishNames != null && index >= 0 && index < finishNames.Length)
-                {
-                    ArTexturePreference.Preferred = finishNames[index];
-                    if (finishSourceText != null) finishSourceText.text = ArTexturePreference.SourceLine(ArTexturePreference.Source.Preference);
-                }
+                if (finishSourceText != null && finishNames != null && index >= 0 && index < finishNames.Length)
+                    finishSourceText.text = ArTexturePreference.Line(CurrentArea(), finishNames[index], ArTexturePreference.Source.Chosen);
             };
             if (split != null) split.Changed += on => { if (liveTracking != null) liveTracking.SetCompare(on); };
             foreach (ShadeButton b in AllShadeButtons()) if (b != null) b.Clicked += Select;
@@ -234,7 +243,7 @@ namespace GlowUp.AR
             }
         }
 
-        bool modeKnown;
+        bool modeKnown, saidNoColour;
         string CurrentArea() => areaTabs != null ? ShadeAdvisor.Areas[Mathf.Clamp(areaTabs.SelectedIndex, 0, ShadeAdvisor.Areas.Length - 1)]
             : record != null ? ShadeAdvisor.AreaFor(record.cosmeticType) : ShadeAdvisor.Lips;
 
@@ -289,9 +298,9 @@ namespace GlowUp.AR
             RefreshAreaTabs();
             if (area == ShadeAdvisor.Brows && modeKnown && liveTracking != null && !liveTracking.FollowsFace) Say(msgBrowsNeedLive);
 
-            // the finish: what the scan saw on the product, otherwise a sensible guess from the kind of product
-            string finish = ArTexturePreference.Choose(record != null ? record.finish : null, record != null ? record.cosmeticType : null, finishNames, defaultFinish, out ArTexturePreference.Source finishSource);
-            if (finishSourceText != null) finishSourceText.text = ArTexturePreference.SourceLine(finishSource);
+            // the finish: the website's texture for the product, then what the scan read, then the usual one for the kind of product
+            string finish = ArTexturePreference.Choose(ListedFinishOf(record), record != null ? record.finish : null, record != null ? record.cosmeticType : null, finishNames, defaultFinish, out ArTexturePreference.Source finishSource);
+            if (finishSourceText != null) finishSourceText.text = record == null ? "" : ArTexturePreference.Line(area, finish, finishSource);
             int finishIndex = Mathf.Max(0, Array.IndexOf(finishNames, finish));
             if (finishTabs != null) finishTabs.Select(finishIndex, false);
             ApplyFinish(finishIndex);
@@ -313,10 +322,38 @@ namespace GlowUp.AR
             ShowRecommended(area);
             if (makeup != null) makeup.SetArea(area);
 
+            // a primer or a setting spray puts no colour on the face: said, instead of painting the default part (lips)
+            if (record != null && ShadeAdvisor.HasNoColour(record.cosmeticType))
+            {
+                selected = null;
+                if (makeup != null) makeup.Clear();
+                foreach (ShadeButton b in AllShadeButtons()) if (b != null) b.SetSelected(false);
+                if (finishSourceText != null) finishSourceText.text = "";
+                Say(msgNoColour); saidNoColour = true;
+                WearTheRestOfTheLook();
+                return;
+            }
+            if (saidNoColour) { saidNoColour = false; Say(msgAlign); }      // a colour product again: the usual words come back
+
             // start on the product's first shade, or the first recommended one
             ShadeButton first = FirstWithShade(productShadeButtons) ?? FirstWithShade(recommendedShadeButtons);
             if (first != null && record != null) Select(first); else { selected = null; if (makeup != null) makeup.Clear(); }
             WearTheRestOfTheLook();
+        }
+
+        /// <summary>
+        /// The texture the website lists for this product today ("" = none, or not a product of the inventory). A scan saved before the
+        /// website had a texture for it still gets it this way.
+        /// </summary>
+        static string ListedFinishOf(ScanRecord r)
+        {
+            if (r == null || string.IsNullOrEmpty(r.productId)) return "";
+            try
+            {
+                ProductData product = ProductRepository.All().Find(p => p != null && p.id == r.productId);
+                return product != null ? ProductFinish.Clean(product.finish) : "";
+            }
+            catch (Exception) { return ""; }
         }
 
         /// <summary>Every other product of the look goes on its own part of the face, in its first shade and its own finish.</summary>
@@ -327,12 +364,12 @@ namespace GlowUp.AR
             if (look.Count < 2) return;
             foreach (ScanRecord other in look)
             {
-                if (other == null || other == record) continue;
+                if (other == null || other == record || ShadeAdvisor.HasNoColour(other.cosmeticType)) continue;
                 string hex = ShadeAdvisor.IsFacePowder(other.cosmeticType) ? ShadeAdvisor.PowderShade
                     : !string.IsNullOrWhiteSpace(other.shadeHex) ? other.shadeHex
                     : other.productShades != null && other.productShades.Count > 0 ? other.productShades[0] : "";
                 if (!ColorUtility.TryParseHtmlString(hex, out Color colour)) continue;
-                string finish = ArTexturePreference.Choose(other.finish, other.cosmeticType, finishNames, defaultFinish, out ArTexturePreference.Source _);
+                string finish = ArTexturePreference.Choose(ListedFinishOf(other), other.finish, other.cosmeticType, finishNames, defaultFinish, out ArTexturePreference.Source _);
                 makeup.SetExtra(ShadeAdvisor.AreaFor(other.cosmeticType), colour, finish);
             }
         }
@@ -507,6 +544,7 @@ namespace GlowUp.AR
                     made.source = "recommendation"; made.brandId = product.brandId; made.productId = product.id;
                     made.productShades = new List<string>(product.shades ?? new List<string>());
                     made.productShadeCodes = new List<string>(product.shadeCodes ?? new List<string>());
+                    made.finish = ProductFinish.Clean(product.finish);
                     if (string.IsNullOrEmpty(made.shadeHex) && made.productShades.Count > 0) made.shadeHex = made.productShades[0];
                     if (!ProductScope.CanTryOn(made)) continue;
                     saved.Add(made); found++;

@@ -14,6 +14,8 @@ namespace GlowUp.Scan
             public string text = "";
             public float confidence = 1f;
             public float left, top, right, bottom;
+            /// <summary>How far the line is turned in the picture, in degrees, clockwise positive (-180 to 180). 0 = upright or not known.</summary>
+            public float angle;
         }
 
         public List<Line> lines = new List<Line>();

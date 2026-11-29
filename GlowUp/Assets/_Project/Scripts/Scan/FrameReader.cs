@@ -135,7 +135,7 @@ namespace GlowUp.Scan
 
         /// <summary>
         /// What the Java half writes, turned into a reading. `lines` = one row per line of text, the parts separated by
-        /// tabs: confidence, left, top, right, bottom, text. A row that cannot be understood is left out.
+        /// tabs: confidence, left, top, right, bottom, text, and (newer readers) the line's angle. A row that cannot be understood is left out.
         /// `barcode` = the digits, and when the place of the barcode is known a tab and left, top, right, bottom after them.
         /// </summary>
         public static FrameReading Parse(string lines, string barcode)
@@ -155,10 +155,21 @@ namespace GlowUp.Scan
                 if (parts.Length < 6 || string.IsNullOrWhiteSpace(parts[5])) continue;
                 if (!Number(parts[0], out float confidence) || !Number(parts[1], out float left) || !Number(parts[2], out float top)
                     || !Number(parts[3], out float right) || !Number(parts[4], out float bottom)) continue;
+                // the line's angle comes last, after a tab; an older reader sends none (and a tab followed by words stays part of the text)
+                string words = parts[5];
+                float angle = 0f;
+                int lastTab = words.LastIndexOf('\t');
+                if (lastTab >= 0 && Number(words.Substring(lastTab + 1), out float turned))
+                {
+                    angle = Mathf.Clamp(turned, -180f, 180f);
+                    words = words.Substring(0, lastTab);
+                }
+                if (string.IsNullOrWhiteSpace(words)) continue;
                 reading.lines.Add(new FrameReading.Line
                 {
-                    text = parts[5].Trim(), confidence = Mathf.Clamp01(confidence),
-                    left = Mathf.Clamp01(left), top = Mathf.Clamp01(top), right = Mathf.Clamp01(right), bottom = Mathf.Clamp01(bottom)
+                    text = words.Trim(), confidence = Mathf.Clamp01(confidence),
+                    left = Mathf.Clamp01(left), top = Mathf.Clamp01(top), right = Mathf.Clamp01(right), bottom = Mathf.Clamp01(bottom),
+                    angle = angle
                 });
             }
             return reading;
