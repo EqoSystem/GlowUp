@@ -107,16 +107,24 @@ const singleCas = (cas) => { const m = /^\s*(\d{2,7}-\d{2}-\d)\s*$/.exec(String(
 const synonymsOf = (json) => { const i = json && json.InformationList && json.InformationList.Information && json.InformationList.Information[0]; return i && Array.isArray(i.Synonym) ? i.Synonym : []; };
 
 /** The PubChem compound that is really this ingredient: found by CAS and listing the INCI name, or found by name and listing the CAS. */
+// A polymer, a mixture or a natural material is not ONE molecule: a PubChem compound page cannot be it (PubChem files
+// dimethiconol's CAS under the monomer dimethylsilanediol). CosIng's own text describes these instead.
+export const NOT_ONE_MOLECULE = /dimethicon|methicone|siloxane|silsesquioxane|silicate\b|polymer|\bpeg-|\bppg-|eth-\d|polyglyceryl|polysorbate|acrylate|nylon|hydrolyzed|extract|\boil\b|butter|\bwax\b|\bcera\b|juice|ferment|lysate|glycerides|flower water|leaf water|fruit water|\bgum\b|starch|cellulose|protein|peptide|\bmica\b|clay|talc|kaolin|alkanes?\b|isoparaffin|petrolatum|lanolin|\bci \d/i;
+const casNumbers = (cas) => Array.from(new Set(String(cas || "").match(/\d{2,7}-\d{2}-\d/g) || []));
+
+/**
+ * The PubChem compound that is really this ingredient (30 Nov 2026, made strict): its synonyms must list the INCI name AND one of
+ * CosIng's CAS numbers. No CAS number, or a polymer / mixture (NOT_ONE_MOLECULE) = no compound (before, a name search alone was
+ * accepted when CosIng gave two CAS numbers or none, and that proves nothing).
+ */
 async function verifiedCid(inci, cas) {
-    const one = singleCas(cas);
-    const tries = [];
-    if (one) tries.push({ by: "pug/compound/name/" + encodeURIComponent(one) + "/synonyms/JSON", need: flat(inci) });
-    tries.push({ by: "pug/compound/name/" + encodeURIComponent(inci) + "/synonyms/JSON", need: one ? flat(one) : flat(inci) });
-    for (const t of tries) {
-        const json = await pubchem(t.by);
-        const list = synonymsOf(json);
-        if (!list.length) continue;
-        if (list.some((s) => flat(s) === t.need)) return { cid: Number(json.InformationList.Information[0].CID) || 0, synonyms: json };
+    const numbers = casNumbers(cas);
+    if (!numbers.length || NOT_ONE_MOLECULE.test(inci)) return { cid: 0, synonyms: null };
+    const tries = numbers.map((n) => "pug/compound/name/" + encodeURIComponent(n) + "/synonyms/JSON").concat("pug/compound/name/" + encodeURIComponent(inci) + "/synonyms/JSON");
+    for (const by of tries) {
+        const json = await pubchem(by);
+        const list = synonymsOf(json).map(flat);
+        if (list.includes(flat(inci)) && numbers.some((n) => list.includes(flat(n)))) return { cid: Number(json.InformationList.Information[0].CID) || 0, synonyms: json };
     }
     return { cid: 0, synonyms: null };
 }
@@ -268,6 +276,146 @@ async function plan() {
     console.log("Preview: " + file("Ingredient_Classification_Preview.html"));
 }
 
+// ---------------------------------------------------------------- aliases (30 Nov 2026, owner QA: "clean up the wrong aliases")
+// The old automatic pass took PubChem's synonyms of whatever compound a NAME search returned, unchecked. Each alias is now
+// decided with a reason; only aliases proven wrong (or codes and trade names) go. Reviewed entries are only reported.
+const CODE = /^(EINECS|ELINCS|NCI-|NSC|UNII|CHEBI|DTXSID|DTXCID|SCHEMBL|AKOS|MFCD|HSDB|CCRIS|BRN|AI3-|EC |CAS |Component of)|\[[A-Z -]+\]|\d{5,}|impurity|^[A-Z0-9]{10}$/i;
+const CHEMICAL_WORD = /\b(peg|ppg|polysorbate|steareth|ceteareth|laureth|ceteth|oleth|beheneth|red|yellow|blue|green|orange|violet|black|brown|white|ci|quaternium|polyquaternium|acrylates|nylon|vitamin|d&c|fd&c|ext|lake|polyglyceryl|sorbitan|glyceryl|acid|alkyl|carbomer|peptide|ceramide|sodium|potassium|calcium|zinc|magnesium|aluminum|aluminium|iron|copper|basic|disperse|solvent|pigment|ultramarine)\b/i;
+const TRADE = /^[A-Za-z][A-Za-z&.'+]*(?: [A-Za-z][A-Za-z&.'+]*)? (?:\d[\dA-Z-]*|[IVX]{1,4}(?:-[A-Z])?)$/;
+const PUBCHEM_CID = /pubchem\.ncbi\.nlm\.nih\.gov\/compound\/(\d+)/;
+const LINK_FIELDS = ["purposeSourceUrl", "chemicalSourceUrl", "aliasesSourceUrl", "definitionSourceUrl"];
+
+async function aliases() {
+    const inci = buildIndex(JSON.parse(readFileSync(path.join(here, "..", "_Shared", "data", "inciNames.json"), "utf8")).names);
+    const all = readJson(file("ingredients.json"), null), products = readJson(file("products.json"), []);
+    if (!all) throw new Error("Run downloadCatalogue.mjs into " + backup + " first.");
+    const live = all.filter((i) => !i.binned);
+    const onLabel = new Set(products.flatMap((p) => (p.ingredients || []).map(flat)));
+    const ownerOf = new Map(live.map((i) => [flat(i.name), i["@id"]]));
+    // PubChem links this script itself wrote in earlier runs (--previous <dir>[,<dir>]): unproven is enough to take them back
+    const mine = new Set(), earlierPage = new Map();   // + the CosIng page an earlier run found for an entry
+    opt("previous").split(",").filter(Boolean).forEach((dir) => {
+        const done = readJson(path.join(path.resolve(dir), "write-log.json"), {});
+        readJson(path.join(path.resolve(dir), "classify-plan.json"), []).forEach((e) => { if (e.evidence && e.evidence.cosingPage) earlierPage.set(e.id, e.evidence.cosingPage); if (done[e.id] && done[e.id].ok && e.evidence && e.evidence.cid) mine.add(e.id + ":" + e.evidence.cid); });
+    });
+    const mergedInto = (item) => all.filter((b) => b.binned && String(b.binnedReason || "").includes(`"${item.name}"`)).map((b) => flat(b.name));
+    const out = [];
+    let n = 0;
+    for (const item of live) {
+        const list = (item.aliases || []).map(String);
+        const pcLinks = LINK_FIELDS.map((k) => [k, PUBCHEM_CID.exec(String(item[k] || ""))]).filter(([, m]) => m);
+        const pcLines = (item.sources || []).filter((l) => PUBCHEM_CID.test(l));
+        if (!list.length && !pcLinks.length && !pcLines.length) continue;
+        if (++n % 50 === 0) { console.log(`  ${n}`); saveCache(); }
+        // the official entry (same steps as the plan)
+        const hit = identify(inci, item.name);
+        const askName = clean(hit.state === "inci" ? hit.inci : item.name).replace(/\s*\/\s*/g, "/");
+        const answer = await getJson("https://cosingchecker.com/api/v1/ingredients/?q=" + encodeURIComponent(askName) + "&per_page=10", "cosing", 1500);
+        const exact = (a) => (a && Array.isArray(a.results) ? a.results.find((x) => x && flat(x.inci_name) === flat(askName)) : null);
+        let official = exact(answer);
+        // a short name has many partial matches: up to 3 pages of 50, as the plan does
+        for (let pageNo = 1, more = answer && answer.next; !official && more && pageNo <= 3; pageNo++) { const a = await cosingChecker(askName, pageNo); official = exact(a); more = a && a.next; }
+        const officialNames = official ? [official.inci_name, official.inn_name, official.ph_eur_name].filter(Boolean).map(flat) : [];
+        const inciName = official ? clean(official.inci_name) : (hit.state === "inci" ? hit.inci : "");
+        const cosingPage = official && official.url ? "https://cosingchecker.com" + official.url : (earlierPage.get(item["@id"]) || "");
+        const mixture = NOT_ONE_MOLECULE.test(inciName || item.name);
+        const right = inciName && official ? await verifiedCid(inciName, official.cas_number) : { cid: 0, synonyms: null };
+        const rightSyn = new Set(synonymsOf(right.synonyms).map(flat));
+        // every compound the entry already points at, and the one a plain name search gives (what the old pass used)
+        const nameSearch = await pubchem("pug/compound/name/" + encodeURIComponent(item.name) + "/synonyms/JSON");
+        const cids = new Set(pcLinks.map(([, m]) => Number(m[1])).concat(pcLines.map((l) => Number(PUBCHEM_CID.exec(l)[1]))));
+        const nameCid = nameSearch && synonymsOf(nameSearch).length ? Number(nameSearch.InformationList.Information[0].CID) : 0;
+        if (nameCid) cids.add(nameCid);
+        cids.delete(right.cid);
+        const wrongCid = (cid) => cid && cid !== right.cid && (mixture || right.cid > 0 || mine.has(item["@id"] + ":" + cid));
+        const wrongSyn = new Map();
+        for (const cid of cids) {
+            if (!wrongCid(cid)) continue;
+            const json = cid === nameCid ? nameSearch : await pubchem("pug/compound/cid/" + cid + "/synonyms/JSON");
+            const syn = synonymsOf(json);
+            syn.forEach((s) => wrongSyn.set(flat(s), `${syn[0]} (PubChem ${cid})`));
+        }
+        const unchecked = new Set();   // synonyms of a compound that could neither be confirmed nor ruled out
+        for (const cid of cids) if (!wrongCid(cid)) { const json = cid === nameCid ? nameSearch : await pubchem("pug/compound/cid/" + cid + "/synonyms/JSON"); synonymsOf(json).forEach((s) => unchecked.add(flat(s))); }
+        const merged = mergedInto(item);
+        const decided = list.map((a) => {
+            const k = flat(a);
+            if (onLabel.has(k)) return [a, "keep", "printed on a product label in the catalogue"];
+            if (officialNames.includes(k)) return [a, "keep", "official CosIng name"];
+            if (merged.includes(k)) return [a, "keep", "misspelling merged into this entry"];
+            if (k === flat(item.name)) return [a, "remove", "the same as the entry's own name"];
+            if (ownerOf.has(k) && ownerOf.get(k) !== item["@id"]) return [a, "remove", "the name of ANOTHER ingredient in the catalogue"];
+            if (CODE.test(a)) return [a, "remove", "a registry code or tag, not a name"];
+            if (rightSyn.has(k)) return TRADE.test(a) && !CHEMICAL_WORD.test(a) ? [a, "remove", "a trade name (labels use INCI names)"] : [a, "keep", "a name of the verified compound"];
+            if (wrongSyn.has(k)) return [a, "remove", "a name of a different compound: " + wrongSyn.get(k)];
+            if (TRADE.test(a) && !CHEMICAL_WORD.test(a) && unchecked.has(k)) return [a, "remove", "a trade name (labels use INCI names)"];
+            return [a, "keep", unchecked.has(k) ? "could not be checked (no CAS number to confirm the compound)" : "untraceable (no source lists it; a person may have typed it)"];
+        });
+        const kept = decided.filter((d) => d[1] === "keep").map((d) => d[0]);
+        const patch = {}, before = {};
+        if (kept.length !== list.length) { patch.aliases = kept; before.aliases = list; }
+        // PubChem links proven to be the wrong compound
+        for (const [k, m] of pcLinks) {
+            if (!wrongCid(Number(m[1]))) continue;
+            before[k] = item[k];
+            const rightPage = right.cid ? "https://pubchem.ncbi.nlm.nih.gov/compound/" + right.cid : "";
+            if (k === "chemicalSourceUrl") {
+                // the text came from the wrong compound: CosIng's official text, else the VERIFIED compound's PubChem text, else nothing
+                const official25 = official && clean(official.description).length >= 25 ? clean(official.description) : "";
+                const pcText = !official25 && right.cid ? descriptionFromPubchem(await pubchem("pug/compound/cid/" + right.cid + "/description/JSON")).text : "";
+                before.chemicalDescription = item.chemicalDescription || "";
+                patch.chemicalDescription = official25 || pcText; patch[k] = official25 ? cosingPage : pcText ? rightPage : "";
+            } else patch[k] = rightPage || cosingPage;
+        }
+        const badLines = pcLines.filter((l) => wrongCid(Number(PUBCHEM_CID.exec(l)[1])));
+        if (badLines.length) {
+            before.sources = item.sources;
+            const lines = (item.sources || []).filter((l) => !badLines.includes(l));
+            if (right.cid && !lines.some((l) => l.includes("/compound/" + right.cid))) lines.push("PubChem | https://pubchem.ncbi.nlm.nih.gov/compound/" + right.cid);
+            if (cosingPage && !lines.some((l) => l.includes(cosingPage))) lines.push(`CosIng (via CosIng Checker, CC BY 4.0), ref ${(official && clean(official.ref_number)) || (/\/ingredients\/(\d+)-/.exec(cosingPage) || [])[1] || "?"} | ${cosingPage}`);
+            patch.sources = lines.slice(0, MAX_SOURCES);
+        }
+        const reviewed = item.reviewed === true;
+        const changes = Object.keys(patch).length;
+        out.push({ id: item["@id"], name: item.name, updated: item["@updated"], scope: "aliases", result: !changes ? "unchanged" : reviewed ? "reported" : "cleaned",
+            newClass: "", evidence: { inci: inciName, cid: right.cid, cosingPage }, before, patch: reviewed ? {} : patch, decided,
+            note: reviewed && changes ? "Reviewed by an admin: not changed, only reported." : "" });
+    }
+    saveCache();
+    writeFileSync(file("classify-plan.json"), JSON.stringify(out, null, 1), "utf8");
+    const count = (r) => out.filter((e) => e.result === r).length;
+    const reasons = {};
+    out.forEach((e) => e.decided.forEach(([, act, why]) => { const key = act + ": " + why.replace(/:.*/, ""); reasons[key] = (reasons[key] || 0) + 1; }));
+    console.log(`Looked at ${out.length} entries: cleaned ${count("cleaned")}, reported only (reviewed) ${count("reported")}, nothing to change ${count("unchanged")}.`);
+    console.log(reasons);
+    writeFileSync(file("Alias_Cleanup_Preview.html"), aliasPage(out), "utf8");
+    console.log("Preview: " + file("Alias_Cleanup_Preview.html"));
+}
+
+function aliasPage(entries) {
+    const shown = entries.filter((e) => e.result !== "unchanged" || e.decided.some((d) => /untraceable|could not/.test(d[2])));
+    const rows = shown.map((e) => `<tr data-r="${e.result}"><td><b>${esc(e.name)}</b>${e.evidence.inci && flat(e.evidence.inci) !== flat(e.name) ? `<br><small>INCI: ${esc(e.evidence.inci)}</small>` : ""}<br><span class="chip ${e.result}">${e.result}</span>${e.note ? `<br><small>${esc(e.note)}</small>` : ""}</td>
+<td>${e.decided.map(([a, act, why]) => `<div class="${act}"><span>${act === "keep" ? "✓" : "✕"}</span> ${esc(a)} <small>${esc(why)}</small></div>`).join("")}</td>
+<td class="ch">${Object.keys(e.before).filter((k) => k !== "aliases").map((k) => `<div><i>${k}</i><s>${esc(Array.isArray(e.before[k]) ? e.before[k].join(" · ") : e.before[k])}</s><br>→ ${esc(Array.isArray(e.patch[k]) ? e.patch[k].join(" · ") : e.patch[k] ?? "(reviewed: unchanged)")}</div>`).join("")}</td>
+<td><small>${[e.evidence.cosingPage && `<a href="${esc(e.evidence.cosingPage)}">CosIng</a>`, e.evidence.cid && `<a href="https://pubchem.ncbi.nlm.nih.gov/compound/${e.evidence.cid}">PubChem (verified)</a>`].filter(Boolean).join(" · ")}</small></td></tr>`).join("");
+    const n = (r) => entries.filter((e) => e.result === r).length;
+    const removed = entries.reduce((s, e) => s + (e.result === "cleaned" ? e.decided.filter((d) => d[1] === "remove").length : 0), 0);
+    return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Alias clean-up: preview</title><style>
+body{font:14px/1.45 system-ui,Segoe UI,sans-serif;margin:0;background:#faf7f8;color:#2b2328}header{padding:20px 28px 8px}h1{font-size:20px;margin:0 0 4px}
+.tiles{display:flex;gap:10px;flex-wrap:wrap;padding:8px 28px}.tile{background:#fff;border:1px solid #eadfe4;border-radius:12px;padding:10px 14px;min-width:120px}.tile b{display:block;font-size:22px}.tile span{font-size:12px;color:#7a6b73;white-space:nowrap}
+.bar{display:flex;gap:8px;padding:10px 28px}.pills{display:inline-flex;background:#efe6ea;border-radius:999px;padding:3px}.pills button{border:0;background:none;padding:6px 12px;border-radius:999px;cursor:pointer;font:inherit}.pills button.on{background:#fff;box-shadow:0 1px 3px #0002}
+input{padding:7px 12px;border:1px solid #ddd;border-radius:999px;font:inherit;width:220px}table{border-collapse:collapse;width:calc(100% - 56px);margin:0 28px 28px;background:#fff;border-radius:12px;overflow:hidden}
+td,th{padding:8px 10px;border-bottom:1px solid #f0e8ec;vertical-align:top;text-align:left}th{font-size:12px;color:#7a6b73;background:#fcf9fa}small{color:#7a6b73}.keep span{color:#2e8b57}.remove{color:#9a3b3b}.remove span{font-weight:700}
+.chip{font-size:11px;padding:2px 8px;border-radius:999px;background:#eee}.cleaned{background:#dff3e6}.reported{background:#fff0d6}.ch i{font-style:normal;font-size:11px;color:#a0909a;display:block}s{color:#b0a0a8}a{color:#a0386a}.note{padding:0 28px;color:#7a6b73;font-size:13px}
+main{animation:rise .35s ease-out}@keyframes rise{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}</style></head><body><main>
+<header><h1>Alias clean-up: preview (nothing written yet)</h1><div class="note">✕ = removed, with the reason. ✓ = kept. Names on product labels, official CosIng names and merged misspellings are always kept. Entries an admin reviewed are only reported.</div></header>
+<div class="tiles"><div class="tile"><b>${n("cleaned")}</b><span>entries cleaned</span></div><div class="tile"><b>${removed}</b><span>aliases removed</span></div><div class="tile"><b>${n("reported")}</b><span>reviewed, reported only</span></div></div>
+<div class="bar"><div class="pills">${["all", "cleaned", "reported", "unchanged"].map((r, i) => `<button class="${i ? "" : "on"}" data-f="${r}">${r === "unchanged" ? "untraceable only" : r}</button>`).join("")}</div><input id="q" placeholder="Search a name"></div>
+<table><thead><tr><th>Ingredient</th><th>Aliases</th><th>Links and text repaired</th><th>Sources</th></tr></thead><tbody>${rows}</tbody></table></main>
+<script>let f="all";const go=()=>{const q=document.getElementById("q").value.toLowerCase();document.querySelectorAll("tbody tr").forEach(t=>{t.style.display=(f==="all"||t.dataset.r===f)&&t.textContent.toLowerCase().includes(q)?"":"none"})};
+document.querySelectorAll(".pills button").forEach(b=>b.onclick=()=>{document.querySelectorAll(".pills button").forEach(x=>x.classList.remove("on"));b.classList.add("on");f=b.dataset.f;go()});document.getElementById("q").oninput=go;</script></body></html>`;
+}
+
 // ---------------------------------------------------------------- HTML (preview and final report)
 function page(entries, info) {
     const log = info.log || {};
@@ -402,6 +550,6 @@ function report() {
     console.log("Report: " + outFile);
 }
 
-const run = { plan, write: writeAll, restore, report }[mode];
+const run = { plan, aliases, write: writeAll, restore, report }[mode];
 if (!run) { console.log("Use: plan | write | restore | report  (see the top of this file)"); process.exit(1); }
 await run();
