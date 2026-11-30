@@ -63,6 +63,9 @@ namespace GlowUp.Scan
         [Tooltip("Appears once the ring holds anything: scan again from the start")]
         [SerializeField] private Button startOverButton;
         [SerializeField] private Button manualEntryButton;
+        [Tooltip("QA 30 Nov 2026: Upload, a product photo or a screenshot from the gallery (same steps as a captured photo)")]
+        [SerializeField] private Button uploadButton;
+        bool galleryAfterPhotoMode;
         [SerializeField] private Button backButton;
         [SerializeField] private TextMeshProUGUI statusText;
 
@@ -315,6 +318,10 @@ namespace GlowUp.Scan
         [Tooltip("A list was found on a product page for the typed product")]
         [SerializeField] private string msgFoundOnline = "Found ingredient list \u00B7 Unverified source";
         [SerializeField] private string msgNeedBrand = "Add the brand too, so we can find the right product.";
+        [Tooltip("QA 30 Nov 2026: products of the catalogue close to what was typed, offered before anything is checked online")]
+        [SerializeField] private string msgTypedWhich = "These are in our catalog. Tap yours.";
+        [Tooltip("QA 30 Nov 2026: the typed product is in the catalogue but still waiting for the team's check. {0} = its name")]
+        [SerializeField] private string msgTypedUnderReview = "{0} is in our catalog but our team is still checking it. Type the ingredient list from the pack for now.";
         [Tooltip("The Analyse button of the type-it-in sheet while it looks the product up (shorter words when they do not fit)")]
         [SerializeField] private string analyseBusyLabel = "Searching\u2026";
         [SerializeField] private string msgNoListFound = "No trustworthy ingredient list was found for this product. Scan the list or type it in.";
@@ -333,6 +340,8 @@ namespace GlowUp.Scan
         [SerializeField] private TMP_InputField manualInput;
         [Tooltip("Optional boxes for what the camera or the AI could not tell")]
         [SerializeField] private TMP_InputField manualProductInput;
+        [Tooltip("QA 30 Nov 2026: products of the catalogue offered under the Product name box while it is typed")]
+        [SerializeField] private TypedSuggestionsView typedSuggestions;
         [Tooltip("18 Nov 2026 (owner): the brand is CHOSEN from the saved brands (website / database), not typed")]
         [SerializeField] private TMP_Dropdown manualBrandDropdown;
         [SerializeField] private string manualBrandNone = "Brand";
@@ -454,6 +463,13 @@ namespace GlowUp.Scan
             if (sameProductButton != null) sameProductButton.onClick.AddListener(() => { ClosePanel(startOverPanel); StartOver(true, msgSameAgain); });
             if (differentProductButton != null) differentProductButton.onClick.AddListener(() => { ClosePanel(startOverPanel); StartOver(false, msgStartedOver); });
             if (manualEntryButton != null) manualEntryButton.onClick.AddListener(OpenManual);
+            if (uploadButton != null) uploadButton.onClick.AddListener(OnUploadButton);
+            if (typedSuggestions != null)
+            {
+                // the brand chosen in the list narrows the suggestions; with none chosen a typed brand word counts too
+                typedSuggestions.Search = typed => ScanShortlist.Typed(ProductRepository.Index, typed, TypedBrand(), 4);
+                typedSuggestions.Picked += OnSuggestionPicked;
+            }
             if (photoButton != null)
             {
                 photoButton.onClick.AddListener(OnPhotoButton);
@@ -538,6 +554,7 @@ namespace GlowUp.Scan
 
         void OnDestroy()
         {
+            if (typedSuggestions != null) typedSuggestions.Picked -= OnSuggestionPicked;
             if (snapshot != null) { snapshot.Analysed -= OnSnapshotAnalysed; snapshot.NameOnly -= OnSnapshotNameOnly; snapshot.TypeItIn -= OpenManual; snapshot.CaptureModeRequested -= EnterPhotoMode; snapshot.CatalogMatches -= ShowPhotoMatches; }
             if (cameraFeed != null) cameraFeed.Started -= OnCameraStarted;
             if (holdButton != null) { holdButton.ScanStarted -= OnScanStarted; holdButton.ScanPaused -= OnScanPaused; }
@@ -777,6 +794,16 @@ namespace GlowUp.Scan
             StartPhotoMode();
         }
 
+        /// <summary>Upload: photo mode first (so Retake and Not now come back to it, as after a capture), then the gallery.</summary>
+        void OnUploadButton()
+        {
+            if (snapshot == null || stage == Stage.Leaving || stage == Stage.Recognising) return;
+            if (photoMode) { snapshot.PickFromGallery(); return; }
+            galleryAfterPhotoMode = true;
+            StartPhotoMode();
+            if (photoMode) { galleryAfterPhotoMode = false; snapshot.PickFromGallery(); }
+        }
+
         /// <summary>Photo mode on: at once while the camera runs, or after the camera has been started (it was off).</summary>
         void StartPhotoMode()
         {
@@ -860,6 +887,7 @@ namespace GlowUp.Scan
             if (shutter != null) shutter.gameObject.SetActive(true);
             adminAngle = 0;
             Say(GlowUp.Auth.AdminAccount.IsAdmin ? AdminAngleHint() : msgPhotoModeHint);
+            if (galleryAfterPhotoMode) { galleryAfterPhotoMode = false; snapshot.PickFromGallery(); }   // Upload was tapped with the camera off
         }
 
         /// <summary>The guide line for the next angle an admin should photograph (see adminAngleHints).</summary>
@@ -3579,8 +3607,22 @@ namespace GlowUp.Scan
         /// "Analyse" on the type-it-in pop-up. The app works out WHAT was typed (TypedEntry): an ingredient list is analysed
         /// as it is; a product's name is enough too, its list is then looked up (the app's own product list, then the web).
         /// </summary>
+        /// <summary>A suggestion under the Product name box was tapped: its brand and kind are chosen too, so Analyse finds it at once.</summary>
+        void OnSuggestionPicked(ScanShortlist.Entry entry)
+        {
+            if (entry == null) return;
+            if (entry.brandName.Length > 0) SetBrand(entry.brandName);
+            if (manualTypeDropdown != null && entry.cosmeticType.Length > 0)
+            {
+                int at = manualTypeDropdown.options.FindIndex(o => string.Equals(o.text, entry.cosmeticType, StringComparison.OrdinalIgnoreCase));
+                if (at > 0) { manualTypeDropdown.SetValueWithoutNotify(at); manualTypeDropdown.RefreshShownValue(); }
+            }
+            ManualStatus(StatusMessage.Kind.Info, "");
+        }
+
         void AnalyseManual()
         {
+            if (typedSuggestions != null) typedSuggestions.Hide();
             if (manualBusy || stage == Stage.Leaving) return;
             string text = manualInput != null ? manualInput.text : "";
             string typedName = manualProductInput != null ? manualProductInput.text.Trim() : "";
@@ -3602,7 +3644,49 @@ namespace GlowUp.Scan
         /// user sees what was understood) and brings its published list. When the words fit several products it asks back
         /// instead of guessing. Every way out says what to do next; the look-up has the AI's own time limit.
         /// </summary>
-        async void ManualLookUp(string product, string brand, string kind)
+        async void ManualLookUp(string product, string brand, string kind) => await ManualLookUpAsync(product, brand, kind, true);
+
+        /// <summary>
+        /// QA 30 Nov 2026 (owner): the catalogue is the source of truth. Products whose name is close to what was typed (part of the
+        /// name, a typo, an abbreviation, the brand typed into the name box) are offered to choose from BEFORE anything is checked
+        /// online, and a product that is in the catalogue but still Pending is said to be so: the web is asked only when the
+        /// catalogue has nothing like it. True = the shortlist or a message was shown and the look-up stops here.
+        /// </summary>
+        bool OfferCatalogue(string product, string brand, string kind)
+        {
+            List<ScanShortlist.Entry> close = ScanShortlist.Typed(ProductRepository.Index, product, brand).FindAll(e => e.product != null);
+            if (close.Count > 0 && shortlist != null)
+            {
+                ManualSay("");
+                ClosePanel(manualPanel);
+                OpenShortlist(shortlistTitle, msgTypedWhich, shortlistNoneLabel,
+                    () =>
+                    {
+                        ProductData picked = knownProduct;
+                        if (HasStoredList(picked)) { UseTypedProduct(picked, kind); return; }
+                        // the product is known but its list is not saved: said plainly, never filled in by the AI
+                        OpenManual();
+                        ManualStatus(StatusMessage.Kind.Info, msgFirebaseNoIngredients);
+                    },
+                    // none of these: back to the sheet, and the look-up goes on (the server, then product pages)
+                    () => { OpenManual(); _ = ManualLookUpAsync(product, brand, kind, false); },
+                    close);
+                return true;
+            }
+            // in the catalogue, but not usable yet (Pending, its brand switched off): no product page or AI answer stands in for it
+            foreach (ProductIndex.Candidate candidate in ProductRepository.Every.Search(brand, product, 3, kind))
+            {
+                ProductData waiting = candidate.product;
+                if (waiting == null || waiting.binned || !(candidate.exactName || candidate.score >= ProductIndex.Sure)) continue;
+                if (!GlowUp.Scan.ProductScope.IsMakeup(waiting.cosmeticType, waiting.name)) continue;
+                string name = ((waiting.brandName ?? "").Trim() + " " + (waiting.name ?? "").Trim()).Trim();
+                ManualStatus(StatusMessage.Kind.Info, string.Format(msgTypedUnderReview, "<b>" + StatusMessage.Plain(name) + "</b>"));
+                return true;
+            }
+            return false;
+        }
+
+        async Task ManualLookUpAsync(string product, string brand, string kind, bool offerCatalogue)
         {
             manualBusy = true;
             ManualBusy(true);
@@ -3615,6 +3699,7 @@ namespace GlowUp.Scan
                 ProductData listed = InventoryProductFor(product, brand);          // the app's own product list (also offline)
                 if (!HasStoredList(listed)) listed = ProductIn(shown) ?? listed;      // brand and name typed in one go
                 if (HasStoredList(listed)) { UseTypedProduct(listed, kind); return; }
+                if (offerCatalogue && OfferCatalogue(product, brand, kind)) return;
 
                 if (brand.Length < 2) { ManualStatus(StatusMessage.Kind.Info, msgNeedBrand); return; }
                 ProductData fromFirebase = await ProductRepository.FindByBrandAndNameAsync(brand, product);

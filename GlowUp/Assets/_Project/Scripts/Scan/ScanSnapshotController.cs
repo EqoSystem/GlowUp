@@ -289,16 +289,39 @@ namespace GlowUp.Scan
                 if (CaptureModeRequested != null) Toast(why, FormalToast.Kind.Warning); else Say(StatusMessage.Kind.Error, why, true);
                 return;
             }
-            if (preview == null)
-            {
-                preview = PhotoPreview.Build(panel != null ? panel.transform : transform, promptText, previewTitle, previewNoticeCatalogue, retakeLabel, usePhotoLabel, notNowLabel);
-                if (preview == null) { DropPhoto(); Say(StatusMessage.Kind.Error, msgNotAvailable, true); return; }
-                preview.Retake += Retake;
-                preview.Use += UsePhoto;
-                preview.NotNow += BackToCapture;
-                preview.Closed += BackToCapture;
-            }
+            if (!EnsurePreview()) return;
             preview.Show(photo, !NoticeSeen);
+        }
+
+        bool EnsurePreview()
+        {
+            if (preview != null) return true;
+            preview = PhotoPreview.Build(panel != null ? panel.transform : transform, promptText, previewTitle, previewNoticeCatalogue, retakeLabel, usePhotoLabel, notNowLabel);
+            if (preview == null) { DropPhoto(); Say(StatusMessage.Kind.Error, msgNotAvailable, true); return false; }
+            preview.Retake += Retake;
+            preview.Use += UsePhoto;
+            preview.NotNow += BackToCapture;
+            preview.Closed += BackToCapture;
+            return true;
+        }
+
+        /// <summary>
+        /// QA 30 Nov 2026 (owner): a product photo or a screenshot from the phone's gallery (the system photo picker, no storage
+        /// permission). It goes through the same steps as a captured photo: "Check your photo", the barcode, the text in the box,
+        /// then the catalogue. A screenshot of a product page on a computer or a phone is read the same way.
+        /// </summary>
+        public void PickFromGallery()
+        {
+            if (busy) return;
+            GlowUp.Admin.GalleryPicker.Pick(picked =>
+            {
+                if (this == null) { if (picked != null) Destroy(picked); return; }
+                if (picked == null) return;                                     // the picker was closed without a photo
+                DropPhoto();
+                photo = picked;
+                if (!EnsurePreview()) return;
+                preview.Show(photo, !NoticeSeen);
+            }, problem => { if (this != null) Toast(problem); });
         }
 
         void Retake()

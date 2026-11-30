@@ -112,7 +112,9 @@ namespace GlowUp.Auth
             Hook(resetSendButton, SendReset);
             Hook(resetCancelButton, () => { if (resetPanel != null) resetPanel.Hide(); });
             if (resetEmailInput != null) resetEmailInput.onValueChanged.AddListener(_ => SayReset(""));        // a message goes once the user types again
-            Hook(googleButton, () => Social("Google"));
+            // QA 30 Nov 2026 (owner): no "Continue with Google" any more. Google accounts made before keep working: they are
+            // still signed in, and they get a password with Forgot Password (the reset email goes to their Gmail, the same account).
+            if (googleButton != null) googleButton.gameObject.SetActive(false);
             if (privacyPolicyButton != null) Hook(privacyPolicyButton, OpenLegalDocuments);
             if (termsButton != null && termsButton != privacyPolicyButton) Hook(termsButton, OpenLegalDocuments);
             if (privacyPolicyButton == null && termsButton == null)
@@ -191,6 +193,12 @@ namespace GlowUp.Auth
             {
                 FirebaseUser user = await FirebaseBootstrap.Ready ? FirebaseAuth.DefaultInstance.CurrentUser : null;
                 if (this == null) return;
+                if (user != null && NeedsConfirming(user))
+                {
+                    // QA 30 Nov 2026 (owner): an email account opens the app only once its email is confirmed
+                    if (await StillUnconfirmed(user)) { if (this != null) AskToConfirm(user.Email, false); return; }
+                    if (this == null) return;
+                }
                 if (user != null)
                 {
                     UserProfileData profile = UserProfileRepository.Cached();          // the usual case: on the phone already, no waiting
@@ -288,6 +296,17 @@ namespace GlowUp.Auth
                         Fail(msgProfileNotLoaded);
                         return;
                     }
+                    // QA 30 Nov 2026 (owner): an account with a profile whose email is not confirmed (made before 12 Oct 2026, when
+                    // the confirmation came in) confirms it once; its profile and scans are not touched. A sign-up that was not
+                    // finished confirms on Step 1 as before.
+                    FirebaseUser account = FirebaseAuth.DefaultInstance.CurrentUser;
+                    if (profile != null && account != null && NeedsConfirming(account) && await StillUnconfirmed(account))
+                    {
+                        if (this == null) return;
+                        await SendConfirmationNow(account.Email);
+                        return;
+                    }
+                    if (this == null) return;
                     if (profile == null)
                     {
                         // an account without a profile (a sign-up that was not finished): the sign-up continues WITH this account,
@@ -458,6 +477,52 @@ namespace GlowUp.Auth
             }
             catch (Exception e) { FailWithRetry(SocialSignIn.DidNotComplete + " (step 3: " + e.GetType().Name + ": " + e.Message + ")", name); }
             finally { socialBusy = false; }
+        }
+
+        // ---------------------------------------------------------------------------------------
+        //  QA 30 Nov 2026 (owner): email confirmation at log-in. An email-and-password account whose email is not confirmed does
+        //  not open the app: a confirmation link is sent, and "Resend Verification Email" sends it again after 60 seconds.
+        //  Google accounts are confirmed by Google. Firebase's own page says when a link has expired or was used already.
+        // ---------------------------------------------------------------------------------------
+        [SerializeField] private string msgConfirmSent = "Confirm your email first. We sent a link to {0}. Tap it, then log in again.";
+        [SerializeField] private string msgConfirmWaiting = "Your email isn't confirmed yet. Tap the link we sent to {0} (check spam too), then log in again.";
+        [SerializeField] private string msgConfirmWait = "You can resend the email in {0}s.";
+        [SerializeField] private string msgConfirmFailed = "The email couldn't be sent. Check your connection and try again.";
+        [SerializeField] private string msgConfirmTooMany = "Too many emails were asked for. Wait a few minutes, then resend.";
+        [SerializeField] private string resendLabel = "Resend Verification Email";
+        [SerializeField] private float resendAfterSeconds = 60f;
+        float confirmSentAt = -1f;
+
+        static bool NeedsConfirming(FirebaseUser user) => user != null && SocialSignIn.ProviderOf(user) == SocialSignIn.Password && !user.IsEmailVerified;
+
+        /// <summary>Asks the service again (the link may have been tapped on another device). Offline: what the phone knows.</summary>
+        static async Task<bool> StillUnconfirmed(FirebaseUser user)
+        {
+            SignUpAccount.Result check = await SignUpAccount.CheckConfirmed();
+            return check.Ok ? !check.confirmed : !SignUpAccount.ConfirmedSoFar;
+        }
+
+        async Task SendConfirmationNow(string email)
+        {
+            int left = SignUpAccount.SecondsUntilSendAgain(confirmSentAt, Time.unscaledTime, resendAfterSeconds);
+            if (left > 0) { AskToConfirm(email, true, string.Format(msgConfirmWait, left)); return; }
+            SignUpAccount.Result sent = await SignUpAccount.SendConfirmation();
+            if (this == null) return;
+            if (sent.Ok) { confirmSentAt = Time.unscaledTime; AskToConfirm(email, true); return; }
+            FormalToast box = Toast();
+            string why = sent.outcome == SignUpAccount.Outcome.TooManyTries ? msgConfirmTooMany : msgConfirmFailed;
+            if (box == null) { Fail(why); return; }
+            box.Show(FormalToast.Kind.Error, why, resendLabel, () => { _ = SendConfirmationNow(email); });
+        }
+
+        /// <summary>The message with its "Resend Verification Email" link. justSent: the email went out a moment ago.</summary>
+        void AskToConfirm(string email, bool justSent, string extra = null)
+        {
+            string text = string.Format(justSent ? msgConfirmSent : msgConfirmWaiting, StatusMessage.Plain(email ?? ""));
+            if (!string.IsNullOrEmpty(extra)) text += " " + extra;
+            FormalToast box = Toast();
+            if (box == null) { Show(text, infoColor); return; }
+            box.Show(FormalToast.Kind.Info, text, resendLabel, () => { _ = SendConfirmationNow(email); });
         }
 
         /// <summary>A skin profile record = a saved profile that has a skin type.</summary>

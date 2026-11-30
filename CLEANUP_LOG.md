@@ -67,3 +67,8 @@ To remove files from history only if a real secret ever shows up:
 Kept in `_quarantine/archive-2026-10-22/`, because they are about the app and the website:
 - `GlowUp-Data_Backup_2026-10-12`: an export of the live brands, products and ingredients. It is NOT in Git and exists nowhere else.
 - The old `GlowUp-Admin_Backup_*`, `GlowUp-Unity_Backup_*` and `GlowUp-Unity_Removed_*` copies (about 92 MB).
+
+## 2026-11-30 owner QA (hidden, not deleted)
+- Website, Brand & Product Inventory: "From a file" left the + Add menu and its Ctrl+Alt+I shortcut left the shortcut list. The import code (`inventoryFileInput`) stays.
+- Website, Settings: the "This page" section (Close all brands, Export to CSV, add / trim the FDA Philippines catalogue, Remove what is not make-up) is hidden. The functions stay in `adminBrandInventory.js`; to bring the section back, uncomment the `setPageSettings(...)` call there.
+- App: "Continue with Google" left the log-in page (scene rebuilt by `LoginSceneBuilder`). `SocialSignIn` and `NativeGoogleSignIn` stay: Google accounts already signed in keep working, and Settings still asks Google again before deleting such an account.

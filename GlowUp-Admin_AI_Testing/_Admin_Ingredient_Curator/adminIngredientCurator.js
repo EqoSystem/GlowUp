@@ -1175,16 +1175,17 @@ function cardOf(item, inBin) {
         if (review) buttons.push(actionButton("row-btn approve", "approve", item.id, icon("check"), "Approve", "You have checked this entry: the app may now trust it like one typed here.", "To correct it first, open it and press Edit: saving also approves it."));
         buttons.push(actionButton("row-btn danger", "bin", item.id, BIN_ICON, "Recycle bin", "Remove this ingredient.", "It goes to the Recycle bin and can be restored."));
     }
-    const judged = judgeEntry({ ...item, identified: resultOf(item) !== "unknown" });
     const word = { flagged: "Flagged", none: "No rule matched", unknown: "Not identified" }[resultOf(item)];
     const tone = { flagged: "warn", none: "", unknown: "bad" }[resultOf(item)];
-    const cautions = judged.cautionFor || [];
-    const link = (item.sources || []).map((line) => String(line).slice(String(line).lastIndexOf("|") + 1).trim()).find((url) => /^https:\/\//i.test(url)) || "";
-    const host = link ? link.replace(/^https:\/\/(www\.)?/i, "").split("/")[0] : "";
-    const columns = `<span class="cur-result"><span class="chip ${tone}">${word}</span></span>`
-        + `<span class="cur-caution">${cautions.length ? escapeHtml(cautions[0]) + (cautions.length > 1 ? ` +${cautions.length - 1}` : "") : "-"}</span>`
-        + `<span class="cur-source">${link ? `<a class="source-link" href="${escapeHtml(link)}" target="_blank" rel="noopener noreferrer">${escapeHtml(host)}</a>` : "none"}</span>`
-        + `<span class="cur-status"><span class="chip ${review ? "warn" : "good"}">${review ? "Pending" : "Live"}</span></span>`;
+    // QA 30 Nov 2026 (owner): the list shows the name, ONE status pill and the actions. The pill is the most urgent of:
+    // waiting for review, needs a classification, not identified, flagged; otherwise the classification. The details
+    // (result, caution for, source) are in the opened entry.
+    const state = review ? ["Pending", "warn", "Waiting for your review."]
+        : lacksClass(item) ? ["Needs classification", "warn", "Give it a classification."]
+        : resultOf(item) === "unknown" ? [word, tone, "No source identifies this name yet."]
+        : resultOf(item) === "flagged" ? [word, tone, "A GlowUp rule flags it for some skin profiles. Open it to see which."]
+        : [classificationName(item.classificationId), "", "Classification"];
+    const columns = `<span class="cur-state"><span class="chip ${state[1]}" title="${escapeHtml(state[2])}">${escapeHtml(state[0])}</span></span>`;
     return `
         <article class="ingredient-card${review ? " needs-review" : ""}${open ? " open" : ""}" data-id="${escapeHtml(item.id)}" data-key="${escapeHtml(item.id)}" data-drag tabindex="0" aria-expanded="${open}">
             <header class="card-head">

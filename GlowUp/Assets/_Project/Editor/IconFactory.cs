@@ -159,6 +159,11 @@ namespace GlowUp.EditorTools
         public static Sprite CameraIcon => Get("icon_camera", (x, y) =>
             Stroke(x, y, 0.08f, new[] { -0.8f, 0.42f, 0.8f, 0.42f, 0.8f, -0.58f, -0.8f, -0.58f, -0.8f, 0.42f }) ||
             Stroke(x, y, 0.08f, new[] { -0.28f, 0.42f, -0.16f, 0.66f, 0.16f, 0.66f, 0.28f, 0.42f }) || Ring(x, y + 0.08f, 0.27f, 0.075f));
+        /// <summary>A picture: a frame, hills and a sun (Upload from the gallery).</summary>
+        public static Sprite Gallery => Get("icon_gallery", (x, y) =>
+            Stroke(x, y, 0.08f, new[] { -0.8f, 0.62f, 0.8f, 0.62f, 0.8f, -0.62f, -0.8f, -0.62f, -0.8f, 0.62f }) ||
+            Stroke(x, y, 0.08f, new[] { -0.62f, -0.44f, -0.22f, 0.04f, 0.06f, -0.22f, 0.28f, -0.02f, 0.62f, -0.44f }) ||
+            Ring(x - 0.34f, y - 0.3f, 0.13f, 0.07f));
         public static Sprite Swap => Get("icon_swap", (x, y) =>
             Stroke(x, y, 0.08f, new[] { -0.7f, 0.32f, 0.7f, 0.32f }) || Stroke(x, y, 0.08f, new[] { 0.4f, 0.62f, 0.7f, 0.32f, 0.4f, 0.02f }) ||
             Stroke(x, y, 0.08f, new[] { 0.7f, -0.32f, -0.7f, -0.32f }) || Stroke(x, y, 0.08f, new[] { -0.4f, -0.02f, -0.7f, -0.32f, -0.4f, -0.62f }));

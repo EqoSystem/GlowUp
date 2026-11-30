@@ -29,6 +29,17 @@ export function mountProductQuickFill({ brands, products, readForm, fill, openEx
     let run = 0;                                   // a newer fill (or a closed form) makes an older automatic fill stop
     const status = (text, tone) => { const s = el("productQuickStatus"); s.textContent = text || ""; s.className = "field-hint qf-status" + (tone ? " " + tone : ""); };
     const token = () => (auth.currentUser ? auth.currentUser.getIdToken() : "");
+    // QA 30 Nov 2026 (owner): the button says what it does and shows a spinner while it searches
+    const busy = (on) => {
+        const button = el("productQuickFind");
+        button.disabled = on; button.classList.toggle("is-loading", on); button.setAttribute("aria-busy", on ? "true" : "false");
+        button.innerHTML = on ? '<span class="qf-spinner" aria-hidden="true"></span>Finding...' : `${icon("search")}Find Product`;
+    };
+    // the page a candidate came from: the link of its first source ("title | https://..."), else the brand's official site
+    const sourceLink = (c) => {
+        const fromSource = (c.sources || []).map((line) => String(line).slice(String(line).lastIndexOf("|") + 1).trim()).find((url) => /^https:\/\//i.test(url));
+        return fromSource || (officialLinks(c, brands())[0] || {}).url || "";
+    };
     const sameAsOpen = (c) => { const same = existingProduct(c, products(), brands()); return same && same.id === editingId() ? null : same; };
 
     function paint(list) {
@@ -48,17 +59,23 @@ export function mountProductQuickFill({ brands, products, readForm, fill, openEx
             ].filter(Boolean).join(" · ");
             const notMakeup = c.makeup === "skincare" || c.makeup === "out";
             const disagree = (c.conflicts || []).map((x) => fieldLabel(x.key).toLowerCase());
+            const picture = /^https:\/\//i.test(String(c.imageUrl || "")) ? c.imageUrl : "";
+            const link = sourceLink(c);
             return `<div class="qf-hit${notMakeup ? " qf-out" : ""}">
-                <div class="qf-hit-text"><strong>${escapeHtml(c.brand ? c.brand + " " : "")}${escapeHtml(c.name)}</strong>
+                <span class="qf-thumb">${icon("lipstick")}${picture ? `<img src="${escapeHtml(picture)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">` : ""}</span>
+                <div class="qf-hit-text"><small class="qf-brand">${escapeHtml(c.brand || "Brand not known")}</small>
+                    <strong>${escapeHtml(c.name)}</strong>
+                    <small class="qf-from">Source: ${escapeHtml(c.origins.join(" + "))}${c.note ? " · " + escapeHtml(c.note) : ""}</small>
                     <small>${escapeHtml(facts)}</small>
-                    <small class="qf-from">From ${escapeHtml(c.origins.join(" + "))}${c.note ? " · " + escapeHtml(c.note) : ""}</small>
                     ${ROUTE_WORDS[route] ? `<small class="qf-route qf-route-${route}">${escapeHtml(ROUTE_WORDS[route])}${route === "strong" ? "" : ": compare the name with the pack"}</small>` : ""}
                     ${disagree.length ? `<small class="qf-warn">The sources disagree on the ${escapeHtml(disagree.join(", "))}: you choose when you fill.</small>` : ""}
                     ${notMakeup ? '<small class="qf-warn">Not make-up: GlowUp cannot list it.</small>' : ""}
-                    ${same ? `<small class="qf-warn">Already in the inventory as "${escapeHtml(same.name)}".</small>` : ""}
-                    <small class="qf-links">Read more: ${officialLinks(c, brands()).map((l) => `<a href="${escapeHtml(l.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(l.label)}</a>`).join(" · ")}</small></div>
-                ${same ? `<button type="button" class="btn" data-open="${at}">Open existing</button>`
-                    : `<button type="button" class="btn primary" data-fill="${at}"${notMakeup ? " disabled" : ""}>${icon("check")}Fill form</button>`}
+                    ${same ? `<small class="qf-warn">Already in the inventory as "${escapeHtml(same.name)}".</small>` : ""}</div>
+                <div class="qf-hit-actions">
+                    ${link ? `<a class="btn" href="${escapeHtml(link)}" target="_blank" rel="noopener noreferrer">${icon("eye")}View Source</a>` : ""}
+                    ${same ? `<button type="button" class="btn" data-open="${at}">Open existing</button>`
+                        : `<button type="button" class="btn primary" data-fill="${at}"${notMakeup ? " disabled" : ""}>${icon("edit")}Review &amp; Edit</button>`}
+                </div>
             </div>`;
         }).join("");
     }
@@ -78,7 +95,7 @@ export function mountProductQuickFill({ brands, products, readForm, fill, openEx
     async function findLink(url) {
         const mine = ++run;
         status("Reading the brand's page...");
-        el("productQuickFind").disabled = true;
+        busy(true);
         try {
             let response;
             try {
@@ -133,16 +150,16 @@ export function mountProductQuickFill({ brands, products, readForm, fill, openEx
             const left = [answer.dropped && answer.dropped.ingredients ? "the ingredient list (it was not printed as read: paste it from the page)" : "",
                 answer.dropped && answer.dropped.name ? "the name" : ""].filter(Boolean);
             status(`${before} ${official.text}${shadeText}${left.length ? " Not taken: " + left.join("; ") + "." : ""}`.trim(), official.tone === "ok" && !left.length ? "ok" : "warn");
-        } finally { if (mine === run) el("productQuickFind").disabled = false; }
+        } finally { if (mine === run) busy(false); }
     }
 
     async function find(text) {
         if (/^https?:\/\//i.test(String(text || "").trim())) return findLink(String(text).trim());
         const query = queryKind(text);
-        if (query.kind === "empty") { status("Type a product name or a barcode first.", "warn"); el("productQuickInput").focus(); return; }
+        if (query.kind === "empty") { status("Type a product name, a brand, a barcode or a link first.", "warn"); el("productQuickInput").focus(); return; }
         const mine = ++run;
         status(query.kind === "barcode" ? `Looking up barcode ${query.value}...` : `Looking for "${query.value}"...`);
-        el("productQuickFind").disabled = true;
+        busy(true);
         try {
             const { candidates, note } = await lookupProduct(text, { getToken: token });
             if (mine !== run) return;
@@ -152,17 +169,17 @@ export function mountProductQuickFill({ brands, products, readForm, fill, openEx
                     const current = readForm();
                     if (!current.barcode) { fill({ barcode: query.value }, { partial: true }); noteOrigins([{ key: "barcode", apply: true, from: "Scanned or typed barcode" }], "barcode", 1); }
                     status(`Nothing is known about barcode ${query.value} yet (Open Beauty Facts and UPCitemdb were asked${note ? "; " + note : ""}). It is kept in the Barcode box. Try the brand and the product name.`, "warn");
-                } else status("Nothing found. Check the spelling, or try the brand and the product name.", "warn");
+                } else status(`No products found for "${query.value}". Check the spelling, try the brand and the product name, or paste the product's official page link.`, "warn");
                 paint([]);
                 return;
             }
-            status(`${candidates.length} found. Pick the right one: the form fills, nothing is saved yet.`);
+            status(`${candidates.length === 1 ? "1 product" : candidates.length + " products"} found. Press Review & Edit on the right one: the form fills, nothing is saved yet.`);
             paint(candidates);
             // one strong answer: fill at once (the list stays for a change of mind)
             const first = candidates[0];
             const sure = (candidates.length === 1 && matchRoute(first.score) !== "weak") || (query.kind === "barcode" && barcodeKey(first.barcode) === query.key);
             if (sure && !sameAsOpen(first) && planFill(first, readForm()).every((r) => r.kind !== "conflict") && !(first.conflicts || []).length) useCandidate(first);
-        } finally { if (mine === run) el("productQuickFind").disabled = false; }
+        } finally { if (mine === run) busy(false); }
     }
 
     // The comparison window: one row per field, what the form has, what the source says, and a tick for each value to take.
@@ -231,7 +248,7 @@ export function mountProductQuickFill({ brands, products, readForm, fill, openEx
         const empty = AUTO_KEYS.filter((k) => (Array.isArray(start[k]) ? !start[k].length : !start[k]));
         if (!empty.length || !(start.name || start.barcode)) return;
         const mine = ++run;
-        el("productQuickFind").disabled = true;
+        busy(true);
         status(`Filling the missing details by itself (${gapsOf(start).join(", ") || empty.map((k) => fieldLabel(k).toLowerCase()).join(", ")}): asking the FDA Philippines list, Open Beauty Facts and UPCitemdb...`);
         const queries = [];
         if (start.barcode) queries.push(start.barcode);
@@ -270,19 +287,19 @@ export function mountProductQuickFill({ brands, products, readForm, fill, openEx
             const gaps = gapsOf(readForm());
             if (filled.length) status(`Filled by itself: ${filled.join(", ")} from ${Array.from(from).join(" + ")}. Marked Detected: check them against the pack, then save.${gaps.length ? ` No source had ${gaps.join(", ")}.` : ""}`, gaps.length ? "warn" : "ok");
             else status(`No source had the missing details (${gaps.join(", ")}) for this exact product.${unique.length ? " Similar products are listed below: fill from one only if it is the same product." : " Type another name or the barcode and press Find."}`, "warn");
-        } finally { if (mine === run) el("productQuickFind").disabled = false; }
+        } finally { if (mine === run) busy(false); }
     }
 
     el("productQuickFind").addEventListener("click", () => find(el("productQuickInput").value));
     el("productQuickInput").addEventListener("keydown", (event) => { if (event.key === "Enter") { event.preventDefault(); find(el("productQuickInput").value); } });
     el("productQuickResults").addEventListener("click", (event) => {
         const fillButton = event.target.closest("[data-fill]"), openButton = event.target.closest("[data-open]");
-        if (fillButton) useCandidate(shown[Number(fillButton.dataset.fill)]);
+        if (fillButton) useCandidate(shown[Number(fillButton.dataset.fill)]).then(() => { const basics = el("productSecBasics"); if (basics) basics.scrollIntoView({ behavior: "smooth", block: "start" }); });
         if (openButton) { const same = sameAsOpen(shown[Number(openButton.dataset.open)]); if (same) openExisting(same); }
     });
 
     return {
-        reset: () => { run++; el("productQuickInput").value = ""; el("productQuickFind").disabled = false; status(""); paint([]); },
+        reset: () => { run++; el("productQuickInput").value = ""; busy(false); status(""); paint([]); },
         autoFill
     };
 }

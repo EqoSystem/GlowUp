@@ -98,6 +98,18 @@ const ORIGIN_INPUTS = {
 };
 // the shade's NAME from a source (Makeup API), by colour; saved as shadeNames next to shades (a name is not a printed code)
 let shadeNameByHex = {};
+// QA 30 Nov 2026: the name is shown and edited next to the colour. Shades are unique by colour, so the colour is the key;
+// a colour changed in the editor carries its name along (moveShadeName).
+const shadeNameOf = (hex) => shadeNameByHex[String(hex || "").toUpperCase()] || "";
+function setShadeName(hex, name) {
+    const key = String(hex || "").toUpperCase(), clean = String(name || "").replace(/\s+/g, " ").trim().slice(0, 60);
+    if (clean) shadeNameByHex[key] = clean; else delete shadeNameByHex[key];
+}
+function moveShadeName(fromHex, toHex) {
+    const name = shadeNameOf(fromHex);
+    if (String(fromHex).toUpperCase() === String(toHex).toUpperCase()) return;
+    setShadeName(fromHex, ""); if (name) setShadeName(toHex, name);
+}
 const MAX_SHADES = 100;
 const SHADE_STRIP_FROM = 11;
 const MAX_TAGS = 10;
@@ -263,31 +275,33 @@ document.addEventListener("DOMContentLoaded", async () => {
     }));
     el("addMenuBtn").addEventListener("click", (event) => openMenu(event.currentTarget, [
         { label: "Brand", icon: "tag", description: "A new brand: name, category, market, status.", keys: comboFor("inventory.addBrand"), run: () => openBrandForm(null) },
-        { label: "Product", icon: "lipstick", description: "A make-up product of a listed brand.", keys: comboFor("inventory.addProduct"), disabled: brands.length === 0, run: () => openProductForm(null, brandFilterValue()) },
-        { label: "From a file", icon: "upload", description: "PDF, Excel, Word, CSV or text. Saved as Pending for review.", keys: comboFor("inventory.import"), run: () => el("inventoryFileInput").click() }
+        { label: "Product", icon: "lipstick", description: "A make-up product of a listed brand.", keys: comboFor("inventory.addProduct"), disabled: brands.length === 0, run: () => openProductForm(null, brandFilterValue()) }
+        // QA 30 Nov 2026 (owner): "From a file" and its Ctrl+Alt+I left this menu. The import code stays (inventoryFileInput).
     ]));
 
-    bindButtons({ "inventory.new": "#addMenuBtn", "inventory.import": "#chooseInventoryFileBtn", "inventory.filters": "#filterMenuBtn",
+    bindButtons({ "inventory.new": "#addMenuBtn", "inventory.filters": "#filterMenuBtn",
         "inventory.sort": "#sortMenuBtn" });
     bindActions({
         "inventory.addBrand": { run: () => openBrandForm(null) },
         "inventory.addProduct": { run: () => openProductForm(null, brandFilterValue()), isAvailable: () => (brands.length === 0 ? "Add product: add a brand first. A product needs a listed brand." : true) }
     });
 
-    setPageSettings(() => {
-        const allClosed = shownGroups.length > 0 && shownGroups.every((g) => closed.has(g.id));
-        const outside = outsideCount();
-        return [
-            { label: allClosed ? "Open all brands" : "Close all brands", icon: "down", disabled: view.mode !== "brands" || org.view.kind === "bin", description: allClosed ? "Show every brand's products." : "Show the brands only.", run: () => { if (allClosed) closed.clear(); else shownGroups.forEach((g) => closed.add(g.id)); renderInventory(); } },
-            // 29 Nov 2026 (panel revision): Clean up and Find duplicates left Settings; Clean up opens from the page check when needed
-            { separator: true },
-            { label: `Export to CSV (newest ${EXPORT_MAX_ROWS})`, icon: "download", description: `Saves the newest ${EXPORT_MAX_ROWS} listed products as a spreadsheet file. Nothing is read from the database: it uses what is loaded.`, run: exportProductsCsv },
-            { separator: true },
-            { label: "Add the FDA Philippines catalogue", icon: "download", description: "Make-up that is on the FDA Philippines list of notified cosmetics. You see how many and confirm first.", run: importFdaCatalogue },
-            { label: "Trim the FDA Philippines catalogue", icon: "undo", description: "Moves FDA-list products that are no longer in the catalogue, have no ingredient list and were never scanned to the Recycle bin.", run: trimFdaCatalogue },
-            { label: `Remove what is not make-up (${outside})`, icon: "ban", danger: true, disabled: outside === 0, description: "Skin care, hair, body, nail and fragrance entries go to the Recycle bin. You see the list and confirm first.", run: removeOutOfScope }
-        ];
-    });
+    // QA 30 Nov 2026 (owner): the "This page" section left Settings (Close all brands, Export to CSV, the FDA catalogue add
+    // and trim, Remove what is not make-up). The functions stay; to bring the section back, uncomment this call.
+    // setPageSettings(() => {
+    //     const allClosed = shownGroups.length > 0 && shownGroups.every((g) => closed.has(g.id));
+    //     const outside = outsideCount();
+    //     return [
+    //         { label: allClosed ? "Open all brands" : "Close all brands", icon: "down", disabled: view.mode !== "brands" || org.view.kind === "bin", description: allClosed ? "Show every brand's products." : "Show the brands only.", run: () => { if (allClosed) closed.clear(); else shownGroups.forEach((g) => closed.add(g.id)); renderInventory(); } },
+    //         // 29 Nov 2026 (panel revision): Clean up and Find duplicates left Settings; Clean up opens from the page check when needed
+    //         { separator: true },
+    //         { label: `Export to CSV (newest ${EXPORT_MAX_ROWS})`, icon: "download", description: `Saves the newest ${EXPORT_MAX_ROWS} listed products as a spreadsheet file. Nothing is read from the database: it uses what is loaded.`, run: exportProductsCsv },
+    //         { separator: true },
+    //         { label: "Add the FDA Philippines catalogue", icon: "download", description: "Make-up that is on the FDA Philippines list of notified cosmetics. You see how many and confirm first.", run: importFdaCatalogue },
+    //         { label: "Trim the FDA Philippines catalogue", icon: "undo", description: "Moves FDA-list products that are no longer in the catalogue, have no ingredient list and were never scanned to the Recycle bin.", run: trimFdaCatalogue },
+    //         { label: `Remove what is not make-up (${outside})`, icon: "ban", danger: true, disabled: outside === 0, description: "Skin care, hair, body, nail and fragrance entries go to the Recycle bin. You see the list and confirm first.", run: removeOutOfScope }
+    //     ];
+    // });
     el("sortMenuBtn").addEventListener("click", (event) => openMenu(event.currentTarget, [{ heading: "Order of the list" }].concat(
         SORTS.map((s) => ({ label: s.label, checked: s.id === view.sort, run: () => { view.sort = s.id; saveView(); fromFirstPage(); } })))));
 
@@ -2924,6 +2938,7 @@ function renderShadeEditor() {
         <span class="shade-item" data-index="${index}">
             <label class="shade-swatch" style="${swatch(shade)}" ><input type="color" class="shade-picker" value="${escapeHtml(shade.toLowerCase())}" data-index="${index}" aria-label="Pick the colour of shade ${index + 1}"></label>
             <input type="text" class="shade-hex" value="${escapeHtml(shade)}" maxlength="22" spellcheck="false" autocomplete="off" data-index="${index}" aria-label="Hex code of shade ${index + 1}">
+            <input type="text" class="shade-name" value="${escapeHtml(shadeNameOf(shade))}" maxlength="60" autocomplete="off" placeholder="Name" data-index="${index}" aria-label="Name of shade ${index + 1}, such as Nude Beige" title="${escapeHtml(shadeNameOf(shade))}">
             <input type="text" class="shade-code" value="${escapeHtml(formShadeCodes[index] || "")}" maxlength="16" spellcheck="false" autocomplete="off" placeholder="Code" data-index="${index}" aria-label="Shade code of shade ${index + 1}, as printed on the pack">
             <button type="button" data-move="-1" data-index="${index}" aria-label="Move shade ${index + 1} earlier"${index === 0 ? " disabled" : ""}>‹</button>
             <button type="button" data-move="1" data-index="${index}" aria-label="Move shade ${index + 1} later"${index === formShades.length - 1 ? " disabled" : ""}>›</button>
@@ -2934,6 +2949,7 @@ function renderShadeEditor() {
         tail = `<span class="shade-item shade-new">
             <label class="shade-swatch" style="${swatch(shadeDraft)}" ><input type="color" class="shade-picker" id="newShadePicker" value="${escapeHtml(shadeDraft.toLowerCase())}" aria-label="Pick a colour for the new shade"></label>
             <input type="text" class="shade-hex" id="newShadeHex" value="${escapeHtml(shadeDraft)}" maxlength="22" spellcheck="false" autocomplete="off" placeholder="#C24B62" aria-label="Hex code of the new shade">
+            <input type="text" class="shade-name" id="newShadeName" value="" maxlength="60" autocomplete="off" placeholder="Name" aria-label="Name of the new shade, such as Nude Beige">
             <input type="text" class="shade-code" id="newShadeCode" value="" maxlength="16" spellcheck="false" autocomplete="off" placeholder="Code" aria-label="Shade code of the new shade, as printed on the pack">
             <button type="button" class="row-btn" id="confirmShadeBtn">Add</button>
             <button type="button" id="cancelShadeBtn" aria-label="Cancel adding a shade">×</button>
@@ -2967,6 +2983,8 @@ function addShadeFromDraft() {
     shadeNearOk = "";
     formShades.push(shade);
     formShadeCodes.push(code);
+    const nameField = el("newShadeName");
+    setShadeName(shade, nameField ? nameField.value : "");
     shadeDraft = shade;
     shadeMessage = "";
     shadeAdding = formShades.length < MAX_SHADES;
@@ -3001,7 +3019,7 @@ function onShadeClick(event) {
     if (button.id === "addShadeBtn") { shadeAdding = true; shadeMessage = ""; renderShadeEditor(); const field = el("newShadeHex"); if (field) field.select(); return; }
     if (button.id === "confirmShadeBtn") { addShadeFromDraft(); return; }
     if (button.id === "cancelShadeBtn") { shadeAdding = false; shadeMessage = ""; renderShadeEditor(); return; }
-    if (button.hasAttribute("data-remove")) { const at = Number(button.getAttribute("data-remove")); formShades.splice(at, 1); formShadeCodes.splice(at, 1); }
+    if (button.hasAttribute("data-remove")) { const at = Number(button.getAttribute("data-remove")); setShadeName(formShades[at], ""); formShades.splice(at, 1); formShadeCodes.splice(at, 1); }
     else if (button.hasAttribute("data-move")) {
         const from = Number(button.getAttribute("data-index")), to = from + Number(button.getAttribute("data-move"));
         if (to < 0 || to >= formShades.length) return;
@@ -3025,7 +3043,7 @@ function onShadeInput(event) {
         if (input.id === "newShadePicker") shadeDraft = shade;
         else {
             const index = Number(input.getAttribute("data-index"));
-            if (index >= 0 && index < formShades.length) formShades[index] = shade;
+            if (index >= 0 && index < formShades.length && !formShades.some((other, at) => at !== index && String(other).toUpperCase() === shade.toUpperCase())) { moveShadeName(formShades[index], shade); formShades[index] = shade; }
         }
     } else if (input.id === "newShadeHex") {
         const shade = cleanShade(input.value);
@@ -3037,13 +3055,18 @@ function onShadeInput(event) {
 function onShadeChange(event) {
     const input = event.target;
     if (input.classList.contains("shade-code") && input.id !== "newShadeCode") { onShadeCodeChange(input); return; }
+    if (input.classList.contains("shade-name") && input.id !== "newShadeName") {
+        const at = Number(input.getAttribute("data-index"));
+        if (at >= 0 && at < formShades.length) { setShadeName(formShades[at], input.value); input.title = shadeNameOf(formShades[at]); saveDraft(); }
+        return;
+    }
     if (!input.classList.contains("shade-hex") || input.id === "newShadeHex") return;
     const index = Number(input.getAttribute("data-index"));
     if (!(index >= 0 && index < formShades.length)) return;
     const shade = cleanShade(input.value);
     if (shade === null) shadeMessage = "That is not a colour. Use a code such as #C24B62.";
     else if (formShades.some((other, at) => at !== index && other === shade)) shadeMessage = shade + " is in the list already.";
-    else { formShades[index] = shade; shadeMessage = ""; }
+    else { moveShadeName(formShades[index], shade); formShades[index] = shade; shadeMessage = ""; }
     renderShadeEditor();
 }
 
@@ -3059,9 +3082,9 @@ function onShadeCodeChange(input) {
 }
 
 function onShadeKey(event) {
-    if (event.key !== "Enter" || !(event.target.classList.contains("shade-hex") || event.target.classList.contains("shade-code"))) return;
+    if (event.key !== "Enter" || !["shade-hex", "shade-code", "shade-name"].some((c) => event.target.classList.contains(c))) return;
     event.preventDefault();
-    if (event.target.id === "newShadeHex" || event.target.id === "newShadeCode") addShadeFromDraft(); else event.target.blur();
+    if (["newShadeHex", "newShadeCode", "newShadeName"].includes(event.target.id)) addShadeFromDraft(); else event.target.blur();
 }
 
 

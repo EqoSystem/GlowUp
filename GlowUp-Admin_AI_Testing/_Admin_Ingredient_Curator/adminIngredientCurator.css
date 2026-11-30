@@ -18,7 +18,7 @@
 .ingredient-card.open:focus-visible { outline: none; }
 .ingredient-card.is-picked { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, var(--surface-2)); animation: neon 1.7s ease-in-out infinite; }
 .card-head { display: flex; align-items: center; gap: calc(9 * var(--u)); min-height: calc(30 * var(--u)); }
-.card-head h4 { font-size: var(--fs-base); font-weight: 650; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.card-head h4 { font-size: var(--fs-base); font-weight: 650; min-width: 0; overflow-wrap: anywhere; }
 .ingredient-card.open .card-head h4 { white-space: normal; overflow-wrap: anywhere; font-size: var(--fs-md); }
 .card-head .spacer { flex: 1; }
 .ingredient-tech { font-size: var(--fs-sm); color: var(--muted); font-style: italic; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-left: calc(45 * var(--u)); }
@@ -108,19 +108,19 @@
 
 /* page 34: the list as a table; page 35: skin types as tick chips */
 .cur-columns { display: none; }
-.cur-result, .cur-caution, .cur-source, .cur-status { display: none; }
-.ingredient-card.open :is(.cur-result, .cur-caution, .cur-source, .cur-status) { display: none; }
+.cur-state { display: none; }
+.ingredient-card.open .cur-state { display: none; }
+.as-rows .ingredient-card:not(.open) .card-sub > :not(.cur-state) { display: none; }
+.as-rows .ingredient-card:not(.open) .cur-state { display: block; min-width: 0; white-space: nowrap; }
 @media (min-width: 900px) {
     .cur-columns { display: flex; gap: calc(14 * var(--u)); padding: calc(8 * var(--u)) calc(14 * var(--u)); background: var(--surface-2); border-radius: var(--radius-sm); font-size: var(--fs-xs); font-weight: 700; color: var(--text-2); margin-bottom: calc(6 * var(--u)); }
-    .cur-columns .cur-name { flex: 1 1 30%; min-width: 0; padding-left: calc(30 * var(--u)); }
-    .cur-columns .cur-cells { flex: 0 0 60%; }
+    .cur-columns .cur-name { flex: 1 1 auto; min-width: 0; padding-left: calc(30 * var(--u)); }
+    .cur-columns .cur-cells { flex: 0 0 calc(170 * var(--u)); }
     .cur-columns .cur-end { flex: 0 0 calc(76 * var(--u)); }
-    .cur-columns .cur-cells, .as-rows .ingredient-card:not(.open) .card-sub { display: grid; grid-template-columns: 1.2fr 1.2fr 1.1fr 1.1fr .7fr; gap: calc(10 * var(--u)); align-items: center; }
+    .cur-columns .cur-cells, .as-rows .ingredient-card:not(.open) .card-sub { display: flex; align-items: center; }
     .cur-columns:has(+ .ingredients-list:not(.as-rows)) { display: none; }
-    .as-rows .ingredient-card:not(.open) .ingredient-name { flex: 1 1 30%; }
-    .as-rows .ingredient-card:not(.open) .card-sub { flex: 0 0 60%; }
-    .as-rows .ingredient-card:not(.open) .card-sub > :not(.class-cell):not([class^="cur-"]) { display: none; }
-    .as-rows .ingredient-card:not(.open) :is(.cur-result, .cur-caution, .cur-source, .cur-status) { display: block; min-width: 0; overflow-wrap: anywhere; font-size: var(--fs-sm); }
+    .as-rows .ingredient-card:not(.open) .ingredient-name { flex: 1 1 auto; }
+    .as-rows .ingredient-card:not(.open) .card-sub { flex: 0 0 calc(170 * var(--u)); }
     .as-rows .ingredient-card:not(.open) .row-actions { flex: 0 0 calc(76 * var(--u)); justify-content: flex-end; }
 }
 .fit-list.chips { flex-direction: row; flex-wrap: wrap; gap: calc(8 * var(--u)); border: 0; overflow: visible; }

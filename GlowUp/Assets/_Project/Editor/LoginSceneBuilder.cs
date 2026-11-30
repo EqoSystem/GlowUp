@@ -95,10 +95,11 @@ namespace GlowUp.EditorTools
             }
 
             // ----- social sign-in (icons only) and the legal links -----
-            var orText = SceneBuilderCore.Text(ct, "OrContinueWithText", "or continue with", SmallFont, new Vector2(0.5f, 1), Vector2.zero, new Vector2(600, 50));
+            // QA 30 Nov 2026 (owner): "Continue with Google" removed, with its "or continue with" line: email and password only
+            foreach (string gone in new[] { "OrContinueWithText", "GoogleSignInButton" })
+            { var old = Kit.Loose(ct, gone); if (old != null) Object.DestroyImmediate(old.gameObject); }
             var oldInstagram = Kit.Loose(ct, "InstagramSignInButton");   // removed on request
             if (oldInstagram != null) Object.DestroyImmediate(oldInstagram.gameObject);
-            var google = Social(ct, "GoogleSignInButton", IconFactory.Google);
             var oldFacebook = Kit.Loose(ct, "FacebookSignInButton");     // removed on request: Google is the only social sign-in
             if (oldFacebook != null) Object.DestroyImmediate(oldFacebook.gameObject);
             // Replace any old external-link buttons with one in-app, read-only entry to both legal documents.
@@ -152,11 +153,6 @@ namespace GlowUp.EditorTools
                 if (label != null) { Kit.SetText(label, null, Kit.ButtonSize, TextAlignmentOptions.Center); Kit.Stretch(label.transform, 0, 0, 0, 0); }
             }
 
-            // "or continue with" + round icon buttons, close together, right under Sign In
-            TopAt(orText.transform, card, 0, y, 600, 50); Kit.SetText(orText, null, SmallFont, TextAlignmentOptions.Center); y += 50 + 20;
-            Button[] social = { google };
-            for (int i = 0; i < social.Length; i++)
-                TopAt(social[i].transform, card, (i - (social.Length - 1) / 2f) * (SocialSize + SocialGap), y, SocialSize, SocialSize);
 
             // The "Admin?" row was removed with the app's Admin Scanner (redesign plan, 27 Nov 2026): admins log in on the website only.
             foreach (string gone in new[] { "AdminAccordion", "AdminAccessAccordion" })
@@ -174,9 +170,7 @@ namespace GlowUp.EditorTools
             Role(emailLabel, ThemeRole.MainText); Role(pwLabel, ThemeRole.MainText);
             Role(forgot, ThemeRole.SecondaryText); Role(signUp, ThemeRole.AccentText);  // a pink link that is readable as small text
             Role(termsText, ThemeRole.SecondaryText); Role(feedback, ThemeRole.Warning);
-            Role(orText.transform, ThemeRole.SecondaryText);
             Role(signIn, ThemeRole.ButtonFill); RoleLabel(signIn, ThemeRole.ButtonText);
-            foreach (var s in social) Role(s.transform, ThemeRole.InputBackground);
 
             // ----- the app's own list of emails used on this phone -----
             BuildSavedAccounts(card, emailInput, pwInput, fb, savedListY);
@@ -234,7 +228,7 @@ namespace GlowUp.EditorTools
             SceneBuilderCore.SetField(flow, "signInButton", signInBtn);
             SceneBuilderCore.SetField(flow, "forgotPasswordButton", forgotBtn);
             SceneBuilderCore.SetField(flow, "signUpButton", signUpBtn);
-            SceneBuilderCore.SetField(flow, "googleButton", google);
+            SceneBuilderCore.SetField(flow, "googleButton", null);
             SceneBuilderCore.SetField(flow, "legalEntryText", termsText != null ? termsText.GetComponent<TextMeshProUGUI>() : null);
             SceneBuilderCore.SetField(flow, "resetPanel", reset.panel);
             SceneBuilderCore.SetField(flow, "resetEmailInput", resetEmail);

@@ -300,6 +300,8 @@ namespace GlowUp.EditorTools
             // mode the live-scan frame), Finish (appears when the list is complete). Each is a round button with its name under it.
             Button startOver = ControlButton(leftSide.transform, "StartOverButton", IconFactory.Sync, "Start over", ThemeRole.SurfaceAlt, ThemeRole.MainText, true, out _);
             Button manualEntry = ControlButton(leftSide.transform, "ManualEntryButton", IconFactory.Pencil, "Type it in", ThemeRole.Surface, ThemeRole.MainText, true, out _);
+            // QA 30 Nov 2026 (owner): a product photo or a screenshot from the gallery
+            Button upload = ControlButton(leftSide.transform, "UploadButton", IconFactory.Gallery, "Upload", ThemeRole.Surface, ThemeRole.MainText, true, out _);
             Button photoFallback = ControlButton(rightSide.transform, "ModeSwitchButton", IconFactory.CameraIcon, "Photo", ThemeRole.SurfaceAlt, ThemeRole.MainText, true, out TextMeshProUGUI modeCaption);
             Button finish = ControlButton(rightSide.transform, "FinishButton", IconFactory.Check, "Finish", ThemeRole.ButtonFill, ThemeRole.ButtonText, false, out _);
             Transform modeDisc = photoFallback.transform.Find("Disc");
@@ -418,6 +420,32 @@ namespace GlowUp.EditorTools
             var behaviour = SceneBuilderCore.Ensure<InputFieldBehaviour>(manualInput.gameObject);
             A.Set(behaviour, "characterLimit", 3000);
 
+            // QA 30 Nov 2026 (owner): products of the catalogue offered while the name is typed (TypedSuggestionsView). The list hangs
+            // under the Product name box, over the boxes below it, and grows with the number of products (up to four).
+            Image suggest = A.Panel(manual.box, "SuggestionList", ThemeRole.Surface, 1f, 28f);
+            A.TopStrip(suggest.transform, 362, 8 + 4 * 92 + 8, 48, 48);
+            A.Outline(suggest.transform, ThemeRole.Accent, 28f);
+            var suggestRows = new Button[4]; var suggestNames = new TextMeshProUGUI[4]; var suggestDetails = new TextMeshProUGUI[4];
+            for (int i = 0; i < 4; i++)
+            {
+                Image row = A.Panel(suggest.transform, "Suggestion_" + (i + 1), ThemeRole.SurfaceAlt, 1f, 22f);
+                row.raycastTarget = true;
+                A.TopStrip(row.transform, 8 + i * 92, 84, 8, 8);
+                suggestRows[i] = row.gameObject.AddComponent<Button>();
+                suggestRows[i].targetGraphic = row;
+                SceneBuilderCore.Ensure<ButtonPressFeedback>(row.gameObject);
+                suggestNames[i] = A.Label(row.transform, "NameText", "Superstay Matte Ink", 29, ThemeRole.MainText, FontRole.Label, TextAlignmentOptions.BottomLeft);
+                A.TopStrip(suggestNames[i].transform, 6, 42, 24, 24);
+                A.Shrink(suggestNames[i], 22);
+                suggestDetails[i] = A.Label(row.transform, "DetailText", "Maybelline \u00B7 Lipstick", 23, ThemeRole.SecondaryText, FontRole.Body, TextAlignmentOptions.TopLeft);
+                A.TopStrip(suggestDetails[i].transform, 50, 30, 24, 24);
+                A.Shrink(suggestDetails[i], 18);
+            }
+            var suggestView = SceneBuilderCore.Ensure<TypedSuggestionsView>(manual.box.gameObject);
+            A.Set(suggestView, "input", manualProduct); A.Set(suggestView, "listPanel", suggest.rectTransform);
+            Kit.SetArray(suggestView, "rows", suggestRows); Kit.SetArray(suggestView, "rowNames", suggestNames); Kit.SetArray(suggestView, "rowDetails", suggestDetails);
+            suggest.gameObject.SetActive(false);
+
             // the optional Barcode card from here: the user has the barcode but cannot type the name (11 November 2026)
             Button manualBarcode = A.PillButton(manual.box, "UseBarcodeButton", "Use a barcode", 30, ThemeRole.InputBackground, ThemeRole.MainText, IconFactory.ScanFrame);
             A.TopStrip(manualBarcode.transform, 948, 96, 48, 48);
@@ -515,10 +543,10 @@ namespace GlowUp.EditorTools
             A.Set(controller, "startOverPanel", startOverPopup.panel);
             A.Set(controller, "productQuestion", productQuestion); A.Set(controller, "shortlist", shortlistView);
             A.Set(controller, "sameProductButton", sameProduct); A.Set(controller, "differentProductButton", differentProduct);
-            A.Set(controller, "manualEntryButton", manualEntry); A.Set(controller, "photoButton", photoFallback); A.Set(controller, "backButton", s.back);
+            A.Set(controller, "manualEntryButton", manualEntry); A.Set(controller, "uploadButton", upload); A.Set(controller, "photoButton", photoFallback); A.Set(controller, "backButton", s.back);
             A.Set(controller, "statusText", status);
             A.Set(controller, "manualPanel", manual.panel); A.Set(controller, "manualInput", manualInput);
-            A.Set(controller, "manualProductInput", manualProduct); A.Set(controller, "manualBrandDropdown", manualBrand); A.Set(controller, "manualTypeDropdown", manualType);
+            A.Set(controller, "manualProductInput", manualProduct); A.Set(controller, "typedSuggestions", suggestView); A.Set(controller, "manualBrandDropdown", manualBrand); A.Set(controller, "manualTypeDropdown", manualType);
             A.Set(controller, "manualAnalyseButton", manualAnalyse); A.Set(controller, "manualFeedbackText", manualFeedback);
             A.Set(controller, "barcodeCard", barView); A.Set(controller, "manualBarcodeButton", manualBarcode);
 
