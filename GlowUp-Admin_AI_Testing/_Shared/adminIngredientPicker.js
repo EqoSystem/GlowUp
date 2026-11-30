@@ -11,6 +11,7 @@
 import { dialogFrame } from "./adminShell.js";
 import { matchesSearch } from "./glowupRules.js";
 import { sameKey, toList } from "./adminCommon.js";
+import { nameVariants } from "./ingredientPaste.js";
 
 export const SHOW_AT_MOST = 8;
 export const SEARCH_FROM_LETTERS = 2;
@@ -55,40 +56,62 @@ export function mountIngredientPicker(options) {
 
     const notes = new Map();
 
-    // options.split (29 Nov 2026): the product form passes the label reader (ingredientPaste.js), so 1,2-Hexanediol stays one name
-    const names = () => (options.split || toList)(textarea.value);
-    const write = (list) => {
-        textarea.value = list.join(", ");
+    // options.split (29 Nov 2026): the product form passes the label reader (ingredientPaste.js), so 1,2-Hexanediol stays one name.
+    // options.read / options.join (30 Nov 2026, INCI parser): the same reader with the place where "May contain" starts, so adding or
+    // removing a chip keeps the colours of some shades in their own group (written back as "..., May contain: CI 77491, ...")
+    const read = () => (options.read ? options.read(textarea.value) : { names: (options.split || toList)(textarea.value), mayContainFrom: -1 });
+    const names = () => read().names;
+    let mayFrom = -1;                                   // the "May contain" place of the list being written
+    const write = (list, from = mayFrom) => {
+        textarea.value = options.join ? options.join(list, from) : list.join(", ");
         textarea.dispatchEvent(new Event("input", { bubbles: true }));
     };
+    // a name is in the library under any of its spellings: "AQUA / WATER" finds an entry called Water, "Water (Aqua)" one called Aqua
     const libraryEntry = (name) => {
-        const key = sameKey(name);
-        return options.library().find((entry) => [entry.name, entry.techName, ...(entry.aliases || [])].some((n) => sameKey(n) === key)) || null;
+        const keys = new Set(nameVariants(name).map(sameKey));
+        return options.library().find((entry) => [entry.name, entry.techName, ...(entry.aliases || [])].some((n) => keys.has(sameKey(n)))) || null;
     };
 
     function add(name) {
         const clean = String(name || "").replace(/\s+/g, " ").trim();
         if (!clean) return;
-        const list = names();
-        if (!list.some((n) => sameKey(n) === sameKey(clean))) list.push(clean);
-        write(list);
+        const { names: list, mayContainFrom } = read();
+        // a chosen ingredient joins the main list, before the "May contain" colours
+        if (!list.some((n) => sameKey(n) === sameKey(clean))) {
+            if (mayContainFrom >= 0) { list.splice(mayContainFrom, 0, clean); write(list, mayContainFrom + 1); } else write(list.concat(clean), -1);
+        }
         closeResults();
         search.value = "";
         if (options.onChange) options.onChange();
     }
     function remove(name) {
         notes.delete(sameKey(name));
-        write(names().filter((n) => sameKey(n) !== sameKey(name)));
+        const { names: list, mayContainFrom } = read();
+        const at = list.findIndex((n) => sameKey(n) === sameKey(name));
+        const from = mayContainFrom >= 0 && at >= 0 && at < mayContainFrom ? mayContainFrom - 1 : mayContainFrom;
+        write(list.filter((n) => sameKey(n) !== sameKey(name)), from);
         if (options.onChange) options.onChange();
     }
 
 
     function refresh() {
         pills.replaceChildren();
-        names().forEach((name) => {
+        const { names: list, mayContainFrom } = read();
+        mayFrom = mayContainFrom;
+        list.forEach((name, at) => {
             const linked = !!libraryEntry(name);
-            const pill = make("span", "ing-pill" + (linked ? " linked" : " unlinked"));
+            // options.identify(name) (30 Nov 2026): { state: "inci", inci, cosingId } | { state: "none", suggestion } | null (list not loaded)
+            const id = !linked && options.identify ? options.identify(name) : null;
+            const kind = linked ? " linked" : id && id.state === "inci" ? " unlinked inci" : id && id.state === "none" ? " unlinked unknown" : " unlinked";
+            const pill = make("span", "ing-pill" + kind + (mayContainFrom >= 0 && at >= mayContainFrom ? " maybe" : ""));
             const label = make(linked ? "span" : "button", "ing-pill-name", name);
+            const said = [];
+            if (mayContainFrom >= 0 && at >= mayContainFrom) said.push("May contain: only in some shades.");
+            if (linked) said.push(WORDS.linked + ".");
+            else if (id && id.state === "inci") said.push(`Official INCI name${sameKey(id.inci) === sameKey(name) ? "" : " (" + id.inci + ")"}${id.cosingId ? ", EU CosIng id " + id.cosingId : ""}. ${WORDS.unlinked}`);
+            else if (id && id.state === "none") said.push(`Not a known INCI name: check the spelling on the pack.${id.suggestion ? " Did you mean " + id.suggestion + "?" : ""} Click to add it to the library anyway.`);
+            else said.push(WORDS.unlinked);
+            pill.title = said.join(" ");
             if (!linked) { label.type = "button"; label.addEventListener("click", () => openCreate(name)); }
             const x = make("button", "ing-pill-x");
             x.type = "button";
@@ -270,5 +293,17 @@ export function mountIngredientPicker(options) {
     }
 
     refresh();
-    return { refresh, getNotes, setNotes };
+    // replace(old, new): a misspelt name swapped for the suggested official one, in the same place
+    function replace(oldName, newName) {
+        const { names: list, mayContainFrom } = read();
+        const at = list.findIndex((n) => sameKey(n) === sameKey(oldName));
+        if (at < 0) return;
+        // the right spelling may be in the list already: then the misspelt one simply goes
+        const twice = list.some((n, i) => i !== at && sameKey(n) === sameKey(newName));
+        if (twice) list.splice(at, 1); else list[at] = newName;
+        write(list, twice && mayContainFrom > at ? mayContainFrom - 1 : mayContainFrom);
+        if (options.onChange) options.onChange();
+    }
+
+    return { refresh, getNotes, setNotes, replace };
 }

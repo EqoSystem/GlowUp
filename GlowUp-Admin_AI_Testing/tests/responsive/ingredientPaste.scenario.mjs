@@ -8,7 +8,8 @@ let checks = 0, failed = 0;
 const ok = (good, what) => { checks++; if (!good) { failed++; console.log("FAILED: " + what); } };
 
 const LABEL = "Ingredients: Dimethicone, Zzunknownium Glycol, 1,2-Hexanediol, Mica (CI 77019, CI 77891), Talc*.\nMay contain [+/-: CI 77491].\n*Organic ingredient";
-const EXPECT = "Dimethicone, Zzunknownium Glycol, 1,2-Hexanediol, Mica (CI 77019, CI 77891), Talc, CI 77491";
+// 30 Nov 2026 (INCI parser): the May contain colours keep their own group in the box, as on the pack
+const EXPECT = "Dimethicone, Zzunknownium Glycol, 1,2-Hexanediol, Mica (CI 77019, CI 77891), Talc, May contain: CI 77491";
 
 const browser = await launch();
 try {

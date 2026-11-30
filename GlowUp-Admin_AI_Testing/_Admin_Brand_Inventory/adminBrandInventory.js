@@ -76,6 +76,7 @@ import { waitingForList, suggestionFrom, LISTS_PER_LOAD } from "../_Shared/produ
 import { parseBarcodes, lookupBatch, batchSummary } from "../_Shared/batchBarcodes.js";
 import { mountSearchImport } from "./searchImport.js";
 import { splitIngredientList, joinIngredientList, isKnownName } from "../_Shared/ingredientPaste.js";
+import { identify as identifyInci, loadInciIndex } from "../_Shared/inciNames.js";
 import { canPickFromScreen, pickFromScreen } from "../_Shared/swatchColour.js";
 import { draftIngredient, ingredientRecord, MAX_NAMES } from "../_Shared/draftIngredient.js";
 import { attentionLabel } from "../_Shared/planViews.js";
@@ -400,8 +401,16 @@ document.addEventListener("DOMContentLoaded", async () => {
     ingredientPicker = mountIngredientPicker({
         textarea: el("productIngredientsInput"), search: el("productIngredientSearch"), results: el("productIngredientResults"), pills: el("productIngredientPills"),
         split: (text) => splitIngredientList(text).names,
+        read: (text) => splitIngredientList(text),
+        join: joinIngredientList,
+        // INCI parser (30 Nov 2026): each chip says whether its name is an official INCI name (local list, no network)
+        identify: (name) => (inciIndex ? identifyInci(inciIndex, name) : null),
         library: () => curatedList,
         create: createIngredientFromPicker
+    });
+    el("productIngredientsHint").addEventListener("click", (event) => {
+        const fix = event.target.closest("[data-inci-fix]");
+        if (fix) ingredientPicker.replace(fix.dataset.inciFix, fix.dataset.inciTo);
     });
     quickFill = mountProductQuickFill({
         brands: () => everyBrand, products: () => everyProduct,
@@ -1268,6 +1277,12 @@ function notCurated(ingredientNames) {
 // The box is read with the label reader (ingredientPaste.js): "Ingredients:" headings, May contain lists, 1,2-Hexanediol and
 // commas inside ( ) are handled. A paste is cleaned at once; the text as pasted is kept under "As given by the source".
 const readIngredientBox = () => splitIngredientList(el("productIngredientsInput").value).names;
+// the official INCI names (_Shared/data/inciNames.json), read the first time the ingredient box is used
+let inciIndex = null;
+function wantInciNames() {
+    if (inciIndex) return;
+    loadInciIndex().then((index) => { if (!index || inciIndex) return; inciIndex = index; if (ingredientPicker) ingredientPicker.refresh(); showIngredientSummary(); });
+}
 let pasteSkipped = [];
 
 function onIngredientPaste(event) {
@@ -1277,7 +1292,7 @@ function onIngredientPaste(event) {
     event.preventDefault();
     const before = box.value.slice(0, box.selectionStart), after = box.value.slice(box.selectionEnd);
     const read = splitIngredientList([before, pasted, after].filter((t) => t.trim()).join("\n"));
-    box.value = joinIngredientList(read.names);
+    box.value = joinIngredientList(read.names, read.mayContainFrom);
     pasteSkipped = read.skipped;
     if (!before.trim() && !after.trim()) { ingredientsRaw = { text: pasted.slice(0, 4000), from: "the pasted text" }; paintRawIngredients(); }
     box.dispatchEvent(new Event("input", { bubbles: true }));
@@ -2855,8 +2870,23 @@ function showIngredientSummary() {
         hint.className = "field-hint";
         return;
     }
+    wantInciNames();
     const missing = notCurated(names);
-    let text = `${names.length} ingredient${names.length === 1 ? "" : "s"}.`;
+    const { mayContainFrom } = splitIngredientList(el("productIngredientsInput").value);
+    let text = `${names.length} ingredient${names.length === 1 ? "" : "s"}${mayContainFrom >= 0 ? ` (${names.length - mayContainFrom} under "May contain": colours of some shades)` : ""}.`;
+    // INCI parser (30 Nov 2026): which names are official INCI names; a misspelt one gets the official spelling to use
+    let unknownHtml = "";
+    if (inciIndex) {
+        const checked = names.map((n) => ({ n, r: identifyInci(inciIndex, n) }));
+        const unknown = checked.filter((x) => x.r.state !== "inci");
+        text += unknown.length === 0 ? " All are official INCI names." : ` ${names.length - unknown.length} official INCI names; ${unknown.length} not recognised (check the spelling on the pack):`;
+        unknownHtml = unknown.slice(0, 6).map((x) => ` <b>${escapeHtml(x.n)}</b>${x.r.suggestion
+            ? ` (did you mean ${escapeHtml(x.r.suggestion)}? <button type="button" class="btn inci-fix" data-inci-fix="${escapeHtml(x.n)}" data-inci-to="${escapeHtml(x.r.suggestion)}">Use</button>)` : ""}`).join(",")
+            + (unknown.length > 6 ? ` and ${unknown.length - 6} more` : "") + (unknown.length ? "." : "");
+    }
+    // the sentences are plain text (escaped); only the names and the Use buttons built above are markup
+    const head = text;
+    text = "";
     if (curatorKnown && missing.length === 0) text += " All of them are in the Ingredient Curator.";
     else if (missing.length > 0) {
         const shown = missing.slice(0, 6).join(", ") + (missing.length > 6 ? ` and ${missing.length - 6} more` : "");
@@ -2868,8 +2898,8 @@ function showIngredientSummary() {
     if (names.length < 4) text += " The app needs at least 4 ingredients to recognise a scan as this product.";
     const repeats = repeatedNames(el("productIngredientsInput").value);
     if (repeats.length) text += ` Listed twice: ${repeats.slice(0, 5).join(", ")}${repeats.length > 5 ? " and more" : ""}. Each is kept once; check the pack in case one is a different ingredient.`;
-    hint.textContent = text;
-    hint.className = missing.length > 0 ? "field-hint warn" : "field-hint";
+    hint.innerHTML = escapeHtml(head) + unknownHtml + escapeHtml(text);
+    hint.className = missing.length > 0 || unknownHtml ? "field-hint warn" : "field-hint";
 }
 
 

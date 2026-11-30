@@ -36,9 +36,25 @@ function splitTop(text) {
     return parts;
 }
 
+/**
+ * 30 Nov 2026 (owner QA, INCI parser): the marks real labels print around the list, removed before it is split.
+ * Seen on L'Oreal / Maybelline pages: "2056730 - INGREDIENTS: AQUA / WATER / EAU • ... (F.I.L. N70023606/1).G2056968 - INGREDIENTS: ...
+ * TRIISOPROPANOLAMINE ? [+/- MAY CONTAIN: CI 77266 [NANO] / BLACK 2 • ...]". Batch codes before a heading and the
+ * formula codes "(F.I.L. ...)" are not ingredients; "[NANO]" belongs to its ingredient, so it becomes "(NANO)".
+ */
+export function tidyLabel(text) {
+    return String(text || "")
+        .replace(/\(\s*F\.?\s*I\.?\s*L\.?[^)]*\)\.?/gi, " ")
+        .replace(/(^|[\s.;,])[A-Z]{0,2}\d{5,}\s*[-–]\s*(?=(?:full\s+)?ingr[ée]dients?\b|composition\b|inci\b)/gi, "$1 ")
+        .replace(/\[\s*nano\s*\]/gi, "(NANO)")
+        .replace(/\s\?\s/g, " , ");
+}
+
+const MAY_MARK = "\u0002";   // stands where "May contain" was, so the names after it can be told apart
+
 function cleanName(raw) {
     let name = String(raw).replace(/\s+/g, " ").trim();
-    name = name.replace(/^(?:[-–—•·*]+|\d{1,2}[.)])\s*/, "");      // bullets and list numbers in front
+    name = name.replace(/^(?:[-–—•·*?]+|\d{1,2}[.)])\s*/, "").replace(/\s*\?+$/, "");   // bullets, list numbers, a stray "?"
     name = name.replace(/[*†‡°¹²³]+/g, "").trim();                     // footnote marks
     name = name.replace(/[.:]+$/, "").trim();                          // a full stop or colon at the end
     // a ( without its ) is closed ("Vitamin E (Tocopherol" -> "Vitamin E (Tocopherol)"); a stray ) is dropped
@@ -51,9 +67,10 @@ function cleanName(raw) {
 /**
  * text: anything pasted. Returns { names, skipped }: names in the label's order, each once (the first spelling wins);
  * skipped = pieces that were not kept because they read like a sentence or a footnote, so the admin can see them.
+ * mayContainFrom = the place in names where the "May contain" (+/-) part starts, or -1: those colours are in some shades only.
  */
 export function splitIngredientList(text) {
-    let source = String(text || "").replace(/\r\n?/g, "\n").replace(/ /g, " ");
+    let source = tidyLabel(String(text || "").replace(/\r\n?/g, "\n").replace(/ /g, " "));
     // footnote LINES go first: "*Organic ingredient", "† Natural origin"
     const skipped = [];
     source = source.split("\n").filter((line) => {
@@ -61,10 +78,13 @@ export function splitIngredientList(text) {
         if (/^[*†‡]\s*\S/.test(t) && !/,/.test(t)) { skipped.push(t); return false; }
         return true;
     }).join("\n");
-    source = source.replace(HEADINGS, ",").replace(MAY_CONTAIN, ",").replace(/[[\]{}|•·]/g, ",");
+    source = source.replace(HEADINGS, ",").replace(MAY_CONTAIN, "," + MAY_MARK + ",").replace(/[[\]{}|•·]/g, ",");
     const names = [], seen = new Set();
+    let mayContainFrom = -1;
     for (const piece of splitTop(source)) {
-        const name = cleanName(piece);
+        // a second statement (another shade, the other end of a 2-in-1) starts again without "May contain"
+        if (piece.trim() === MAY_MARK) { if (mayContainFrom < 0) mayContainFrom = names.length; continue; }
+        const name = cleanName(piece.split(MAY_MARK).join(" "));
         if (name.length < 2 || /^\d+$/.test(name) || JUNK.has(name.toLowerCase())) continue;
         // an inline footnote ("*Certified organic") is a remark, not an ingredient
         if (/^[*†‡]/.test(piece.trim()) && /\b(organic|natural|origin|certified|derived)\b/i.test(name)) { skipped.push(piece.trim()); continue; }
@@ -74,11 +94,15 @@ export function splitIngredientList(text) {
         seen.add(key);
         names.push(name);
     }
-    return { names, skipped };
+    if (mayContainFrom >= names.length) mayContainFrom = -1;
+    return { names, skipped, mayContainFrom };
 }
 
-/** The list as the form box shows it: idempotent, so splitIngredientList(joinIngredientList(x)).names equals x. */
-export const joinIngredientList = (names) => names.join(", ");
+/** The list as the form box shows it: idempotent, so splitIngredientList(joinIngredientList(x, m)) gives x and m back.
+ *  With mayContainFrom, the colours of some shades follow "May contain:" as on the pack. */
+export const joinIngredientList = (names, mayContainFrom = -1) => (mayContainFrom > 0 && mayContainFrom < names.length
+    ? names.slice(0, mayContainFrom).join(", ") + ", May contain: " + names.slice(mayContainFrom).join(", ")
+    : names.join(", "));
 
 /**
  * The spellings under which a printed name may be known: the whole name, each part of "Aqua/Water/Eau", and for
@@ -87,9 +111,18 @@ export const joinIngredientList = (names) => names.join(", ");
 export function nameVariants(name) {
     const whole = String(name || "").trim();
     const out = [whole];
-    if (whole.includes("/")) whole.split("/").map((p) => p.trim()).filter(Boolean).forEach((p) => out.push(p));
-    const bracket = /^(.+?)\s*\(([^()]+)\)\s*$/.exec(whole);
-    if (bracket) { out.push(bracket[1].trim()); if (!/^CI\s*\d/i.test(bracket[2]) && !/,/.test(bracket[2])) out.push(bracket[2].trim()); }
+    // "AQUA / WATER / EAU" -> each part too. The whole name is always tried first, so a "/" that is part of a chemical
+    // name ("VP/VA COPOLYMER") still matches as a whole; its parts are only extra spellings to try
+    const parts = whole.includes("/") ? whole.split("/").map((p) => p.trim()).filter(Boolean) : [];
+    parts.forEach((p) => out.push(p));
+    // "Water (Aqua)" -> outside and inside; 30 Nov 2026: also for each part ("CI 77266 (NANO) / BLACK 2" -> "CI 77266"),
+    // and "(NANO)" is a form of the same ingredient, never a name of its own
+    [whole].concat(parts).forEach((p) => {
+        const bracket = /^(.+?)\s*\(([^()]+)\)\s*$/.exec(p);
+        if (!bracket) return;
+        out.push(bracket[1].trim());
+        if (!/^CI\s*\d/i.test(bracket[2]) && !/,/.test(bracket[2]) && !/^nano$/i.test(bracket[2].trim())) out.push(bracket[2].trim());
+    });
     return Array.from(new Set(out.filter((v) => v.length >= 2)));
 }
 

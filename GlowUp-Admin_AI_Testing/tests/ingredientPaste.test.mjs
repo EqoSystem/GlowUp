@@ -41,6 +41,21 @@ const library = new Set(["water", "glycerin"]);
 same(isKnownName("Aqua/Water/Eau", (k) => library.has(k), key), true, "known through one slash part");
 same(isKnownName("Parfum", (k) => library.has(k), key), false, "unknown name");
 
+// ---- INCI parser (30 Nov 2026, owner QA): real labels from the Maybelline Philippines site ----
+const MNY = "2056730 - INGREDIENTS: AQUA / WATER / EAU • VP/VA COPOLYMER • ALCOHOL (F.I.L. N70023606/1).G2056968 - INGREDIENTS: AQUA / WATER / EAU • GLYCERIN • PEG/PPG-14/4 DIMETHICONE • TRIISOPROPANOLAMINE ? [+/- MAY CONTAIN: CI 77266 [NANO] / BLACK 2 • CI 16035 / RED 40]. (F.I.L. N70025296/1).";
+const mny = splitIngredientList(MNY);
+same(mny.names, ["AQUA / WATER / EAU", "VP/VA COPOLYMER", "ALCOHOL", "GLYCERIN", "PEG/PPG-14/4 DIMETHICONE", "TRIISOPROPANOLAMINE", "CI 77266 (NANO) / BLACK 2", "CI 16035 / RED 40"],
+    "batch codes, (F.I.L.) codes, [NANO] and a stray ? removed; two statements read as one list, each name once");
+same(mny.mayContainFrom, 6, "the May contain part starts at the colours");
+same(splitIngredientList("Talc, Mica").mayContainFrom, -1, "no May contain part");
+same(splitIngredientList("Talc, Mica. May contain: Talc, CI 77491").mayContainFrom, 2, "a name already in the list stays in the main part");
+const boxText = joinIngredientList(mny.names, mny.mayContainFrom);
+same(boxText.includes(", May contain: CI 77266"), true, "the box shows the May contain group as the pack does");
+same(splitIngredientList(boxText), { names: mny.names, skipped: [], mayContainFrom: 6 }, "box text reads back to the same list and the same May contain place");
+same(joinIngredientList(["Talc", "Mica"], 0), "Talc, Mica", "May contain at the very start is not written");
+same(nameVariants("CI 77266 (NANO) / BLACK 2").includes("CI 77266"), true, "the nano form is tried as its CI number");
+same(nameVariants("CI 77266 (NANO)").includes("NANO"), false, "NANO is never a name of its own");
+
 console.log(`checks made: ${checks}`);
 console.log(failed ? `${failed} FAILED` : "ALL PASSED");
 process.exit(failed ? 1 : 0);

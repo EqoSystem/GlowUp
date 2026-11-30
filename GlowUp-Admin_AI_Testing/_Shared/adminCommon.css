@@ -1416,6 +1416,13 @@ button.tile.small { width: auto; }
 .ing-pill { display: inline-flex; align-items: center; gap: calc(2 * var(--u)); padding: calc(2 * var(--u)) calc(4 * var(--u)) calc(2 * var(--u)) calc(10 * var(--u)); border-radius: calc(999 * var(--u)); font-size: var(--fs-sm); border: 1px solid var(--border); background: var(--surface-2); }
 .ing-pill.linked { border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); background: color-mix(in srgb, var(--accent) 9%, var(--surface-2)); }
 .ing-pill.unlinked { border-style: dashed; color: var(--text-2); }
+/* INCI parser (30 Nov 2026): an official INCI name not in the library yet is solid; a name that is not one is a warning;
+   a "May contain" colour (some shades only) carries a ± in front */
+.ing-pill.unlinked.inci { border-style: solid; }
+.ing-pill.unlinked.unknown { border-color: color-mix(in srgb, var(--warn) 60%, var(--border)); color: var(--warn); background: color-mix(in srgb, var(--warn) 7%, var(--surface-2)); }
+.ing-pill.maybe .ing-pill-name::before { content: "± "; opacity: .7; }
+/* the Use button sits inside a line of text: as tall as the line, so the lines around it keep their spacing */
+.field-hint .inci-fix { display: inline-flex; align-items: center; min-height: 0; height: 1.5em; line-height: 1; padding: 0 calc(8 * var(--u)); margin: 0 calc(2 * var(--u)); font-size: var(--fs-xs); border-radius: calc(999 * var(--u)); vertical-align: baseline; }
 .ing-pill-name { background: none; border: 0; padding: calc(2 * var(--u)) calc(2 * var(--u)); font: inherit; color: inherit; }
 button.ing-pill-name { cursor: pointer; text-decoration: underline dotted; }
 .ing-pill-x, .ing-pill-note { background: none; border: 0; padding: 0 calc(5 * var(--u)); cursor: pointer; color: var(--muted); font-size: calc(14 * var(--u)); line-height: 1; }
