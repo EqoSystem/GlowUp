@@ -106,8 +106,16 @@ async function loadRefs() {
 // set here (only an admin sets it from a source). An entry is approved by itself only when PubChem, the reference table AND the classification all
 // found something; otherwise it waits in "needs review" with the missing boxes empty: that is the only case the admin has to look at.
 const AUTO_DETAILS_PER_LOAD = 8;
+// PERFORMANCE (30 Nov 2026): "at most 8" now holds per page VISIT. Before, each batch of 8 reloaded the page, which started the
+// next 8, so the page kept reloading itself and writing in the background while the admin worked. One run at a time.
+let autoDetailsLeft = AUTO_DETAILS_PER_LOAD, autoDetailsRunning = false;
 async function autoDetails() {
-    if (TEST_MODE || !auth.currentUser) return 0;
+    if (autoDetailsRunning) return 0;
+    autoDetailsRunning = true;
+    try { return await autoDetailsOnce(); } finally { autoDetailsRunning = false; }
+}
+async function autoDetailsOnce() {
+    if (TEST_MODE || !auth.currentUser || autoDetailsLeft <= 0) return 0;
     const refs = await loadRefs();
     const conditionIds = allOptions("conditions").map((o) => o.value), allergenIds = allOptions("allergens").map((o) => o.value);
     const classes = classifications();
@@ -121,7 +129,7 @@ async function autoDetails() {
         const page = found && found.cid ? pubchemCompoundPage(found.cid) : "";
         return { found, aliasList, job, chemical, guess, page, names };
     };
-    let made = 0, filled = 0, left = AUTO_DETAILS_PER_LOAD;
+    let made = 0, filled = 0, left = autoDetailsLeft;
     for (const x of fromProducts) {
         if (left <= 0) break;
         left--;
@@ -169,6 +177,7 @@ async function autoDetails() {
             if (Object.keys(patch).length > 3) filled++;
         } catch (error) { console.warn("Automatic ingredient details did not work: ", error); }
     }
+    autoDetailsLeft = left;
     if (made + filled > 0) {
         notify(`${made > 0 ? many(made, "ingredient entry was", "ingredient entries were") + " created from product lists" : ""}${made > 0 && filled > 0 ? " and " : ""}${filled > 0 ? many(filled, "entry was", "entries were") + " completed" : ""} automatically (PubChem, reference table). Only the ones marked "needs review" are left for you.`, "ok");
     }
@@ -414,7 +423,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         if (item) openIngredientForm(item);
     });
 
-    onListsRefreshed(curatorRefresh);
+    onListsRefreshed((name) => { if (name === "products") productsStale = true; curatorRefresh(); });
     el("ingredientsList").addEventListener("keydown", (event) => { if (event.key === "Enter" && event.target.matches(".ingredient-card")) { event.preventDefault(); toggleDetails(event.target.dataset.id); } });
 
 
@@ -444,7 +453,9 @@ const curatorRefresh = liveRefresher(() => loadIngredients());
 function startCuratorLive() {
     stopCuratorLive();
     // only changes made after the page opened (watchChanges): watching the whole collections re-read all of them every visit
-    ["ingredients", "products"].forEach((name) => curatorLiveStops.push(watchChanges(name, curatorRefresh, (error) => console.error(`Error watching ${name} for curator cards: `, error))));
+    // an ingredient change reloads the (cached) ingredient list; a product change only when it touches what this page reads
+    curatorLiveStops.push(watchChanges("ingredients", curatorRefresh, (error) => console.error("Error watching ingredients for curator cards: ", error)));
+    curatorLiveStops.push(watchChanges("products", onProductsChanged, (error) => console.error("Error watching products for curator cards: ", error)));
 }
 
 function fromFirstPage() { pageState.page = 1; renderIngredients(); }
@@ -471,7 +482,91 @@ function narrow(source, risk) {
 
 
 
-async function loadIngredients() {
+// PERFORMANCE (30 Nov 2026 owner QA): one save used to start up to three whole reloads in a row: the save's own reload, the
+// live watcher hearing that same save, and the watcher hearing the product flags the reload had just written. Now:
+//   - only ONE reload runs at a time; a call made while it runs waits for it and gets one more pass afterwards (never lost);
+//   - the products are scanned again only when a product changed in a way this page reads (productsStale), not on every save;
+//   - the app's recommendation flags are refreshed after the list is on screen, once for a burst of changes (scheduleEligibility).
+let loading = null, loadAgain = false;
+let productsStale = true;
+let listedBy = new Map();          // ingredient key -> { key, name, products, trusted } from the last product scan
+let productSig = new Map();        // product id -> the fields this page reads, to tell a real product change from a flag write
+function loadIngredients() {
+    if (loading) { loadAgain = true; return loading; }
+    loading = (async () => { do { loadAgain = false; await readIngredients(); } while (loadAgain); })()
+        .finally(() => { loading = null; });
+    return loading;
+}
+
+// the fields of a product this page uses (name, brand, its list, sources, review state, FDA mark); "recommendable" and the
+// timestamps are left out on purpose, so the flags this page writes itself do not make it scan every product again
+const productSignature = (data) => JSON.stringify([String(data.name || ""), String(data.brandName || ""), data.binned === true, data.reviewed === false,
+    String(data.status || "").toLowerCase(), String(data.source || ""), /FDA Philippines: notified as/i.test(String(data.description || "")),
+    asArray(data.ingredients), Array.isArray(data.sources) ? data.sources.map(String) : []]);
+
+function onProductsChanged(snapshot) {
+    const real = snapshot.docChanges().some((change) => change.type === "removed"
+        ? productSig.has(change.doc.id)
+        : productSig.get(change.doc.id) !== productSignature(change.doc.data()));
+    if (!real) return;
+    productsStale = true;
+    curatorRefresh();
+}
+
+let eligibilityTimer = 0;
+function scheduleEligibility() {
+    clearTimeout(eligibilityTimer);
+    eligibilityTimer = setTimeout(async () => {
+        try {
+            // no ingredients passed: the shared function reads the raw cached list, the same one Brand Inventory uses (see there)
+            await refreshRecommendabilityFlags();
+        } catch (error) {
+            console.error("Could not refresh recommendation eligibility after ingredient curation: ", error);
+            notify("Recommendation eligibility could not be refreshed. " + describeError(error), "error");
+        }
+    }, 1500);
+}
+
+async function scanProducts() {
+    const productSnapshot = await getDocs(collection(db, "products"));
+    const checkedBrands = new Set();
+    const nextUse = new Map(), nextListed = new Map(), nextSig = new Map(), nextQueue = [];
+    productSnapshot.forEach((d) => {
+        const data = d.data();      // each data() call makes a full copy: read it once per product, not ten times
+        nextSig.set(d.id, productSignature(data));
+        if (data.binned === true) return;
+        const brand = String(data.brandName || "").trim();
+        nextQueue.push({ id: d.id, name: String(data.name || ""), brand: String(data.brandName || ""), ingredients: asArray(data.ingredients).map(String),
+            sources: Array.isArray(data.sources) ? data.sources.map(String) : [], pending: data.reviewed === false });
+        if (data.source === "fdaph" || /FDA Philippines: notified as/i.test(String(data.description || ""))) checkedBrands.add(brand);
+        const seen = new Set();
+        const trusted = String(data.status || "").toLowerCase() !== "pending";
+        const label = [brand, String(data.name || "").trim()].filter((x) => x).join(": ");
+        asArray(data.ingredients).forEach((listed) => {
+            const key = sameKey(listed);
+            if (seen.has(key)) return;
+            seen.add(key);
+            nextUse.set(key, (nextUse.get(key) || 0) + 1);
+            if (!nextListed.has(key)) nextListed.set(key, { key, name: listed, products: [], trusted: false });
+            if (trusted) nextListed.get(key).trusted = true;
+            nextListed.get(key).products.push(label);
+        });
+    });
+    productUse = nextUse; listedBy = nextListed; productSig = nextSig; queueProducts = nextQueue;
+    fdaBrands = Array.from(checkedBrands).filter((name) => name).sort((a, b) => a.localeCompare(b));
+    productUseKnown = true;
+}
+
+// which names the products list that have no entry yet: from the last product scan, against the current ingredients
+function recountFromProducts() {
+    if (!productUseKnown) return;
+    const known = new Set();
+    everyIngredient.forEach((item) => { if (!item.binned) keysOf(item).forEach((k) => known.add(k)); });
+    fromProducts = Array.from(listedBy.values()).filter((x) => x.key.length >= 2 && !known.has(x.key)).sort((a, b) => b.products.length - a.products.length || a.name.localeCompare(b.name));
+    paintQueueTable();
+}
+
+async function readIngredients() {
     const container = el("ingredientsList");
     try {
         const snapshot = await getDocs(collection(db, "ingredients"));
@@ -584,47 +679,18 @@ async function loadIngredients() {
     }
 
 
-    productUse = new Map();
-    try {
-        const productSnapshot = await getDocs(collection(db, "products"));
-        const checkedBrands = new Set();
-        const listedBy = new Map();
-        queueProducts = [];
-        productSnapshot.forEach((d) => {
-            if (d.data().binned === true) return;
-            queueProducts.push({ id: d.id, name: String(d.data().name || ""), brand: String(d.data().brandName || ""), ingredients: asArray(d.data().ingredients).map(String),
-                sources: Array.isArray(d.data().sources) ? d.data().sources.map(String) : [], pending: d.data().reviewed === false });
-            if (d.data().source === "fdaph" || /FDA Philippines: notified as/i.test(String(d.data().description || ""))) checkedBrands.add(String(d.data().brandName || "").trim());
-            const seen = new Set();
-            asArray(d.data().ingredients).forEach((listed) => {
-                const key = sameKey(listed);
-                if (seen.has(key)) return;
-                seen.add(key);
-                productUse.set(key, (productUse.get(key) || 0) + 1);
-                if (!listedBy.has(key)) listedBy.set(key, { key, name: listed, products: [], trusted: false });
-                if (String(d.data().status || "").toLowerCase() !== "pending") listedBy.get(key).trusted = true;
-                listedBy.get(key).products.push([String(d.data().brandName || "").trim(), String(d.data().name || "").trim()].filter((x) => x).join(": "));
-            });
-        });
-
-        const known = new Set();
-        everyIngredient.forEach((item) => { if (!item.binned) keysOf(item).forEach((k) => known.add(k)); });
-        fromProducts = Array.from(listedBy.values()).filter((x) => x.key.length >= 2 && !known.has(x.key)).sort((a, b) => b.products.length - a.products.length || a.name.localeCompare(b.name));
-        fdaBrands = Array.from(checkedBrands).filter((name) => name).sort((a, b) => a.localeCompare(b));
-        productUseKnown = true;
-        paintQueueTable();
-        autoDetails().then((n) => { if (n > 0) return loadIngredients(); }).catch(() => { });
-    } catch (error) {
-        console.warn("Could not read the products: ", error);
-        productUseKnown = false;
+    if (productsStale) {
+        productsStale = false;
+        try { await scanProducts(); }
+        catch (error) {
+            console.warn("Could not read the products: ", error);
+            productUseKnown = false;
+            productsStale = true;               // tried again on the next reload
+        }
     }
-    try {
-        // no ingredients passed: the shared function reads the raw cached list, the same one Brand Inventory uses (see there)
-        await refreshRecommendabilityFlags();
-    } catch (error) {
-        console.error("Could not refresh recommendation eligibility after ingredient curation: ", error);
-        notify("Recommendation eligibility could not be refreshed. " + describeError(error), "error");
-    }
+    recountFromProducts();
+    if (productUseKnown && autoDetailsLeft > 0 && !autoDetailsRunning) autoDetails().then((n) => { if (n > 0) return loadIngredients(); }).catch(() => { });
+    scheduleEligibility();
     afterChange();
 }
 
@@ -918,8 +984,17 @@ const fieldChangeWaits = () => everyIngredient.length > 0 && (classifications().
 function runFieldChange() { return openFieldMigration(async () => { await loadIngredients(); }); }
 
 
+// PERFORMANCE (30 Nov 2026 owner QA, "every click lags"): an entry's names are turned into keys ONCE, not on every comparison.
+// The Review queue, the "most used" sort and the duplicate checks asked for them millions of times per redraw. The kept keys
+// are thrown away by themselves when the name, INCI name or other names change (the stamp below). Callers only read the list.
+const keyMemo = new WeakMap();
 function keysOf(item) {
-    return [item.name, item.techName, ...item.aliases].map(sameKey).filter((k) => k.length > 0);
+    const stamp = item.name + "\u0001" + item.techName + "\u0001" + item.aliases.join("\u0001");
+    const kept = keyMemo.get(item);
+    if (kept && kept.stamp === stamp) return kept.keys;
+    const keys = [item.name, item.techName, ...item.aliases].map(sameKey).filter((k) => k.length > 0);
+    keyMemo.set(item, { stamp, keys });
+    return keys;
 }
 
 
@@ -1032,15 +1107,36 @@ function paintQueueTabs() { paintQueueTable(); }
 
 // 28 Nov 2026 (owner): the Review queue is a TABLE: product | its ingredient list | source. Each ingredient is a button: an entry
 // that is missing opens the Add form with the name filled in, an entry that waits or is not identified opens its form.
+// PERFORMANCE (30 Nov 2026): the ROOT CAUSE of the lag. Every redraw (each search letter, click, page turn) repainted the
+// Review queue, and for every ingredient of every product it walked the whole library (products x ingredients x 722 entries).
+// Now: one key -> entry table per list (built again only when afterChange makes a new list; same first-match result as the
+// old .find), and the queue rows are kept until the ingredients or the products change.
+let entryIndex = { list: null, byKey: new Map() };
+function entryByKey(key) {
+    if (entryIndex.list !== ingredients) {
+        const byKey = new Map();
+        ingredients.forEach((item) => keysOf(item).forEach((k) => { if (!byKey.has(k)) byKey.set(k, item); }));
+        entryIndex = { list: ingredients, byKey };
+    }
+    return entryIndex.byKey.get(key) || null;
+}
+let queueMemo = { list: null, products: null, rows: [] };
+
 function ingredientState(name) {
     const key = sameKey(name);
-    const entry = key ? ingredients.find((item) => keysOf(item).includes(key)) : null;
+    const entry = key ? entryByKey(key) : null;
     if (!entry) return { state: "missing", entry: null };
     if (resultOf(entry) === "unknown") return { state: "unknown", entry };
     if (needsReview(entry)) return { state: "waiting", entry };
     return { state: "ok", entry };
 }
 function queueRows() {
+    if (queueMemo.list === ingredients && queueMemo.products === queueProducts) return queueMemo.rows;
+    const rows = buildQueueRows();
+    queueMemo = { list: ingredients, products: queueProducts, rows };
+    return rows;
+}
+function buildQueueRows() {
     return queueProducts.map((p) => {
         const parts = p.ingredients.map((name) => ({ name, ...ingredientState(name) }));
         const has = (st) => parts.some((x) => x.state === st);
