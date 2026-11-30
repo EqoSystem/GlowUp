@@ -184,9 +184,9 @@ async function plan() {
         let inciName = hit.state === "inci" ? hit.inci : "";
         // 2. the official functions: current CosIng (via CosIng Checker), else the EU 2006 inventory
         let fn = null;
-        const askName = inciName || name;
+        const askName = clean(inciName || name).replace(/\s*\/\s*/g, "/");   // "ACRYLAMIDE/ SODIUM ..." (BEAUTEE spacing) is not found by the index
         // the exact entry: its INCI name, or one of CosIng's own official names (INN, Ph. Eur.: "Butylated Hydroxytoluene" is INCI "BHT");
-        // a short name has many partial matches, so up to 2 pages of 50 are read
+        // a short name has many partial matches, so up to 3 pages of 50 are read
         const officialNames = (x) => [x.inci_name, x.inn_name, x.ph_eur_name].filter(Boolean).map(flat);
         const wanted = [askName, noMiddle].concat(nameVariants(name)).map(flat);   // the entry's own spellings, never its (older, unchecked) aliases
         const pickHit = (answer) => (answer && Array.isArray(answer.results) ? answer.results.find((x) => x && officialNames(x)[0] === flat(askName)) || answer.results.find((x) => x && officialNames(x).some((k) => wanted.includes(k))) : null);
@@ -195,7 +195,7 @@ async function plan() {
         if (!ccHit && cc && cc.next) cc = await cosingChecker(askName, 1);
         for (let pageNo = 1; !ccHit && cc && Array.isArray(cc.results); pageNo++) {
             ccHit = cc.results.find((x) => x && officialNames(x)[0] === flat(askName)) || cc.results.find((x) => x && officialNames(x).some((k) => wanted.includes(k)));
-            if (ccHit || !cc.next || pageNo >= 2) break;
+            if (ccHit || !cc.next || pageNo >= 3) break;
             cc = await cosingChecker(askName, pageNo + 1);
         }
         const ccFunctions = ccHit ? splitFunctions(Array.isArray(ccHit.functions) ? ccHit.functions : String(ccHit.function || "").split(",")) : [];
@@ -307,6 +307,7 @@ document.querySelectorAll(".pills button").forEach(b=>b.onclick=()=>{document.qu
 // ---------------------------------------------------------------- writing
 function typed(value) {
     if (value === null || value === undefined) return { nullValue: null };
+    if (value && typeof value === "object" && typeof value["@time"] === "string") return { timestampValue: value["@time"] };   // a time, as downloadCatalogue writes it
     if (typeof value === "string") return { stringValue: value };
     if (typeof value === "boolean") return { booleanValue: value };
     if (typeof value === "number") return Number.isInteger(value) ? { integerValue: String(value) } : { doubleValue: value };
