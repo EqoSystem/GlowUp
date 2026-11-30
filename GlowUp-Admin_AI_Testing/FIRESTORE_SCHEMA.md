@@ -53,7 +53,7 @@ The admin website and the mobile app use the same Firebase project (`glowup-admi
 | `ingredients` | list of text | The names from the packaging. |
 | `shades` | list of text | Colours as `#RRGGBB`. Used by AR Try-On. |
 | `shadeCodes` | list of text | Optional. The shade code printed on the pack (`119`, `N20`, `12A`), at the same place as its colour in `shades`; `""` = not known. Capitals, letters and digits with `. - /` and spaces, at most 16 characters. The app reads a code on a scanned pack and picks the colour with it (`ShadeCode.cs`). Only an admin writes it, so the rules need no change. |
-| `shadeNames` | list of text | Optional, since 23 Nov 2026. The shade's NAME from a source ("Nude Thrill"), at the same place as its colour in `shades`; `""` = none. A name is not a printed code (that is `shadeCodes`). Written by the website's "Find shades online" (Makeup API); the app does not read it. |
+| `shadeNames` | list of text | Optional, since 23 Nov 2026. The shade's NAME from a source ("Nude Thrill"), at the same place as its colour in `shades`; `""` = none. A name is not a printed code (that is `shadeCodes`). Written by the website's "Find shades online" (Makeup API) and, since 30 Nov 2026, by a brand website scan import (the names the shade picker prints beside each colour); the app does not read it. |
 | `finish` | text | Optional, since 29 Nov 2026. The texture AR Try-On shows the colour with: `matte`, `satin`, `glossy`, `shimmer` or `metallic`; `""` or missing = not set (the app then uses what the scan read, or the usual texture of the kind). Only an admin writes it (the Finish box on the product form); the rules allow only these five words or `""`. The app reads it in `ProductRepository` (`ProductFinish.cs`). |
 | `sources` | list of text | Supporting web pages. The FDA Philippines verification link is the entry that reads `FDA Philippines verification | https://...fda.gov.ph/...` (the product form has its own box for it). |
 | `imageUrl` | text | Optional web address (https) of a photo of the bottle, tube or compact. |
@@ -219,6 +219,7 @@ A brand, product or ingredient that the app added by itself, or that came from a
 | `starter` | ingredients | `starter_` | Copied from the app's built-in ingredient list on 9 October 2026. |
 | `fda` | ingredients | `fda_` | From the US FDA page "Prohibited & Restricted Ingredients in Cosmetics". |
 | `openbeautyfacts` | products, brands | `obf_` | Imported from Open Beauty Facts on 9 October 2026. |
+| `brand-site` | products, brands | (automatic id) | Since 30 Nov 2026. Imported by an admin from a scan of the brand's own website (Quick fill with a brand website). Saved like a file import: `Pending`, `reviewed: false`, every value `detected` (shades `review`), the page as the source, the printed statement in `ingredientsRaw`. A new brand gets the scanned site as `websiteSuggested` only. |
 
 How the app treats them:
 

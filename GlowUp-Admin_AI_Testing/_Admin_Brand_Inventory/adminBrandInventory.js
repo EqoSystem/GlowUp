@@ -412,7 +412,9 @@ document.addEventListener("DOMContentLoaded", async () => {
         openExisting: (product) => { productModal.close(); openProductForm(product); },
         editingId: () => editingProductId || "",
         addShades: (list, host) => addFoundShades(list, `Brand page: ${host}`),
-        needColour: (list) => { shadesToPick = list.slice(0, MAX_SHADES); renderShadeEditor(); }
+        needColour: (list) => { shadesToPick = list.slice(0, MAX_SHADES); renderShadeEditor(); },
+        // a brand website scan's ticked products: the same import as a file (Pending, unreviewed, duplicates skipped)
+        importScanned: (records, host) => saveInventoryDraft({ products: records }, host, () => { })
     });
     // Search and import + Review queue (redesign plan, 27 Nov 2026): one panel, one button; imports, app scans and user reports in one queue
     attentionLabel(el("inventorySearchStatus").closest(".panel-head").querySelector(".spacer"), el("notesList"));
@@ -1095,7 +1097,7 @@ async function saveImportedProducts(records, brandRecords, fileName, memory, fir
         const data = {
             name, category: "Makeup", market: clean(info.market, 40) || "Global", status: "Pending", scans: 0,
             aliases: names(info.aliases, 60, 6).filter((alias) => sameKey(alias) !== sameKey(name)),
-            source: "document-import", reviewed: false, createdAt: serverTimestamp(), updatedAt: serverTimestamp()
+            source: info.source === "brand-site" ? "brand-site" : "document-import", reviewed: false, createdAt: serverTimestamp(), updatedAt: serverTimestamp()
         };
         const logoUrl = cleanLink(info.logoUrl), imageUrl = cleanLink(info.imageUrl), suggested = cleanLink(info.websiteSuggested);
         if (logoUrl) data.logoUrl = logoUrl;
@@ -1121,10 +1123,11 @@ async function saveImportedProducts(records, brandRecords, fileName, memory, fir
 
         let brand = knownBrand(brandName);
         if (brand && brand.binned) { skippedDuplicates++; notSaved.push({ row, name, brandName, why: `its brand "${brand.name}" is in the Recycle bin` }); return; }
-        if (!brand) brand = kept.newBrands.get(sameKey(brandName)) || addBrand(brandName, { market: record.brandMarket, aliases: record.brandAliases, logoUrl: record.brandLogoUrl, imageUrl: record.brandImageUrl, websiteSuggested: record.brandWebsiteSuggested });
+        if (!brand) brand = kept.newBrands.get(sameKey(brandName)) || addBrand(brandName, { market: record.brandMarket, aliases: record.brandAliases, logoUrl: record.brandLogoUrl, imageUrl: record.brandImageUrl, websiteSuggested: record.brandWebsiteSuggested || (record.source === "brand-site" && record.pageFrom ? "https://" + record.pageFrom : ""), source: record.source });
 
         const ingredients = (Array.isArray(record.ingredients) ? record.ingredients : []).map((item) => String(item).trim().slice(0, 100)).filter(Boolean).slice(0, 80);
-        const sources = Array.from(new Set((Array.isArray(record.sources) ? record.sources : []).filter((source) => /^https:\/\//i.test(String(source))))).slice(0, 10);
+        // a link, or "page title | link" (a brand website scan names the page it read)
+        const sources = Array.from(new Set((Array.isArray(record.sources) ? record.sources : []).filter((source) => /^https:\/\//i.test(String(source)) || /\|\s*https:\/\/\S+$/i.test(String(source))))).slice(0, 10);
         if (record.fdaVerifiedLink && /^https:\/\/([a-z0-9-]+\.)*fda\.gov\.ph\//i.test(record.fdaVerifiedLink)) {
             const link = `FDA Philippines verification | ${record.fdaVerifiedLink}`;
             if (!sources.includes(link) && sources.length < 10) sources.unshift(link);
@@ -1150,30 +1153,47 @@ async function saveImportedProducts(records, brandRecords, fileName, memory, fir
         plannedProducts.add(key);
         if (scope === "unclear") flagged.push({ name, brandName, cosmeticType, saved: true, why: scopeWords(cosmeticType, name) || "its make-up kind is not clear" });
         if (sources.some((s) => /fda\.gov\.ph/i.test(s))) withFdaLink++;
-        const shades = Array.from(new Set((Array.isArray(record.shades) ? record.shades : []).map(cleanShade).filter((shade) => shade !== null))).slice(0, MAX_SHADES);
+        let shades = Array.from(new Set((Array.isArray(record.shades) ? record.shades : []).map(cleanShade).filter((shade) => shade !== null))).slice(0, MAX_SHADES);
+        // a brand website scan gives { hex, name, code } per shade: the colour the page printed, its name and number side by side
+        // (shadeNames / shadeCodes at the same place as the colour, FIRESTORE_SCHEMA.md); a shade without a printed colour is not saved
+        let shadeNames = [], shadeCodes = [];
+        if (Array.isArray(record.shadeList)) {
+            const byHex = new Map();
+            record.shadeList.forEach((s) => { const hex = cleanShade(s && s.hex); if (hex && !byHex.has(hex) && byHex.size < MAX_SHADES) byHex.set(hex, s); });
+            shades = Array.from(byHex.keys());
+            shadeNames = shades.map((hex) => clean(byHex.get(hex).name, 60));
+            shadeCodes = shades.map((hex) => clean(byHex.get(hex).code, 16).toUpperCase().replace(/[^A-Z0-9 .\/-]/g, ""));
+        }
+        const fromSite = record.source === "brand-site";
         const data = {
             name, brandId: brand.id, brandName: brand.name, cosmeticType, description: String(record.description || "").slice(0, 400),
             aliases: names(record.productAliases, 100, 6).filter((alias) => compactName(alias) !== compactName(name)),
             ingredients, shades, sources, minAge: Number.isInteger(record.minAge) && record.minAge > 0 && record.minAge < 100 ? record.minAge : 0,
             fdaNumber: cleanFdaNumber(record.fdaNumber) || "",
             status: "Pending", scans: 0, folder: "",
-            source: "document-import", reviewed: false, createdAt: serverTimestamp(), updatedAt: serverTimestamp()
+            source: fromSite ? "brand-site" : "document-import", reviewed: false, createdAt: serverTimestamp(), updatedAt: serverTimestamp()
         };
+        if (shadeNames.some(Boolean)) data.shadeNames = shadeNames;
+        if (shadeCodes.some(Boolean)) data.shadeCodes = shadeCodes;
+        // the statement exactly as the page printed it (evidence; the app reads "ingredients")
+        if (fromSite && record.ingredientsRaw) { data.ingredientsRaw = String(record.ingredientsRaw).slice(0, 4000); data.ingredientsRawFrom = `Brand page: ${clean(record.pageFrom, 80)}`; }
         const barcode = barcodeDigits(record.barcode || "");
         if (barcode) {
             const owner = everyProduct.find((p) => !p.binned && barcodeKey(p.barcode) === barcodeKey(barcode)) || plannedCodes.get(barcodeKey(barcode));
             if (owner) notSaved.push({ row, name, brandName, why: `saved WITHOUT its barcode ${barcode}: that barcode is already on "${owner.name}"` });
             else { data.barcode = barcode; plannedCodes.set(barcodeKey(barcode), { name }); }
         } else if (String(record.barcode || "").trim()) notSaved.push({ row, name, brandName, why: `saved without its barcode: "${clean(record.barcode, 20)}" is not 6 to 14 digits` });
-        const origin = record.lookupFrom ? `Barcode look-up: ${clean(record.lookupFrom, 40)}` : fromFile;
-        // every imported value is Detected (from the file or the look-up) until an admin checks it
+        const origin = record.lookupFrom ? `Barcode look-up: ${clean(record.lookupFrom, 40)}` : fromSite ? `Brand page: ${clean(record.pageFrom, 60)}` : fromFile;
+        const imageUrl = cleanLink(record.imageUrl);
+        if (imageUrl) data.imageUrl = imageUrl;
+        // every imported value is Detected (from the file, the look-up or the brand's page) until an admin checks it;
+        // shades from a page wait as Needs review, like the form's own "from the brand's page" shades
         data.fieldOrigins = {};
         ["name", "brand", "cosmeticType", "imageUrl", "barcode", "fdaNumber", "ingredients"].forEach((key) => {
             const value = key === "brand" ? brand.name : data[key];
-            if (Array.isArray(value) ? value.length : value) data.fieldOrigins[key] = originEntry(DETECTED, origin, record.lookupFrom ? "barcode" : "import");
+            if (Array.isArray(value) ? value.length : value) data.fieldOrigins[key] = originEntry(DETECTED, origin, record.lookupFrom ? "barcode" : fromSite ? "lookup" : "import");
         });
-        const imageUrl = cleanLink(record.imageUrl);
-        if (imageUrl) data.imageUrl = imageUrl;
+        if (fromSite && shades.length) data.fieldOrigins.shades = originEntry(NEEDS_REVIEW, origin, "lookup");
         batch.set(doc(collection(db, "products")), data);
         writes++;
         savedProducts++;

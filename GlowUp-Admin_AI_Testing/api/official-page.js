@@ -13,8 +13,21 @@
 //      page itself prints beside that shade name (a swatch's background colour or data attribute).
 //   4. Nothing is saved here. The form marks every value Detected; the admin checks it against the pack and saves.
 // Key: GLOWUP_WEB_AI (GLOWUP_APP_AI as the fallback), the same free Gemini key as api/product-list.js. 6 pages a minute per admin.
+//
+// 30 Nov 2026 (owner QA): "pasting https://www.maybelline.com.ph/ says the page could not be read".
+// Root cause: this reader only knew ONE product page. A home page was sent whole to Gemini, and when that call failed or
+// ran out of time the browser showed the generic error. Now:
+//   - the page is first read by RULES (_brandCrawl.js: the page's own product record, shade picker and printed ingredient
+//     statement). Gemini is asked only when the rules miss the name or the ingredients, and if Gemini fails the rules'
+//     result is still given;
+//   - a page that is not one product (a home page, a category) answers why "site", and the browser scans the site:
+//       POST { mode: "discover", url }  -> { ok, site, host, via, products: [addresses], robotsBlocked, sitemaps, listingPages }
+//       POST { mode: "pages", urls }    -> { results: [{ ok, url, name, brand, category, path, imageUrl, description,
+//                                            ingredientsText, shades } | { ok: false, url, why }] }   (at most 6 per call)
+//     The browser asks for the pages a few at a time, so no call runs into Vercel's time limit and the progress is real.
 const dns = require("dns").promises;
 const { adminUid } = require("./_adminAuth.js");
+const crawl = require("./_brandCrawl.js");
 
 const MODEL = "gemini-flash-latest";
 const PAGE_SECONDS = 8, AI_SECONDS = 28, MAX_BYTES = 1500000, MAX_REDIRECTS = 4, PER_MINUTE = 6;
@@ -32,9 +45,11 @@ function send(res, status, body) {
 }
 
 // two counters per admin: page reads (they use Gemini) and swatch picture batches (no AI, so a page read with swatches costs one)
-const seen = { page: new Map(), pictures: new Map() };
+// a site scan: 4 discoveries and 40 batches of pages a minute (no AI in either)
+const seen = { page: new Map(), pictures: new Map(), discover: new Map(), pages: new Map() };
+const MOST = { page: PER_MINUTE, pictures: 2 * PER_MINUTE, discover: 4, pages: 40 };
 function withinLimit(uid, kind = "page") {
-    const map = seen[kind], most = kind === "page" ? PER_MINUTE : 2 * PER_MINUTE;
+    const map = seen[kind], most = MOST[kind];
     const minute = Math.floor(Date.now() / 60000);
     const s = map.get(uid) || { minute, count: 0 };
     if (s.minute !== minute) { s.minute = minute; s.count = 0; }
@@ -273,7 +288,118 @@ async function shopRecord(pageUrl, fetcher, lookup) {
     } catch (error) { return ""; }
 }
 
+// ---------- scanning a whole brand website ----------
+const DISCOVER_MS = 34000, MAX_SITEMAPS = 12, MAX_LISTING_PAGES = 20, PAGES_PER_CALL = 6;
+const robotsKept = new Map();                     // origin -> { robots, at }: read once per 10 minutes per warm function
+
+async function robotsOf(origin, fetcher, lookup) {
+    const kept = robotsKept.get(origin);
+    if (kept && Date.now() - kept.at < 600000) return kept.robots;
+    const got = await fetchPage(origin + "/robots.txt", { fetcher, lookup, accept: "text/plain" });
+    // no robots.txt (or one that cannot be read) asks nothing of robots (RFC 9309)
+    const robots = got.ok && !/<html/i.test(got.text.slice(0, 500)) ? crawl.parseRobots(got.text) : { groups: [], sitemaps: [] };
+    robotsKept.set(origin, { robots, at: Date.now() });
+    if (robotsKept.size > 200) robotsKept.delete(robotsKept.keys().next().value);
+    return robots;
+}
+const pathOf = (u) => { const x = new URL(u); return x.pathname + x.search; };
+
+/** Finds the product pages of a brand site. start = the address the admin pasted; a page below the home page keeps the
+ *  scan to that part of the site (a category). Never throws for one bad page: it is counted and the scan goes on. */
+async function discover(start, { fetcher = fetch, lookup = dns.lookup } = {}) {
+    const began = Date.now(), left = () => DISCOVER_MS - (Date.now() - began);
+    const home = await fetchPage(start, { fetcher, lookup });
+    if (!home.ok) return { ok: false, why: home.why };
+    const base = new URL(home.url).origin, host = new URL(home.url).hostname.replace(/^www\./, "");
+    const scope = new URL(home.url).pathname.replace(/\/$/, "");
+    const robots = await robotsOf(base, fetcher, lookup);
+    if (!crawl.robotsAllows(robots, scope || "/")) return { ok: false, why: "robots" };
+
+    // 1. the sitemaps the site names (robots.txt), else the usual places; an index lists more sitemaps (product ones first)
+    const queue = (robots.sitemaps.length ? robots.sitemaps : [base + "/sitemap.xml", base + "/sitemap_index.xml"]).slice(0, MAX_SITEMAPS);
+    const opened = new Set(), addresses = [];
+    let sitemaps = 0, failed = 0;
+    while (queue.length && opened.size < MAX_SITEMAPS && left() > 12000) {
+        queue.sort((a, b) => crawl.sitemapRank(a) - crawl.sitemapRank(b));
+        const round = queue.splice(0, 4).filter((u) => !opened.has(u));
+        round.forEach((u) => opened.add(u));
+        const got = await Promise.all(round.map((u) => fetchPage(u, { fetcher, lookup, accept: "application/xml,text/xml" }).catch(() => ({ ok: false }))));
+        got.forEach((g) => {
+            if (!g.ok) { failed++; return; }
+            const read = crawl.sitemapLocs(g.text);
+            if (!read.locs.length) return;
+            sitemaps++;
+            if (read.index) read.locs.filter((u) => /^https:\/\//i.test(u) && !opened.has(u)).forEach((u) => queue.push(u));
+            else addresses.push(...read.locs);
+        });
+    }
+    let products = crawl.pickProductUrls(addresses, base);
+    if (scope) {
+        const under = products.filter((u) => u.startsWith(base + scope + "/"));
+        products = under;
+    }
+    let via = "sitemap", listingPages = 0;
+
+    // 2. no sitemap (or nothing in it for this part of the site): walk the shop and category pages from the pasted page
+    if (products.length < 3) {
+        via = "links";
+        const found = new Set(crawl.linksOf(home.text, home.url));
+        const visited = new Set([home.url.replace(/\/$/, "")]);
+        let todo = crawl.listingLinks(Array.from(found)).filter((u) => !scope || u.startsWith(base + scope) || /\?page=\d+$/.test(u));
+        while (todo.length && listingPages < MAX_LISTING_PAGES && left() > 9000) {
+            const round = todo.splice(0, 5).filter((u) => !visited.has(u.replace(/\/$/, "")) && crawl.robotsAllows(robots, pathOf(u)));
+            round.forEach((u) => visited.add(u.replace(/\/$/, "")));
+            if (!round.length) continue;
+            const got = await Promise.all(round.map((u) => fetchPage(u, { fetcher, lookup }).catch(() => ({ ok: false }))));
+            got.forEach((g) => {
+                if (!g.ok) { failed++; return; }
+                listingPages++;
+                const links = crawl.linksOf(g.text, g.url);
+                links.forEach((u) => found.add(u));
+                crawl.listingLinks(links).forEach((u) => { if (!visited.has(u.replace(/\/$/, "")) && !todo.includes(u)) todo.push(u); });
+            });
+        }
+        const walked = crawl.pickProductUrls(Array.from(found).filter((u) => !/\?page=/.test(u)), base);
+        products = Array.from(new Set(products.concat(walked)));
+    }
+
+    // 3. robots.txt decides last: a page it closes is reported, never opened
+    const allowed = products.filter((u) => crawl.robotsAllows(robots, pathOf(u)));
+    return { ok: true, site: base, host, via, scope, products: allowed.slice(0, crawl.MAX_PRODUCTS), robotsBlocked: products.length - allowed.length,
+        sitemaps, listingPages, failedPages: failed, seconds: Math.round((Date.now() - began) / 100) / 10 };
+}
+
+/** Reads up to six product pages by the rules. One failing page never stops the others. */
+async function readPages(urls, { fetcher = fetch, lookup = dns.lookup } = {}) {
+    return Promise.all(urls.map(async (url) => {
+        try {
+            const origin = new URL(url).origin;
+            const robots = await robotsOf(origin, fetcher, lookup);
+            if (!crawl.robotsAllows(robots, pathOf(url))) return { ok: false, url, why: "robots" };
+            const got = await fetchPage(url, { fetcher, lookup });
+            if (!got.ok) return { ok: false, url, why: got.why };
+            const parts = pageParts(got.text, got.url);
+            const shop = await shopJson(got.url, fetcher, lookup);
+            const read = crawl.readProductPage(got.text, got.url, parts, shop);
+            if (!read.isProduct) return { ok: false, url, why: "not-product" };
+            return { ok: true, ...read };
+        } catch (error) { return { ok: false, url, why: "dead" }; }
+    }));
+}
+
+// Shopify's product record as JSON (<product page>.js), or null
+async function shopJson(pageUrl, fetcher, lookup) {
+    let parsed;
+    try { parsed = new URL(pageUrl); } catch (error) { return null; }
+    if (!/\/products\/[^/]+\/?$/.test(parsed.pathname)) return null;
+    const answer = await fetchPage(`${parsed.origin}${parsed.pathname.replace(/\/$/, "")}.js`, { fetcher, lookup, accept: "application/json" });
+    if (!answer.ok) return null;
+    try { return crawl.fromShopify(JSON.parse(answer.text)); } catch (error) { return null; }
+}
+
 const WHY = {
+    robots: "This website asks robots not to read that page (robots.txt), so it was not opened.",
+    site: "That is the brand's website, not one product: scanning it for products.",
     "bad-link": "That is not a page address. Copy the address of the product page (it starts with https://).",
     "not-https": "Only https pages can be read. Copy the address from the brand's website.",
     private: "That address cannot be read.",
@@ -312,6 +438,20 @@ module.exports = async (req, res) => {
             });
             return send(res, 200, { images });
         }
+        // a whole brand website: find its product pages, then read them a few at a time (no AI)
+        if (body.mode === "discover") {
+            if (!withinLimit(uid, "discover")) return send(res, 429, { error: "wait" });
+            const start = String(body.url || "").trim().slice(0, 700);
+            if (!/^https:\/\//i.test(start)) return send(res, 200, { ok: false, why: "not-https", message: WHY["not-https"] });
+            const found = await discover(start);
+            return send(res, 200, found.ok ? found : { ...found, message: WHY[found.why] || WHY.dead });
+        }
+        if (body.mode === "pages") {
+            if (!withinLimit(uid, "pages")) return send(res, 429, { error: "wait" });
+            const urls = Array.from(new Set((Array.isArray(body.urls) ? body.urls : []).map((u) => String(u || "").trim().slice(0, 700)).filter((u) => /^https:\/\//i.test(u)))).slice(0, PAGES_PER_CALL);
+            return send(res, 200, { results: await readPages(urls) });
+        }
+
         if (!withinLimit(uid)) return send(res, 429, { error: "wait" });
 
         const url = String(body.url || "").trim().slice(0, 700);
@@ -319,27 +459,50 @@ module.exports = async (req, res) => {
 
         const got = await fetchPage(url);
         if (!got.ok) return send(res, 200, { found: false, why: got.why, message: WHY[got.why] || WHY.dead });
+        const host = new URL(got.url).hostname.replace(/^www\./, "");
         const parts = pageParts(got.text, got.url);
+        const shopJsonRecord = await shopJson(got.url, fetch, dns.lookup).catch(() => null);
+        const rules = crawl.readProductPage(got.text, got.url, parts, shopJsonRecord);
+        // a home page or a category page: the browser scans the site instead (this was the 30 Nov error)
+        const atHome = new URL(got.url).pathname.replace(/\/$/, "") === "";
+        if (atHome || (!rules.isProduct && crawl.linksOf(got.text, got.url).length >= 10)) return send(res, 200, { found: false, why: "site", message: WHY.site, url: got.url });
+        // the rules found the name AND the printed ingredient statement: that is the page's own text, no AI needed
+        const byRules = { found: true, name: rules.name, brand: rules.brand, cosmeticType: "", ingredientsText: rules.ingredientsText, shades: rules.shades,
+            imageUrl: rules.imageUrl, description: rules.description, category: rules.category, dropped: { name: false, ingredients: false, shades: 0 },
+            via: "rules", url: got.url, title: parts.title, host };
+        if (rules.isProduct && rules.name && rules.ingredientsText) return send(res, 200, byRules);
+
         const shop = await shopRecord(got.url, fetch, dns.lookup).catch(() => "");
-        if (parts.text.length < 200 && !parts.ld && !shop) return send(res, 200, { found: false, why: "nothing-on-page", message: WHY["nothing-on-page"] });
+        if (parts.text.length < 200 && !parts.ld && !shop) {
+            if (rules.isProduct && rules.name) return send(res, 200, byRules);
+            return send(res, 200, { found: false, why: "nothing-on-page", message: WHY["nothing-on-page"] });
+        }
 
         const stop = new AbortController();
         const timer = setTimeout(() => stop.abort(), AI_SECONDS * 1000);
-        let answer;
+        let answer = null;
         try {
             answer = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`, {
                 method: "POST", signal: stop.signal, headers: { "Content-Type": "application/json", "x-goog-api-key": key },
                 body: JSON.stringify({ contents: [{ role: "user", parts: [{ text: promptFor(got.url, parts, shop) }] }], generationConfig: { temperature: 0, maxOutputTokens: 8192, responseMimeType: "application/json" } })
             });
-        } finally { clearTimeout(timer); }
-        if (!answer.ok) return send(res, 502, { error: "ai" });
+        } catch (error) { answer = null; } finally { clearTimeout(timer); }
+        // Gemini failed (busy, out of quota, too slow): what the rules read is still the page's own text
+        if (!answer || !answer.ok) {
+            console.error("official-page: AI", answer ? answer.status : "no answer");
+            if (rules.isProduct && rules.name) return send(res, 200, byRules);
+            return send(res, 502, { error: "ai" });
+        }
         const result = checkAnswer(await answer.json(), parts, shop);
-        if (!result.found) return send(res, 200, { ...result, message: WHY[result.why] || WHY["no-answer"] });
-        return send(res, 200, { ...result, url: got.url, title: parts.title, host: new URL(got.url).hostname.replace(/^www\./, "") });
+        if (!result.found) {
+            if (rules.isProduct && rules.name) return send(res, 200, byRules);
+            return send(res, 200, { ...result, message: WHY[result.why] || WHY["no-answer"] });
+        }
+        return send(res, 200, { ...result, imageUrl: rules.imageUrl, description: rules.description, category: rules.category, url: got.url, title: parts.title, host });
     } catch (error) {
         console.error("official-page:", error && error.name);
         return send(res, error && error.name === "AbortError" ? 504 : 502, { error: "ai" });
     }
 };
-module.exports.helpers = { pageParts, checkAnswer, fetchPage, flat, promptFor };
+module.exports.helpers = { pageParts, checkAnswer, fetchPage, flat, promptFor, discover, readPages };
 module.exports.config = { api: { bodyParser: { sizeLimit: "8kb" } } };

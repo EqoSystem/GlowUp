@@ -327,16 +327,17 @@
 
                     <section class="ing-section qf-section" id="productQuickFill" aria-labelledby="productQuickFillTitle">
                         <h4 class="ing-section-title" id="productQuickFillTitle">Find and import product details</h4>
-                        <p class="field-hint">Search for a makeup product or paste its official website link to automatically retrieve available product information. Review and verify the details before saving.</p>
+                        <p class="field-hint">Search for a makeup product, or paste an official product page or a brand&#39;s whole website to retrieve its products. Review and verify the details before saving.</p>
                         <div class="qf-bar">
                             <label class="qf-search">
                                 <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
-                                <input type="search" id="productQuickInput" maxlength="700" placeholder="Product name, brand, barcode or official link" autocomplete="off" aria-label="Product name, brand name, barcode or official product page link">
+                                <input type="search" id="productQuickInput" maxlength="700" placeholder="Product name, barcode, product page or brand website" autocomplete="off" aria-label="Product name, brand name, barcode, official product page link or brand website">
                             </label>
                             <button type="button" class="btn primary" id="productQuickFind"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>Find Product</button>
                         </div>
                         <p class="field-hint qf-status" id="productQuickStatus" role="status" aria-live="polite"></p>
                         <div class="qf-results" id="productQuickResults"></div>
+                        <div class="qf-site" id="productSiteScan" hidden></div>
                         <p class="field-hint warn" id="productOriginNote" role="status" aria-live="polite" hidden></p>
                     </section>
 

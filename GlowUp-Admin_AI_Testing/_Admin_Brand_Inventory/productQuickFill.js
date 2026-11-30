@@ -13,6 +13,7 @@ import { planFill, chosenValues, matchRoute, ROUTE_WORDS, fieldLabel } from "../
 import { barcodeKey, compactName } from "../_Shared/glowupRules.js";
 import { splitIngredientList } from "../_Shared/ingredientPaste.js";
 import { swatchColours } from "../_Shared/swatchColour.js";
+import { mountSiteScan } from "./siteScan.js";
 
 const el = (id) => document.getElementById(id);
 // the fields autoFill tries to complete (the photo link and the shades are left to the admin)
@@ -24,7 +25,8 @@ const AUTO_KEYS = ["name", "brand", "cosmeticType", "barcode", "fdaNumber", "ing
 // editingId(): the id of the product open in the form ("" for a new one), so its own inventory row is not "already in the inventory".
 // addShades(list of { hex, name, code }, from): puts shades with a colour into the shade editor (marked Needs review).
 // needColour(list of { name, code }): shades the page names without a readable colour; the editor offers to pick each one.
-export function mountProductQuickFill({ brands, products, readForm, fill, openExisting, noteOrigins, noteRaw, editingId = () => "", addShades = null, needColour = null }) {
+// importScanned(records, host): saves products found by a site scan as Pending (adminBrandInventory.js) and returns a summary.
+export function mountProductQuickFill({ brands, products, readForm, fill, openExisting, noteOrigins, noteRaw, editingId = () => "", addShades = null, needColour = null, importScanned = null }) {
     let shown = [];
     let run = 0;                                   // a newer fill (or a closed form) makes an older automatic fill stop
     const status = (text, tone) => { const s = el("productQuickStatus"); s.textContent = text || ""; s.className = "field-hint qf-status" + (tone ? " " + tone : ""); };
@@ -107,54 +109,85 @@ export function mountProductQuickFill({ brands, products, readForm, fill, openEx
             if (response.status === 429) { status("Six pages a minute at most. Wait a minute, then try again.", "warn"); return; }
             if (response.status === 503) { status("Reading pages is not set up on this website yet.", "warn"); return; }
             if (!response.ok) { status("The page could not be read this time. Try again in a minute, or paste the ingredient list from the page.", "warn"); return; }
+            // 30 Nov 2026: a home page or a category page is a whole site, not one product: scan it for products
+            if (!answer.found && answer.why === "site") { paint([]); status(""); siteScan.start(answer.url || url); return; }
             if (!answer.found) { paint([]); status(answer.message || "Nothing could be read from that page.", "warn"); return; }
-
-            const form = readForm();
-            const official = officialNote(answer.host, form.brand || answer.brand);
-            const read = splitIngredientList(answer.ingredientsText || "");
-            const c = {
-                name: answer.name || "", brand: form.brand || answer.brand || "", cosmeticType: answer.cosmeticType || "", barcode: "", fdaNumber: "", imageUrl: "",
-                ingredients: read.names, ingredientsText: answer.ingredientsText || "", score: 1, makeup: "makeup",
-                origins: [`the brand's page (${answer.host})`], sources: [`${(answer.title || answer.host).slice(0, 100)} | ${answer.url}`],
-                note: official.text, conflicts: [], fieldFrom: {}, shades: answer.shades || [], fromLink: true
-            };
-            paint([c]);
-            if (!sameAsOpen(c)) await useCandidate(c);
-            if (mine !== run) return;
-            const before = el("productQuickStatus").textContent;              // what useCandidate said about the filled fields
-
-            // 3c: a shade with a swatch picture but no colour code gets the picture's colour (read in this browser)
-            const shades = c.shades.map((s) => ({ ...s }));
-            const pictured = shades.filter((s) => !s.hex && s.swatch);
-            if (pictured.length && !readForm().shades.length) {
-                status(`${before} Reading the colours of ${pictured.length} swatch picture${pictured.length === 1 ? "" : "s"}...`);
-                const colours = await swatchColours(pictured.map((s) => s.swatch), await token());
-                if (mine !== run) return;
-                pictured.forEach((s) => { if (colours[s.swatch]) { s.hex = colours[s.swatch]; s.fromPicture = true; } });
-            }
-            const coloured = shades.filter((s) => s.hex), plain = shades.filter((s) => !s.hex);
-            const fromPictures = coloured.filter((s) => s.fromPicture).length;
-            let shadeText = "";
-            if (coloured.length && addShades && !readForm().shades.length) {
-                addShades(coloured.map((s) => ({ hex: s.hex, name: s.name, code: s.code })), answer.host);
-                shadeText = ` ${coloured.length} shade${coloured.length === 1 ? "" : "s"} added (Needs review)${fromPictures ? `, ${fromPictures} of them from the page's swatch pictures` : ""}.`;
-                if (plain.length && needColour) {
-                    needColour(plain.map((s) => ({ name: s.name, code: s.code })));
-                    shadeText += ` ${plain.length} still need${plain.length === 1 ? "s" : ""} a colour: pick ${plain.length === 1 ? "it" : "each"} under Shades.`;
-                }
-            } else if (coloured.length) shadeText = ` The page shows ${coloured.length} shade colours; the form already has shades, so they were not added.`;
-            else if (plain.length && needColour && !readForm().shades.length) {
-                needColour(plain.map((s) => ({ name: s.name, code: s.code })));
-                shadeText = ` ${plain.length} shade${plain.length === 1 ? "" : "s"} found without a colour: pick ${plain.length === 1 ? "it" : "each"} under Shades.`;
-            }
-            const left = [answer.dropped && answer.dropped.ingredients ? "the ingredient list (it was not printed as read: paste it from the page)" : "",
-                answer.dropped && answer.dropped.name ? "the name" : ""].filter(Boolean);
-            status(`${before} ${official.text}${shadeText}${left.length ? " Not taken: " + left.join("; ") + "." : ""}`.trim(), official.tone === "ok" && !left.length ? "ok" : "warn");
+            await fillFromPage(answer, mine, true);
         } finally { if (mine === run) busy(false); }
     }
 
+    // One product page's answer into the form: the fields (useCandidate), then its shades. Used by a pasted product link and
+    // by Review & Edit in a site scan. answer: { url, host, title, name, brand, cosmeticType, ingredientsText, imageUrl, shades, dropped }.
+    async function fillFromPage(answer, mine, list) {
+        const form = readForm();
+        const official = officialNote(answer.host, form.brand || answer.brand);
+        const read = splitIngredientList(answer.ingredientsText || "");
+        const c = {
+            name: answer.name || "", brand: form.brand || answer.brand || "", cosmeticType: answer.cosmeticType || "", barcode: "", fdaNumber: "",
+            imageUrl: /^https:\/\//i.test(String(answer.imageUrl || "")) ? answer.imageUrl : "",
+            ingredients: read.names, ingredientsText: answer.ingredientsText || "", score: 1, makeup: "makeup",
+            origins: [`the brand's page (${answer.host})`], sources: [`${(answer.title || answer.name || answer.host).slice(0, 100)} | ${answer.url}`],
+            note: official.text, conflicts: [], fieldFrom: {}, shades: answer.shades || [], fromLink: true
+        };
+        if (list) paint([c]);
+        if (!sameAsOpen(c)) await useCandidate(c);
+        if (mine !== run) return;
+        const before = el("productQuickStatus").textContent;              // what useCandidate said about the filled fields
+
+        // 3c: a shade with a swatch picture but no colour code gets the picture's colour (read in this browser)
+        const shades = c.shades.map((s) => ({ ...s }));
+        const pictured = shades.filter((s) => !s.hex && s.swatch);
+        if (pictured.length && !readForm().shades.length) {
+            status(`${before} Reading the colours of ${pictured.length} swatch picture${pictured.length === 1 ? "" : "s"}...`);
+            const colours = await swatchColours(pictured.map((s) => s.swatch), await token());
+            if (mine !== run) return;
+            pictured.forEach((s) => { if (colours[s.swatch]) { s.hex = colours[s.swatch]; s.fromPicture = true; } });
+        }
+        const coloured = shades.filter((s) => s.hex), plain = shades.filter((s) => !s.hex);
+        const fromPictures = coloured.filter((s) => s.fromPicture).length;
+        let shadeText = "";
+        if (coloured.length && addShades && !readForm().shades.length) {
+            addShades(coloured.map((s) => ({ hex: s.hex, name: s.name, code: s.code })), answer.host);
+            shadeText = ` ${coloured.length} shade${coloured.length === 1 ? "" : "s"} added (Needs review)${fromPictures ? `, ${fromPictures} of them from the page's swatch pictures` : ""}.`;
+            if (plain.length && needColour) {
+                needColour(plain.map((s) => ({ name: s.name, code: s.code })));
+                shadeText += ` ${plain.length} still need${plain.length === 1 ? "s" : ""} a colour: pick ${plain.length === 1 ? "it" : "each"} under Shades.`;
+            }
+        } else if (coloured.length) shadeText = ` The page shows ${coloured.length} shade colours; the form already has shades, so they were not added.`;
+        else if (plain.length && needColour && !readForm().shades.length) {
+            needColour(plain.map((s) => ({ name: s.name, code: s.code })));
+            shadeText = ` ${plain.length} shade${plain.length === 1 ? "" : "s"} found without a colour: pick ${plain.length === 1 ? "it" : "each"} under Shades.`;
+        }
+        const left = [answer.dropped && answer.dropped.ingredients ? "the ingredient list (it was not printed as read: paste it from the page)" : "",
+            answer.dropped && answer.dropped.name ? "the name" : ""].filter(Boolean);
+        status(`${before} ${official.text}${shadeText}${left.length ? " Not taken: " + left.join("; ") + "." : ""}`.trim(), official.tone === "ok" && !left.length ? "ok" : "warn");
+    }
+
+    // ---- a whole brand website (30 Nov 2026, owner QA): siteScan.js lists its products ----
+    const siteScan = mountSiteScan({
+        host: el("productSiteScan"), token, brands, products,
+        // Review & Edit: the form fills from that product's page as read (nothing is saved); the list stays for the next one
+        review: async (it) => {
+            const mine = ++run;
+            await fillFromPage({ url: it.url, host: hostOf(it.url), title: it.name, name: it.name, brand: it.brand, cosmeticType: it.cosmeticType,
+                ingredientsText: it.ingredientsText, imageUrl: it.imageUrl, shades: it.shades }, mine, false);
+            const basics = el("productSecBasics");
+            if (basics && mine === run) basics.scrollIntoView({ behavior: "smooth", block: "start" });
+        },
+        importRecords: (records, host) => (importScanned ? importScanned(records, host) : Promise.reject(new Error("import is not available here")))
+    });
+
     async function find(text) {
-        if (/^https?:\/\//i.test(String(text || "").trim())) return findLink(String(text).trim());
+        const typed = String(text || "").trim();
+        if (/^https?:\/\//i.test(typed)) {
+            // the brand's home page: straight to the site scan (any other link is read as one product first)
+            let home = false;
+            try { home = new URL(typed).pathname.replace(/\/$/, "") === ""; } catch (error) { home = false; }
+            if (home) { run++; busy(false); paint([]); status(""); return siteScan.start(typed.replace(/^http:\/\//i, "https://")); }
+            siteScan.reset();
+            return findLink(typed);
+        }
+        siteScan.reset();
         const query = queryKind(text);
         if (query.kind === "empty") { status("Type a product name, a brand, a barcode or a link first.", "warn"); el("productQuickInput").focus(); return; }
         const mine = ++run;
@@ -299,7 +332,7 @@ export function mountProductQuickFill({ brands, products, readForm, fill, openEx
     });
 
     return {
-        reset: () => { run++; el("productQuickInput").value = ""; busy(false); status(""); paint([]); },
+        reset: () => { run++; el("productQuickInput").value = ""; busy(false); status(""); paint([]); siteScan.reset(); },
         autoFill
     };
 }

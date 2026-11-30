@@ -465,6 +465,7 @@ export function originLabel(source) {
         case "staff-capture": return "Submitted from the mobile app (staff capture)";
         case "openbeautyfacts": return "Imported from Open Beauty Facts";
         case "document-import": return "Imported from a document";
+        case "brand-site": return "Imported from the brand's own website";
         case "starter": return "Starter data";
         case "fdaph": return "From the FDA Philippines list of notified cosmetics";
         case "fda": return "From the US FDA list";
