@@ -123,6 +123,7 @@ The classification list, managed by admins in the Ingredient Curator. Everyone c
 |---|---|---|
 | `name` | text | Shown as "INCI name". Scans are matched against it and against `aliases`. |
 | `classificationId` | text | Document id in `ingredientClassifications`. Empty = "Needs classification"; the app then shows no badge. |
+| `needsVerification`, `verificationNote` | yes/no, text (max 200) | Set by `tools/classifyIngredients.mjs` when no official source (CosIng, EU inventory, PubChem) identifies the name, so no classification could be given. The Curator shows "Needs verification" (the note on hover) instead of "Needs classification". Cleared when an admin saves the entry with a classification. The app does not read them. |
 | `purpose` | text | One line, at most 120 characters, on what it does in a product. Empty: the app shows no Purpose line. |
 | `techName` | text | OLD INCI field, removed by the one-time field change (its value moves into `aliases` when it differs from `name`). Only entries from the app's AI look-up still arrive with it. |
 | `description` | text | The user-friendly definition. |

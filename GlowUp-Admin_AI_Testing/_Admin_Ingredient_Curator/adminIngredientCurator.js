@@ -61,6 +61,7 @@ import { planFit } from "../_Shared/fitReasons.js";
 import { judgeEntry } from "../_Shared/importChain.js";
 import { suggestClassification, friendlyStarter, pubchemPage as pubchemCompoundPage } from "../_Shared/smartAdd.js";
 import { cosingPick, cosingPurpose, inciTitle } from "../_Shared/sourceLinkRules.mjs";
+import { classForFunctions } from "../_Shared/cosingClassMap.js";
 import { SOURCE_LINK_FIELDS } from "../_Shared/fieldSources.js";
 import { autoFitPatch, autoDetailsPatch, suggestFit, refFunction, REF_CREDIT } from "../_Shared/ingredientFit.js";
 import { FIELD_GUIDE, SOURCES, linksFor, allSourcesFor, addReference, labelBareUrls, pubchemLookupUrl, firstCompoundId, pubchemPageUrl, insertPaste } from "../_Shared/fieldSources.js";
@@ -125,7 +126,10 @@ async function autoDetailsOnce() {
         const names = [name].concat(aliasList);
         const job = refFunction(names, refs).split("/")[0].trim().slice(0, MAX_PURPOSE);
         const chemical = found ? String(found.chemical || "").slice(0, 600) : "";
-        const guess = suggestClassification(name, chemical + " " + job, classes);
+        // 30 Nov 2026: the official CosIng functions decide first (_Shared/cosingClassMap.js); the word guess only when CosIng has no exact entry
+        const cos = await cosingFor(name, aliasList).catch(() => ({ hit: null }));
+        const officialId = cos.hit ? classForFunctions(cos.hit.functions, classes.map((c) => c.id), cos.hit.inci) : "";
+        const guess = (officialId && classes.find((c) => c.id === officialId)) || suggestClassification(name, chemical + " " + job, classes);
         const page = found && found.cid ? pubchemCompoundPage(found.cid) : "";
         return { found, aliasList, job, chemical, guess, page, names };
     };
@@ -246,6 +250,11 @@ const NO_CLASS = "__none";
 const ADD_CLASS = "__add";
 let classCombo = null;
 const lacksClass = (item) => needsClassification(item, classifications());
+// 30 Nov 2026 (owner QA): tools/classifyIngredients.mjs classified every entry it could from CosIng, the EU inventory and PubChem.
+// An entry no official source identifies is marked needsVerification (with the reason) instead of "Needs classification".
+const VERIFY = "__verify";
+const lacksVerified = (item) => item.needsVerification === true && lacksClass(item);
+const lacksClassOnly = (item) => lacksClass(item) && !lacksVerified(item);
 
 
 const RISK_ORDER = { harmful: 0, caution: 1, "": 2, safe: 3 };
@@ -584,6 +593,8 @@ async function readIngredients() {
                 description: data.description || "",
                 aliases: aliasesWithInci(data.name, data.techName, asArray(data.aliases)),
                 classificationId: String(data.classificationId || ""),
+                needsVerification: data.needsVerification === true,
+                verificationNote: String(data.verificationNote || ""),
                 purpose: String(data.purpose || ""),
                 riskLevel: RISK_LEVELS.includes(risk) ? risk : "",
                 cautionNote: data.cautionNote || "",
@@ -720,7 +731,7 @@ function fillSourceFilter() {
 
 function fillClassFilter() {
     const select = el("ingredientClassFilter"), wanted = select.value;
-    const options = [make("", "Any classification"), make(NO_CLASS, `Needs classification (${ingredients.filter(lacksClass).length})`)];
+    const options = [make("", "Any classification"), make(NO_CLASS, `Needs classification (${ingredients.filter(lacksClassOnly).length})`), make(VERIFY, `Needs verification (${ingredients.filter(lacksVerified).length})`)];
     classifications().forEach((c) => options.push(make(c.id, `${c.name} (${ingredients.filter((i) => i.classificationId === c.id).length})`)));
     select.replaceChildren(...options);
     select.value = options.some((o) => o.value === wanted) ? wanted : "";
@@ -1199,7 +1210,7 @@ function renderIngredients() {
         : pool.filter((item) => filter.test(item)
             && (!risk || (risk.startsWith("r:") ? resultOf(item) === risk.slice(2) : risk === "auto" ? !item.riskLevel : item.riskLevel === risk))
             && (!folder || sameKey(item.folder) === sameKey(folder))
-            && (!classFilter || (classFilter === NO_CLASS ? lacksClass(item) : item.classificationId === classFilter))
+            && (!classFilter || (classFilter === NO_CLASS ? lacksClassOnly(item) : classFilter === VERIFY ? lacksVerified(item) : item.classificationId === classFilter))
             && (!quick || QUICK[quick].test(item)) && matches(item)).sort(sortNow().cmp));
 
     el("ingredientCountLine").textContent = inBin ? (pool.length === 0 ? "" : `${many(shown.length, "entry", "entries")} · left out by the app`)
@@ -1277,6 +1288,7 @@ function cardOf(item, inBin) {
     // waiting for review, needs a classification, not identified, flagged; otherwise the classification. The details
     // (result, caution for, source) are in the opened entry.
     const state = review ? ["Pending", "warn", "Waiting for your review."]
+        : lacksVerified(item) ? ["Needs verification", "warn", item.verificationNote || "No official source identifies this name yet."]
         : lacksClass(item) ? ["Needs classification", "warn", "Give it a classification."]
         : resultOf(item) === "unknown" ? [word, tone, "No source identifies this name yet."]
         : resultOf(item) === "flagged" ? [word, tone, "A GlowUp rule flags it for some skin profiles. Open it to see which."]
@@ -1296,7 +1308,8 @@ function cardOf(item, inBin) {
 }
 
 
-const classCell = (item) => lacksClass(item) ? `<span class="chip warn">Needs classification</span>` : `<span class="chip">${escapeHtml(classificationName(item.classificationId))}</span>`;
+const classCell = (item) => lacksVerified(item) ? `<span class="chip warn" title="${escapeHtml(item.verificationNote)}">Needs verification</span>`
+    : lacksClass(item) ? `<span class="chip warn">Needs classification</span>` : `<span class="chip">${escapeHtml(classificationName(item.classificationId))}</span>`;
 
 
 function detailOf(item, inBin) {
@@ -2133,6 +2146,8 @@ async function saveIngredient(event) {
         fitAuto: false,
         updatedAt: serverTimestamp()
     };
+    // an admin who gives it a classification has verified it
+    if (data.classificationId) Object.assign(data, { needsVerification: false, verificationNote: "" });
 
     const before = ingredients.find((i) => i.id === editingIngredientId);
     if (sourceUi) {
@@ -2261,7 +2276,7 @@ function registerHelpers() {
         if (typed) parts.push(`search "${typed}"`);
         if (source && source.value) parts.push(source.label.toLowerCase());
         const classChoice = el("ingredientClassFilter");
-        if (classChoice.value) parts.push(classChoice.value === NO_CLASS ? "needs classification" : classificationName(classChoice.value));
+        if (classChoice.value) parts.push(classChoice.value === NO_CLASS ? "needs classification" : classChoice.value === VERIFY ? "needs verification" : classificationName(classChoice.value));
         if (risk) parts.push(RISK_NAMES[risk].toLowerCase());
         if (now.kind === "folder") parts.push(`folder "${now.name}"`);
         if (now.kind === "bin") parts.push("the Recycle bin");
@@ -2281,7 +2296,8 @@ function registerHelpers() {
         const lines = [];
         const count = (name) => ingredients.filter(QUICK[name].test).length;
         if (fieldChangeWaits()) lines.push({ tone: "warn", text: "The ingredient fields have not been changed yet: the classification list and the move of old INCI values into Also Known As are waiting.", label: "Look at it", run: runFieldChange, tip: "You see what it will do and confirm first. A backup is saved on this computer." });
-        const unclassified = ingredients.filter(lacksClass).length, noPurpose = count("noPurpose");
+        const unclassified = ingredients.filter(lacksClassOnly).length, noPurpose = count("noPurpose"), unverified = ingredients.filter(lacksVerified).length;
+        if (unverified > 0) lines.push({ tone: "warn", text: `${many(unverified, "ingredient needs", "ingredients need")} verification: no official source identifies the name. Hover the chip for the reason.`, label: el("ingredientClassFilter").value === VERIFY ? "Show all" : "Show", run: () => { const select = el("ingredientClassFilter"); select.value = select.value === VERIFY ? "" : VERIFY; if (org.view.kind !== "all") org.show({ kind: "all" }); else fromFirstPage(); } });
         if (unclassified > 0) lines.push({ tone: "warn", text: `${many(unclassified, "ingredient needs", "ingredients need")} a classification. Until then the app shows no badge for ${unclassified === 1 ? "it" : "them"}.`, label: el("ingredientClassFilter").value === NO_CLASS ? "Show all" : "Show", run: () => { const select = el("ingredientClassFilter"); select.value = select.value === NO_CLASS ? "" : NO_CLASS; if (org.view.kind !== "all") org.show({ kind: "all" }); else fromFirstPage(); } });
         if (noPurpose > 0) lines.push({ tone: "warn", text: `${many(noPurpose, "ingredient has", "ingredients have")} no purpose yet. Until then the app shows no Purpose line for ${noPurpose === 1 ? "it" : "them"}.`, label: showLabel(quick === "noPurpose"), run: () => setQuick("noPurpose") });
         const broken = everyIngredient.filter((item) => item.usesBroken).length, review = ingredients.filter(needsReview).length, noNote = count("noNote"), unused = count("unused");
