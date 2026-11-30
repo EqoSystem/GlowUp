@@ -553,7 +553,7 @@ namespace GlowUp.EditorTools
             // ---- AI photo fallback: "Product not in catalog yet!" ----
             // The pop-up sits low on the screen so the camera picture above it stays visible while the user aims.
             // Its logic is the "Scan Snapshot" object (ScanSnapshotController): every word and number is in its Inspector.
-            A.AppPopup snap = A.Overlay(s, "SnapshotPanel", "Not in our catalog yet");
+            A.AppPopup snap = A.Overlay(s, "SnapshotPanel", "Not in GlowUp's catalog");          // QA 30 Nov 2026 (owner)
             A.At(snap.box, A.BC, new Vector2(0, 90), new Vector2(940, 660));
             TextMeshProUGUI snapPrompt = A.Label(snap.box, "PromptText", "Product not in catalog yet! Tap to take a quick photo for live AI analysis.", 30,
                                                  ThemeRole.MainText, FontRole.Label, TextAlignmentOptions.TopLeft, true);

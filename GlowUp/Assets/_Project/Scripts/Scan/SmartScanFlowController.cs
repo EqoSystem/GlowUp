@@ -310,11 +310,26 @@ namespace GlowUp.Scan
         [SerializeField] private string msgManualNoList = "Couldn't find an ingredient list \u2014 you can type it in below.";
         [SerializeField] private string msgLookUpNeedsName = "Show the front of the product first, so we know which product to look up.";
         [SerializeField] private string msgLookingUp = "Looking up this product's ingredient list...";
-        [SerializeField] private string msgFirebaseMiss = "Not in our catalog yet. Check the brand and product name, or type the product in.";
+        [SerializeField] private string msgFirebaseMiss = "Product not found in GlowUp's catalog. Check the brand and product name, or type the product in.";
         [SerializeField] private string msgFirebaseNoIngredients = "We know this product, but its ingredient list isn't saved yet \u2014 you can type it in below.";
         [SerializeField] private string msgFirebaseUnavailable = "Our catalog couldn't be reached. Check your connection and try again.";
+        // QA 30 Nov 2026 (owner): a product that is not in the catalogue is said to be so, in these words, and nothing is looked up on
+        // the web until the user asks for it (Look it up, or Analyse a second time). A list found online stays marked "looked up online".
+        [Tooltip("QA 30 Nov 2026: the scanned product is not in the catalogue and product pages can be checked: Look it up does that")]
+        [SerializeField] private string msgNotInCatalogLook = "Product not found in GlowUp's catalog. Tap Look it up to check product pages online, or type it in.";
+        [Tooltip("QA 30 Nov 2026: the scanned product is not in the catalogue and product pages cannot be checked now")]
+        [SerializeField] private string msgNotInCatalog = "Product not found in GlowUp's catalog. Type it in, or photograph its ingredient list.";
+        [Tooltip("QA 30 Nov 2026: Look it up checked product pages too and found no list")]
+        [SerializeField] private string msgNotInCatalogNorOnline = "Product not found in GlowUp's catalog, and no product page with its ingredient list was found. Type the list from the pack.";
+        [Tooltip("QA 30 Nov 2026: the typed product is not in the catalogue; a second Analyse checks product pages online")]
+        [SerializeField] private string msgManualNotInCatalog = "Product not found in GlowUp's catalog. Tap Analyse again to check product pages online, or type the ingredient list below.";
+        [Tooltip("QA 30 Nov 2026: the typed product is not in the catalogue and product pages cannot be checked now (offline, AI off)")]
+        [SerializeField] private string msgManualNotInCatalogNoWeb = "Product not found in GlowUp's catalog. Type the ingredient list below.";
+        [Tooltip("QA 30 Nov 2026: the typed product is in the catalogue without its list; a second Analyse checks product pages online")]
+        [SerializeField] private string msgManualNoListLook = "We know this product, but its ingredient list isn't saved yet. Tap Analyse again to check product pages online, or type it in below.";
+        string webAskedFor = "";                                 // the typed product whose "Analyse again" checks product pages
         [Tooltip("The typed product is not in the catalogue: said while product pages are checked")]
-        [SerializeField] private string msgCheckingOnline = "Not in our catalog yet. Checking product pages online\u2026";
+        [SerializeField] private string msgCheckingOnline = "Product not found in GlowUp's catalog. Checking product pages online\u2026";
         [Tooltip("A list was found on a product page for the typed product")]
         [SerializeField] private string msgFoundOnline = "Found ingredient list \u00B7 Unverified source";
         [SerializeField] private string msgNeedBrand = "Add the brand too, so we can find the right product.";
@@ -831,6 +846,7 @@ namespace GlowUp.Scan
         /// <summary>The messages after which the list block is offered.</summary>
         bool IsNoListMessage(string message) =>
             !string.IsNullOrEmpty(message) && (message == msgNoListFound || message == msgWebNoMatch || message == msgAiUnavailable || message == msgStalled
+                || message == msgNotInCatalogLook || message == msgNotInCatalog || message == msgNotInCatalogNorOnline   // QA 30 Nov 2026: Look it up shows with them
                 || message.StartsWith(msgNoListButFda.Split('{')[0], StringComparison.Ordinal) || (snapshot != null && message == msgSnapshotStuck));
 
         void ShowListHelp()
@@ -1628,14 +1644,11 @@ namespace GlowUp.Scan
                 if (await SearchWebAfterCatalogueMiss(brand, name, scan)) return;
                 if (this != null && scan == scanNumber && stage == Stage.Scanning)
                 {
-                    if (product == null)
-                        { }
-                    else
-                        { }
+                    // QA 30 Nov 2026 (owner): "Product not found in GlowUp's catalog." Before, with the AI on, this said "The web search
+                    // could not verify..." although no web search had run (that search is switched off after a miss).
                     Say(!ConnectivityMonitor.Online ? msgFirebaseUnavailable
-                        : AiCanLook ? msgWebNoMatch
-                        : !ProductAiAdvisor.Available ? msgAiUnavailable
-                        : product == null ? msgFirebaseMiss : msgFirebaseNoIngredients);
+                        : product == null ? (WebCanLook ? msgNotInCatalogLook : msgNotInCatalog)
+                        : msgFirebaseNoIngredients);
                 }
                 if (product == null && offerSnapshotOnCatalogMiss && this != null && scan == scanNumber && stage == Stage.Scanning) OfferSnapshot(null);
             }
@@ -2685,6 +2698,8 @@ namespace GlowUp.Scan
         //  The AI helps while the scan goes on
         // ---------------------------------------------------------------------------------------
         bool AiCanLook => aiRecognisesProduct && ProductAiAdvisor.Available && ConnectivityMonitor.Online;
+        /// <summary>Look it up / a second Analyse can check product pages now (the same checks as SearchTypedProductOnWeb, budget aside).</summary>
+        bool WebCanLook => aiChecksTheWeb && ProductAiAdvisor.Available && ConnectivityMonitor.Online;
         const float EarlyLookWaitSeconds = 10f;           // Finish waits this long at most for an early look that is on its way
 
         /// <summary>
@@ -3176,8 +3191,10 @@ namespace GlowUp.Scan
                 if (this == null || stage == Stage.Leaving) return;
                 if (fromFirebase == null)
                 {
+                    // the user tapped Look it up: product pages are checked now (a list found there is marked "looked up online")
+                    bool couldLook = WebCanLook;
                     if (await SearchTypedProductOnWeb(identity.productName, identity.brandName, identity.cosmeticType, false)) return;
-                    Say(msgFirebaseMiss);
+                    Say(couldLook ? msgNotInCatalogNorOnline : msgNotInCatalog);
                     return;
                 }
                 Adopt(fromFirebase);
@@ -3601,6 +3618,15 @@ namespace GlowUp.Scan
                 msgFirebaseNoIngredients = "We know this product, but its ingredient list isn't saved yet \u2014 you can type it in below.";
             if (msgFirebaseUnavailable == "GlowUp's product catalogue could not be reached. Check your connection and try again.")
                 msgFirebaseUnavailable = "Our catalog couldn't be reached. Check your connection and try again.";
+            // QA 30 Nov 2026 (owner): a miss is said in the owner's words. The scene keeps several older sentences ("No matching product
+            // or verified ingredient list was found...", "Not in our catalog yet..."), so any miss sentence that does not start with them
+            // is replaced, whatever it says
+            string Owner(string current, string wanted) =>
+                !string.IsNullOrEmpty(current) && current.StartsWith("Product not found in GlowUp's catalog", StringComparison.Ordinal) ? current : wanted;
+            msgFirebaseMiss = Owner(msgFirebaseMiss, "Product not found in GlowUp's catalog. Check the brand and product name, or type the product in.");
+            msgCheckingOnline = Owner(msgCheckingOnline, "Product not found in GlowUp's catalog. Checking product pages online…");
+            // the scene still said "Searching GlowUp's Firebase product catalogue..." on Look it up: plain words
+            msgLookingUp = Plain(msgLookingUp, "Looking up this product's ingredient list...");
         }
 
         /// <summary>
@@ -3705,18 +3731,33 @@ namespace GlowUp.Scan
                 ProductData fromFirebase = await ProductRepository.FindByBrandAndNameAsync(brand, product);
                 if (this == null || stage == Stage.Leaving) return;
                 if (manualPanel != null && !manualPanel.IsOpen) return;
+                // QA 30 Nov 2026 (owner): not in the catalogue (or in it without a list) is said first; product pages are checked only
+                // when the user taps Analyse again for the same product. Nothing from the web is shown without that tap.
+                string askedNow = TextKey.Compact(brand) + "|" + TextKey.Compact(product) + "|" + TextKey.Compact(kind);
+                bool secondTap = webAskedFor == askedNow;
+                bool listMissing = fromFirebase != null && (fromFirebase.ingredients == null || fromFirebase.ingredients.Count == 0);
+                if ((fromFirebase == null || listMissing) && !secondTap)
+                {
+                    webAskedFor = WebCanLook ? askedNow : "";
+                    ManualStatus(StatusMessage.Kind.Info, fromFirebase == null
+                        ? (WebCanLook ? msgManualNotInCatalog : msgManualNotInCatalogNoWeb)
+                        : (WebCanLook ? msgManualNoListLook : msgFirebaseNoIngredients));
+                    return;
+                }
+                webAskedFor = "";
                 if (fromFirebase == null)
                 {
                     ManualStatus(StatusMessage.Kind.Progress, msgCheckingOnline);
                     if (await SearchTypedProductOnWeb(product, brand, kind, true)) return;
                     if (this == null) return;
                     if (manualStatus == null || !manualStatus.Visible || manualStatus.Text.text.IndexOf("Checking", StringComparison.Ordinal) >= 0)
-                        ManualStatus(StatusMessage.Kind.Error, string.Format(msgManualNoList, StatusMessage.Plain(shown)));
+                        ManualStatus(StatusMessage.Kind.Error, msgNotInCatalogNorOnline);
                     return;
                 }
-                if (fromFirebase.ingredients == null || fromFirebase.ingredients.Count == 0)
+                if (listMissing)
                 {
-                    ManualStatus(StatusMessage.Kind.Progress, msgCheckingOnline);
+                    // the product IS in the catalogue (only its list is missing): never "not found" here
+                    ManualStatus(StatusMessage.Kind.Progress, msgLookingUp);
                     if (await SearchTypedProductOnWeb(product, brand, kind, true)) return;
                     if (this == null) return;
                     ManualStatus(StatusMessage.Kind.Error, msgFirebaseNoIngredients);

@@ -76,7 +76,9 @@ namespace GlowUp.Scan
         [Min(3)] [SerializeField] private int printedListMinimum = 5;
 
         [Header("Wording (7 November 2026: plain words; no technical terms)")]
-        [SerializeField] private string msgPromptV2 = "This product isn't in our catalog yet.";
+        [SerializeField] private string msgPromptV2 = "Product not found in GlowUp's catalog.";
+        [Tooltip("QA 30 Nov 2026 (owner): the pop-up's title, set when it opens (the scene keeps the older title)")]
+        [SerializeField] private string msgTitle = "Not in GlowUp's catalog";
         [SerializeField] private string msgIntroV2 = "Take one photo of the front of the pack. We'll look it up and show you what we find.";
         [SerializeField] private string idleLabel = "Take a photo of the product";
         [SerializeField] private string busyLabel = "Analyzing Packaging...";
@@ -113,13 +115,13 @@ namespace GlowUp.Scan
         [SerializeField] private string msgDownV2 = "The photo couldn't be looked up.";
         [Tooltip("The notice on Check your photo (catalogue only: the photo never leaves the phone)")]
         [SerializeField] private string previewNoticeCatalogue = "The text on your pack is matched with the GlowUp catalogue. The photo stays on your phone.";
-        [SerializeField] private string msgNotInCatalogue = "This product isn't in the GlowUp catalogue yet. Type it in, or retake the photo showing the front of the pack.";
+        [SerializeField] private string msgNotInCatalogue = "Product not found in GlowUp's catalog. Type it in, or retake the photo showing the front of the pack.";
         [SerializeField] private string msgNoTextRead = "We couldn't read any text on this photo. Retake it closer, in good light, or type the product in.";
         [Tooltip("{0} = the number under the barcode that was read")]
         [SerializeField] private string msgBarcodeRead = "Barcode read: {0}";
         [SerializeField] private string msgBarcodeMatched = "Barcode matched in the catalogue.";
         [Tooltip("{0} = the number under the barcode that was read")]
-        [SerializeField] private string msgNotInCatalogueBarcode = "This product (barcode {0}) isn't in the GlowUp catalogue yet. Type it in, or retake the photo showing the front of the pack.";
+        [SerializeField] private string msgNotInCatalogueBarcode = "Product not found in GlowUp's catalog (barcode {0}). Type it in, or retake the photo showing the front of the pack.";
         [SerializeField] private string msgSendingForReview = "Sending it to GlowUp for review…";
         [Header("28 Nov 2026: a pack the catalogue does not know goes to the admins' Review queue with one tap")]
         [SerializeField] private string sendForReviewLabel = "Send for review";
@@ -198,12 +200,24 @@ namespace GlowUp.Scan
             PendingProductRepository.KeepHours = keepStagedHours;
         }
 
+        /// <summary>The pop-up's title text ("PopupTitle", made by AppKit.Overlay), wherever it sits under the panel.</summary>
+        static TMP_Text TitleOf(Transform root)
+        {
+            foreach (TMP_Text text in root.GetComponentsInChildren<TMP_Text>(true))
+                if (text.gameObject.name == "PopupTitle") return text;
+            return null;
+        }
+
         /// <summary>Opens the pop-up (the scan screen calls this when the catalogue does not have the product).</summary>
         public void Offer(string why = null, string brandHint = "", string productHint = "")
         {
             if (panel == null) return;
             this.brandHint = brandHint ?? ""; this.productHint = productHint ?? "";
+            // QA 30 Nov 2026 (owner): "Product not found in GlowUp's catalog." The scene keeps the older sentence and title, so both are set here
+            if (msgPromptV2 == "This product isn't in our catalog yet.") msgPromptV2 = "Product not found in GlowUp's catalog.";
             if (promptText != null) promptText.text = msgPromptV2;          // the scan screen's own old sentence named the AI: plain words here
+            TMP_Text titleText = TitleOf(panel.transform);
+            if (titleText != null && !string.IsNullOrEmpty(msgTitle)) titleText.text = msgTitle;
             Say(StatusMessage.Kind.Info, msgIntroV2);
             Paint();
             if (!panel.IsOpen) panel.Show();
@@ -399,7 +413,16 @@ namespace GlowUp.Scan
                 default: preview.Problem(msgReviewFailed, sendForReviewLabel, () => _ = SendForReview(), false); break;
             }
         }
-        string NotInCatalogueWords() => barcodeSeen.Length > 0 ? string.Format(msgNotInCatalogueBarcode, barcodeSeen) : msgNotInCatalogue;
+        // QA 30 Nov 2026 (owner): "Product not found in GlowUp's catalog." leads the photo's miss too (the scene keeps the older sentences)
+        const string OwnerNotFound = "Product not found in GlowUp's catalog";
+        string NotInCatalogueWords()
+        {
+            if (string.IsNullOrEmpty(msgNotInCatalogue) || !msgNotInCatalogue.StartsWith(OwnerNotFound, StringComparison.Ordinal))
+                msgNotInCatalogue = OwnerNotFound + ". Type it in, or retake the photo showing the front of the pack.";
+            if (string.IsNullOrEmpty(msgNotInCatalogueBarcode) || !msgNotInCatalogueBarcode.StartsWith(OwnerNotFound, StringComparison.Ordinal))
+                msgNotInCatalogueBarcode = OwnerNotFound + " (barcode {0}). Type it in, or retake the photo showing the front of the pack.";
+            return barcodeSeen.Length > 0 ? string.Format(msgNotInCatalogueBarcode, barcodeSeen) : msgNotInCatalogue;
+        }
 
         /// <summary>The part of the photo inside the user's box, as a new texture (the whole photo when the box covers it).</summary>
         static Texture2D CutTo(Texture2D source, Rect area)

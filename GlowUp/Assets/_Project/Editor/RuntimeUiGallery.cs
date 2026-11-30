@@ -152,7 +152,7 @@ namespace GlowUp.EditorTools
             BusyButton(column, 470, "Searching…", null);
             Heading(column, "Type it in: searching, found, not found");
             Status(column, StatusMessage.Kind.Progress, "Searching for <b>Maybelline New York Matte Ink</b>…");
-            Status(column, StatusMessage.Kind.Progress, "Not in our catalog yet. Checking product pages online…");
+            Status(column, StatusMessage.Kind.Progress, "Product not found in GlowUp's catalog. Checking product pages online…");
             Status(column, StatusMessage.Kind.Success, "Found ingredient list · Unverified source");
             Status(column, StatusMessage.Kind.Error, "Couldn't find an ingredient list — you can type it in below.");
             Heading(column, "Log in: Google sign-in did not finish");
