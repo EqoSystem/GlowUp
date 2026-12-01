@@ -203,27 +203,89 @@ namespace GlowUp.Onboarding
                 float light = cameraFeed.Brightness();
                 if (light >= 0f && light < darkBelow && !Flashlight.IsOn && Flashlight.Available) SetLight(true, false);
             }
-            // after the photo: a tap on it reads that spot instead of the middle
-            if (ShowingResult && frozen != null && resultImage != null && Input.GetMouseButtonDown(0))
+            // after the photo: press, hold and drag the guide over the photo (2 Dec 2026, owner; it was a tap per spot before). The box
+            // follows the finger every frame, kept inside the photo; the spot is read at most every dragReadSeconds and once on release.
+            if (ShowingResult && frozen != null && resultImage != null) DragGuide();
+        }
+
+        [Header("2 Dec 2026: the sampling guide is dragged over the photo")]
+        [Tooltip("While dragging, the spot under the guide is read at most this often (seconds); it is read again when the finger lifts")]
+        [Range(0.02f, 0.3f)] [SerializeField] private float dragReadSeconds = 0.05f;
+        [Tooltip("Width of the white and the dark rings around the guide's coloured outline (pixels of the canvas), so it shows on light and on dark skin")]
+        [Range(1f, 8f)] [SerializeField] private float guideRing = 3f;
+        const string MsgDragHint = "Not right? Drag the box to your cheek or forehead to read that spot instead.";
+        const string MsgDragged = "GlowUp read the spot in the box. Your skin looks like {0}. Tap Use tone, or drag the box to another spot.";
+        bool dragging, guideStyled;
+        float nextDragRead;
+        Vector2 lastDragSpot = new Vector2(-1f, -1f);
+        Color32[] frozenPixels;           // the frozen photo's pixels, copied once, so dragging never copies the whole photo again
+
+        void DragGuide()
+        {
+            bool down = Input.GetMouseButton(0);
+            if (!down)
             {
-                Camera eye = resultImage.canvas != null && resultImage.canvas.renderMode != RenderMode.ScreenSpaceOverlay ? resultImage.canvas.worldCamera : null;
-                RectTransform rt = resultImage.rectTransform;
-                if (RectTransformUtility.RectangleContainsScreenPoint(rt, Input.mousePosition, eye)
-                    && RectTransformUtility.ScreenPointToLocalPointInRectangle(rt, Input.mousePosition, eye, out Vector2 local))
-                {
-                    Rect r = rt.rect;
-                    ReadSpot(Mathf.InverseLerp(r.xMin, r.xMax, local.x), Mathf.InverseLerp(r.yMin, r.yMax, local.y));
-                }
+                if (dragging) { dragging = false; ReadSpot(lastDragSpot.x, lastDragSpot.y, true); }      // the last spot, read for sure
+                return;
+            }
+            Camera eye = resultImage.canvas != null && resultImage.canvas.renderMode != RenderMode.ScreenSpaceOverlay ? resultImage.canvas.worldCamera : null;
+            RectTransform rt = resultImage.rectTransform;
+            // a drag starts only on the photo (the buttons under it stay buttons); once started it follows the finger anywhere, clamped
+            if (!dragging && !(Input.GetMouseButtonDown(0) && RectTransformUtility.RectangleContainsScreenPoint(rt, Input.mousePosition, eye))) return;
+            if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(rt, Input.mousePosition, eye, out Vector2 local)) return;
+            Rect r = rt.rect;
+            var spot = new Vector2(Mathf.Clamp01(Mathf.InverseLerp(r.xMin, r.xMax, local.x)), Mathf.Clamp01(Mathf.InverseLerp(r.yMin, r.yMax, local.y)));
+            bool starting = !dragging;
+            dragging = true;
+            if (!starting && (spot - lastDragSpot).sqrMagnitude < 0.000001f) return;
+            lastDragSpot = spot;
+            bool read = starting || Time.unscaledTime >= nextDragRead;
+            if (read) nextDragRead = Time.unscaledTime + dragReadSeconds;
+            ReadSpot(spot.x, spot.y, read);
+        }
+
+        /// <summary>The guide: the coloured outline of the scene with a white and a dark ring around it, so it shows on any skin.</summary>
+        void StyleGuide()
+        {
+            if (guideStyled || pickBox == null) return;
+            guideStyled = true;
+            foreach (Image ring in pickBox.GetComponentsInChildren<Image>(true))
+            {
+                if (ring.transform == pickBox) continue;                               // the box itself is clear; its child is the outline
+                var white = ring.gameObject.AddComponent<UnityEngine.UI.Outline>();
+                white.effectColor = new Color(1f, 1f, 1f, 0.95f); white.effectDistance = new Vector2(guideRing, -guideRing); white.useGraphicAlpha = false;
+                var dark = ring.gameObject.AddComponent<UnityEngine.UI.Outline>();
+                dark.effectColor = new Color(0f, 0f, 0f, 0.6f); dark.effectDistance = new Vector2(guideRing * 2f, -guideRing * 2f); dark.useGraphicAlpha = false;
             }
         }
 
-        /// <summary>Reads a square around the tapped spot (fractions of the photo) and shows the tone found there.</summary>
-        void ReadSpot(float u, float v)
+        /// <summary>The guide's square around a spot (fractions of the photo), kept inside the photo.</summary>
+        void GuideAround(float u, float v, out float left, out float bottom, out float bw, out float bh)
         {
             int w = frozen.width, h = frozen.height;
-            float bw = BoxWidth * 0.6f, bh = Mathf.Clamp(bw * w / Mathf.Max(1, h), 0.04f, 0.6f);
-            float left = Mathf.Clamp(u - bw / 2f, 0f, 1f - bw), bottom = Mathf.Clamp(v - bh / 2f, 0f, 1f - bh);
-            Color32[] all = frozen.GetPixels32();
+            bw = BoxWidth * 0.6f; bh = Mathf.Clamp(bw * w / Mathf.Max(1, h), 0.04f, 0.6f);
+            left = Mathf.Clamp(u - bw / 2f, 0f, 1f - bw); bottom = Mathf.Clamp(v - bh / 2f, 0f, 1f - bh);
+        }
+
+        void PlaceGuide(float left, float bottom, float bw, float bh)
+        {
+            if (pickBox == null) return;
+            StyleGuide();
+            pickBox.anchorMin = new Vector2(left, bottom); pickBox.anchorMax = new Vector2(left + bw, bottom + bh);
+            pickBox.offsetMin = pickBox.offsetMax = Vector2.zero;
+            if (!pickBox.gameObject.activeSelf) pickBox.gameObject.SetActive(true);
+        }
+
+        /// <summary>Moves the guide to a spot (fractions of the photo) and, when <paramref name="read"/>, shows the tone found inside it.</summary>
+        void ReadSpot(float u, float v, bool read)
+        {
+            if (frozen == null) return;
+            GuideAround(u, v, out float left, out float bottom, out float bw, out float bh);
+            PlaceGuide(left, bottom, bw, bh);
+            if (!read) return;
+            int w = frozen.width, h = frozen.height;
+            if (frozenPixels == null || frozenPixels.Length != w * h) frozenPixels = frozen.GetPixels32();
+            Color32[] all = frozenPixels;
             var points = new List<Color32>();
             int x0 = (int)(w * left), x1 = (int)(w * (left + bw)), y0 = (int)(h * bottom), y1 = (int)(h * (bottom + bh));
             for (int y = y0; y < y1; y += 2) for (int x = x0; x < x1; x += 2) points.Add(all[y * w + x]);
@@ -237,13 +299,7 @@ namespace GlowUp.Onboarding
             if (foundSwatch != null) foundSwatch.color = found;
             if (toneSwatch != null) toneSwatch.color = SkinToneMatch.Palette[foundIndex];
             if (toneLabel != null) toneLabel.text = string.Format(msgToneLabel, tone);
-            if (pickBox != null)
-            {
-                pickBox.anchorMin = new Vector2(left, bottom); pickBox.anchorMax = new Vector2(left + bw, bottom + bh);
-                pickBox.offsetMin = pickBox.offsetMax = Vector2.zero;
-                pickBox.gameObject.SetActive(true);
-            }
-            Say(string.Format(msgPicked, tone) + (spot.nearBorder ? " " + msgNearBorder : ""));
+            Say(string.Format(MsgDragged, tone) + (spot.nearBorder ? " " + msgNearBorder : ""));
         }
 
         string MessageFor(SkinToneMatch.ReadProblem problem)
@@ -398,6 +454,12 @@ namespace GlowUp.Onboarding
             if (brighten != null) brighten.ShowVeil(false);
             ShowFrozen();
             ShowCameraIcons(false);
+            // the guide shows at once, in the middle of the area that was read; dragging it reads the spot inside it
+            {
+                float gx = (boxLeft + boxRight) / 2f, gy = (boxBottom2 + boxTop) / 2f;
+                if (cameraFeed != null && cameraFeed.ShowsMirrored) gx = 1f - gx;          // the photo shown is a mirror of the one read
+                ReadSpot(gx, gy, false);
+            }
             if (sampleBox != null)
             {
                 // the photo shown is a mirror of the one read (front camera): the box is turned the same way
@@ -411,7 +473,7 @@ namespace GlowUp.Onboarding
             if (foundLabel != null) foundLabel.text = msgFoundLabel;
             if (toneLabel != null) toneLabel.text = string.Format(msgToneLabel, tone);
             if (resultRow != null) resultRow.SetActive(true);
-            Say(string.Format(msgResult, tone) + (result.nearBorder ? " " + msgNearBorder : "") + " " + msgPickHint + (kept ? " " + msgKept : ""));
+            Say(string.Format(msgResult, tone) + (result.nearBorder ? " " + msgNearBorder : "") + " " + MsgDragHint + (kept ? " " + msgKept : ""));
             SetLight(false, true);
             SetWords();
         }
@@ -476,7 +538,7 @@ namespace GlowUp.Onboarding
 
         void ClearResult()
         {
-            foundIndex = -1;
+            foundIndex = -1; frozenPixels = null; dragging = false;
             if (resultImage != null) { resultImage.texture = null; resultImage.gameObject.SetActive(false); }
             if (sampleBox != null) sampleBox.gameObject.SetActive(false);
             if (pickBox != null) pickBox.gameObject.SetActive(false);
