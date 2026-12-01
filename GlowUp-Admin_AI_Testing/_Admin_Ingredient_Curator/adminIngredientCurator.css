@@ -146,3 +146,17 @@
 /* the drop box is out of sight: while a file is read, its holder still gives the progress cover room */
 .import-drop-holder:has(> .import-cover):has(> .import-dropbox[hidden]) { min-height: calc(150 * var(--u)); margin: calc(8 * var(--u)) 0; }
 .good-fit { grid-column: 1 / -1; }
+
+/* 2 Dec 2026 (owner): Manual entry | Search INCI database | Import from URL, at the top of the Add / Edit Ingredient window */
+.ing-fill { display: grid; gap: calc(10 * var(--u)); margin-bottom: calc(14 * var(--u)); }
+.ing-fill > .segmented { width: 100%; flex-wrap: nowrap; }
+.ing-fill > .segmented .seg { flex: 1 1 0; justify-content: center; white-space: nowrap; }
+.ing-fill-pane { display: grid; gap: calc(8 * var(--u)); }
+.ing-url-row { display: flex; gap: calc(8 * var(--u)); align-items: center; }
+.ing-url-row input { flex: 1 1 auto; min-width: 0; }
+.inci-results { list-style: none; margin: 0; padding: 0; display: grid; gap: calc(6 * var(--u)); max-height: calc(260 * var(--u)); overflow-y: auto; }
+.inci-results li { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: calc(10 * var(--u)); row-gap: calc(2 * var(--u)); align-items: center; padding: calc(8 * var(--u)) calc(10 * var(--u)); border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface); }
+.inci-results .inci-name { grid-column: 1; min-width: 0; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.inci-results li > .inci-meta { grid-column: 1; grid-row: 2; min-width: 0; color: var(--text-2); font-size: var(--fs-sm); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.inci-results .inci-name .inci-meta { font-weight: 400; color: var(--text-2); font-size: var(--fs-sm); }
+.inci-results button { grid-column: 2; grid-row: 1 / span 2; }

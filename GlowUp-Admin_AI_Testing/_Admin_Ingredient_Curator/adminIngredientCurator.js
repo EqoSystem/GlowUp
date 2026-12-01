@@ -65,6 +65,8 @@ import { classForFunctions } from "../_Shared/cosingClassMap.js";
 import { SOURCE_LINK_FIELDS } from "../_Shared/fieldSources.js";
 import { autoFitPatch, autoDetailsPatch, suggestFit, refFunction, REF_CREDIT } from "../_Shared/ingredientFit.js";
 import { FIELD_GUIDE, SOURCES, linksFor, allSourcesFor, addReference, labelBareUrls, pubchemLookupUrl, firstCompoundId, pubchemPageUrl, insertPaste } from "../_Shared/fieldSources.js";
+import { parseSourceUrl, searchInci, nameOfCosingId, SITES } from "./ingredientSources.js";
+import { loadInciIndex, identify as identifyInci } from "../_Shared/inciNames.js";
 import { aliasesWithInci, firstAlias, needsClassification, MAX_PURPOSE, CLASSIFICATION_REQUIRED_ON_EXISTING, PURPOSE_REQUIRED_ON_EXISTING } from "../_Shared/classificationRules.js";
 
 const pageState = { page: 1, size: 10 };
@@ -409,6 +411,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     });
     el("ingredientNameInput").addEventListener("input", () => sourceUi.refresh());
     el("ingredientQuickBtn").addEventListener("click", quickFillIngredient);
+    wireFillModes();
     // leaving the box after typing a new name fills the empty boxes, but not when the admin is going to the section bar
     // (boxes growing during that jump would land it in the wrong place), closing, or pressing Quick fill (it runs anyway)
     el("ingredientNameInput").addEventListener("focusout", (event) => {
@@ -919,6 +922,128 @@ async function quickFillIngredient() {
         }
     } catch (error) { status("The look-up did not finish. Check the internet connection and try again.", "warn"); }
     finally { setBusy(button, false); }
+}
+
+// ---------- 2 Dec 2026 (owner): Manual entry | Search INCI database | Import from URL (ingredientSources.js) ----------
+// Both look-ups end in the form's own "Fill from the name" (EU CosIng index, PubChem, GlowUp's rules): empty boxes only, nothing
+// is saved until Save. A name the Curator already has opens THAT entry instead of a new one (no duplicate), so it can be completed.
+function setFillMode(mode) {
+    document.querySelectorAll("#ingFill [data-fill]").forEach((b) => { const on = b.dataset.fill === mode; b.classList.toggle("on", on); b.setAttribute("aria-pressed", on ? "true" : "false"); });
+    document.querySelectorAll("#ingFill [data-pane]").forEach((p) => { p.hidden = p.dataset.pane !== mode; });
+    if (mode === "search") setTimeout(() => el("inciSearchInput").focus(), 0);
+    if (mode === "url") setTimeout(() => el("importUrlInput").focus(), 0);
+}
+
+function curatorEntryNamed(name) {
+    const key = sameKey(name);
+    return key ? everyIngredient.find((item) => !item.binned && keysOf(item).includes(key)) || null : null;
+}
+
+/** Puts a found name in the form (or opens the entry that already has it) and runs the look-up; `link` is kept as a reference. */
+async function fillFromFound(name, link, mode = "manual") {
+    const existing = curatorEntryNamed(name);
+    if (existing && editingIngredientId !== existing.id) {
+        openIngredientForm(existing);
+        setFillMode(mode);                                           // the pane in use stays open (its status line)
+        notify(`"${titleOf(existing)}" is already in the Curator: its entry is open, so it can be completed instead of added twice.`, "info");
+    } else if (!existing) {
+        el("ingredientNameInput").value = inciTitle(name);
+        el("ingredientNameInput").dispatchEvent(new Event("input", { bubbles: true }));
+    }
+    if (link && link.url) {
+        const box = el("ingredientSourcesInput");
+        const lines = box.value.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+        if (!lines.some((l) => l.endsWith(link.url))) { lines.push(`${SITES[link.site] || "Source"} | ${link.url}`); box.value = lines.slice(0, 10).join("\n"); box.dispatchEvent(new Event("input", { bubbles: true })); }
+    }
+    await quickFillIngredient();
+    el("ingredientNameInput").scrollIntoView({ block: "nearest" });
+}
+
+let inciSearchTimer = 0, inciSearchRun = 0;
+function wireFillModes() {
+    document.querySelectorAll("#ingFill [data-fill]").forEach((b) => b.addEventListener("click", () => setFillMode(b.dataset.fill)));
+    el("importUrlPageBtn").addEventListener("click", () => { openIngredientForm(null); setFillMode("url"); });
+    const search = el("inciSearchInput");
+    search.addEventListener("input", () => { clearTimeout(inciSearchTimer); inciSearchTimer = setTimeout(runInciSearch, 250); });
+    search.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); clearTimeout(inciSearchTimer); runInciSearch(); } });
+    el("inciSearchResults").addEventListener("click", (e) => {
+        const b = e.target.closest("button[data-inci]");
+        if (b) { setFillMode("manual"); fillFromFound(b.dataset.inci, b.dataset.page ? { site: "cosingchecker", url: b.dataset.page } : null); }
+    });
+    el("importUrlBtn").addEventListener("click", importFromUrl);
+    el("importUrlInput").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); importFromUrl(); } });
+}
+
+/** Search INCI database: the INCI list on the website first (instant), then the CosIng index for common and other names. */
+async function runInciSearch() {
+    const typed = el("inciSearchInput").value.replace(/\s+/g, " ").trim();
+    const say = el("inciSearchSay"), list = el("inciSearchResults");
+    const run = ++inciSearchRun;
+    list.innerHTML = "";
+    if (typed.length < 2) { say.textContent = "Type at least 2 letters."; return; }
+    say.textContent = "Searching...";
+    const index = await loadInciIndex();
+    if (run !== inciSearchRun) return;
+    const known = (n) => !!curatorEntryNamed(n);
+    const local = index ? searchInci(index, typed, known, 30) : { results: [], total: 0 };
+    const rows = local.results.map((r) => ({ inci: r.inci, meta: r.inCurator ? "In the Curator" : r.cosingId ? `CosIng ${r.cosingId}` : "INCI list", inCurator: r.inCurator, page: "" }));
+    const paint = (note) => {
+        list.innerHTML = rows.map((r) => `<li><span class="inci-name" title="${escapeHtml(inciTitle(r.inci))}">${escapeHtml(inciTitle(r.inci))}${r.via ? ` <span class="inci-meta">(${escapeHtml(r.via)})</span>` : ""}</span><span class="inci-meta">${escapeHtml(r.meta)}</span>`
+            + `<button type="button" class="btn small" data-inci="${escapeHtml(r.inci)}"${r.page ? ` data-page="${escapeHtml(r.page)}"` : ""}>${r.inCurator ? "Open to Review/Edit" : "Add to Review/Edit"}</button></li>`).join("");
+        say.textContent = note;
+    };
+    paint(rows.length ? (local.total > rows.length ? `${local.total} INCI names match; the first ${rows.length} are shown. Type more to narrow it down.` : `${rows.length} INCI name${rows.length === 1 ? "" : "s"} match.`) : index ? "Looking for it under other names..." : "The INCI list could not be loaded. Looking it up in the CosIng index...");
+    if (rows.length >= 8 || typed.length < 3) { if (!rows.length) say.textContent = "No matching INCI name."; return; }
+    // a common or other name (Vitamin B3, Water): the EU CosIng index knows its INCI name
+    const answer = await askCosing(typed);
+    if (run !== inciSearchRun) return;
+    if (answer === null) { if (!rows.length) say.textContent = "No matching INCI name in the list, and the CosIng index could not be reached. Try again, or use Manual entry."; return; }
+    const seen = new Set(rows.map((r) => sameKey(r.inci)));
+    for (const hit of answer) {
+        if (!hit || !hit.inci || seen.has(sameKey(hit.inci))) continue;
+        seen.add(sameKey(hit.inci));
+        const inCurator = known(hit.inci);
+        rows.push({ inci: String(hit.inci).toUpperCase(), meta: inCurator ? "In the Curator" : "EU CosIng index", inCurator, page: hit.page || "", via: sameKey(hit.inci) === sameKey(typed) ? "" : `for "${typed}"` });
+    }
+    paint(rows.length ? `${rows.length} match${rows.length === 1 ? "" : "es"} (INCI list and EU CosIng index).` : "No matching ingredient found. Check the spelling, or use Manual entry.");
+}
+
+/** Import from URL: which ingredient the link is about, then the same look-up; the link is kept under Reference links. */
+async function importFromUrl() {
+    const say = (text, tone) => { const s = el("importUrlSay"); s.textContent = text; s.className = "field-hint" + (tone ? " " + tone : ""); };
+    const button = el("importUrlBtn");
+    if (button.disabled) return;
+    const link = parseSourceUrl(el("importUrlInput").value);
+    if (link.error) { say(link.error, "warn"); el("importUrlInput").focus(); return; }
+    setBusy(button, true, "Importing...");
+    try {
+        let name = link.name || "";
+        if (link.cosingId) {
+            say("Reading the CosIng id...");
+            const index = await loadInciIndex();
+            name = index ? nameOfCosingId(index, link.cosingId) : "";
+            if (!name) { say(`CosIng entry ${link.cosingId} is not in GlowUp's INCI list (it may be newer than the list). Open the page, copy the INCI name, and use Search INCI database.`, "warn"); return; }
+        } else if (link.cid) {
+            say("Asking PubChem which compound this is...");
+            const res = await fetch(`https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/cid/${link.cid}/synonyms/JSON`, { signal: AbortSignal.timeout(12000) }).catch(() => null);
+            const data = res && res.ok ? await res.json().catch(() => null) : null;
+            const info = data && data.InformationList && data.InformationList.Information ? data.InformationList.Information[0] : null;
+            const names = info && Array.isArray(info.Synonym) ? info.Synonym : [];
+            if (!names.length) { say(res && res.status === 404 ? "PubChem has no compound with this number. Check the link." : "PubChem could not be reached. Try again in a minute, or use Search INCI database.", "warn"); return; }
+            // the PubChem name that is an official INCI name, if one is; else its main name
+            const index = await loadInciIndex();
+            const inci = index ? names.slice(0, 60).map((n) => identifyInci(index, n)).find((r) => r.state === "inci") : null;
+            name = inci ? inci.inci : names[0];
+        }
+        if (!name || name.length < 2) { say("No ingredient name could be read from this link.", "warn"); return; }
+        say(`${SITES[link.site]}: "${inciTitle(name)}". Looking up its details...`);
+        await fillFromFound(name, link, "url");
+        say(`Imported from ${SITES[link.site]}. Check every box, then press Save. The link is kept under Reference links.`, "ok");
+        el("importUrlInput").value = "";
+    } catch (error) {
+        console.warn("Import from URL:", error);
+        say("The import did not finish. Check the internet connection and try again.", "warn");
+    } finally { setBusy(button, false); }
 }
 
 function wirePurposeAndClassification() {
@@ -1946,6 +2071,7 @@ function openIngredientForm(item) {
     fieldFound = {};
     definitionBasis = null;
     el("modalTitle").textContent = item ? "Edit Ingredient" : "Add Ingredient";
+    setFillMode("manual");
 
     const note = el("ingredientReviewNote");
     if (item && needsReview(item)) {
