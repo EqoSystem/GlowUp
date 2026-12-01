@@ -80,6 +80,21 @@ namespace GlowUp.Onboarding
         [SerializeField] private string msgPicked = "GlowUp read the spot you tapped. Your skin looks like {0}. Tap Use tone, or tap another spot.";
         [SerializeField] private string msgDarkLight = "It's dark here, so the flashlight is on.";
         [SerializeField] private string msgBackCamera = "Back camera: ask someone to take the photo, or use a mirror. Keep the face in the middle.";
+        [Header("1 Dec 2026: read forehead and cheeks, say when the photo cannot be trusted")]
+        [SerializeField] private string msgReading = "Reading your skin...";
+        [SerializeField] private string msgNoFace = "No face found. Hold your face in the middle, close enough to fill the oval, and take the photo again.";
+        [SerializeField] private string msgTooDark = "It's too dark to read your skin. Move to a window or a bright lamp and take the photo again.";
+        [SerializeField] private string msgTooBright = "Too much glare on your face. Step out of direct light and take the photo again.";
+        [SerializeField] private string msgUneven = "One side of your face is in shadow. Face the light straight on and take the photo again.";
+        [SerializeField] private string msgNotSkin = "GlowUp could not see skin there. Keep your face in the middle, with nothing over it, and try again.";
+        [SerializeField] private string msgNearBorder = "Your skin is between two tones. Pick the tile that looks closer if this one seems off.";
+        [Tooltip("The size of each skin patch read on the forehead and cheeks, as a share of the face width")]
+        [Range(0.03f, 0.15f)] [SerializeField] private float patchShare = 0.07f;
+
+        GlowUp.AR.FaceLandmarkReader faceReader;   // the phone's face finder (null in the Editor and on old phones: the middle box is read then)
+        bool reading;                     // a photo is being read: no second Take meanwhile
+        Vector3 lastGain = Vector3.one;   // the light correction of the photo shown (used again for a tapped spot)
+
         float nextLightCheck;
         Texture2D enhanced;               // the brightened copy of the frozen photo, while Auto brighten is on
         Texture2D frozen;                 // the photo shown on the result card (destroyed when the card closes)
@@ -130,6 +145,8 @@ namespace GlowUp.Onboarding
             if (panel != null && !panel.IsOpen) panel.Show();
             Say(msgStarting);
             SetWords();
+            // the face finder loads its model while the user gets ready for the photo
+            if (faceReader == null) faceReader = GlowUp.AR.FaceLandmarkReader.Begin(out _);
             if (cameraFeed != null) cameraFeed.StartCamera(); else Say(msgNoCamera);
         }
 
@@ -195,10 +212,11 @@ namespace GlowUp.Onboarding
             int x0 = (int)(w * left), x1 = (int)(w * (left + bw)), y0 = (int)(h * bottom), y1 = (int)(h * (bottom + bh));
             for (int y = y0; y < y1; y += 2) for (int x = x0; x < x1; x += 2) points.Add(all[y * w + x]);
             if (points.Count == 0) return;
-            Color32 found = SkinToneMatch.Median(points);
-            int index = SkinToneMatch.Nearest(found);
-            if (index < 0) return;
-            foundIndex = index;
+            // the same reading as the photo (glare, shadow and the light's colour left out); a spot that is not skin changes nothing
+            SkinToneMatch.ToneReading spot = SkinToneMatch.Read(new List<IList<Color32>> { points }, lastGain, -1f);
+            if (spot.problem != SkinToneMatch.ReadProblem.None) { Say(MessageFor(spot.problem)); return; }
+            Color32 found = spot.colour;
+            foundIndex = spot.index;
             string tone = SkinToneMatch.Names[foundIndex];
             if (foundSwatch != null) foundSwatch.color = found;
             if (toneSwatch != null) toneSwatch.color = SkinToneMatch.Palette[foundIndex];
@@ -209,7 +227,19 @@ namespace GlowUp.Onboarding
                 pickBox.offsetMin = pickBox.offsetMax = Vector2.zero;
                 pickBox.gameObject.SetActive(true);
             }
-            Say(string.Format(msgPicked, tone));
+            Say(string.Format(msgPicked, tone) + (spot.nearBorder ? " " + msgNearBorder : ""));
+        }
+
+        string MessageFor(SkinToneMatch.ReadProblem problem)
+        {
+            switch (problem)
+            {
+                case SkinToneMatch.ReadProblem.NoFace: return msgNoFace;
+                case SkinToneMatch.ReadProblem.TooDark: return msgTooDark;
+                case SkinToneMatch.ReadProblem.TooBright: return msgTooBright;
+                case SkinToneMatch.ReadProblem.UnevenLight: return msgUneven;
+                default: return msgNotSkin;
+            }
         }
 
         // the two buttons change their words with the step: [Close | Take photo] before a photo, [Retake | Use tone] after it
@@ -218,20 +248,115 @@ namespace GlowUp.Onboarding
 
         void Take()
         {
+            if (reading) return;
             if (cameraFeed == null || !cameraFeed.IsPlaying) { Say(msgNoCamera); return; }
             Texture2D photo = cameraFeed.CaptureUpright(cameraFeed.Viewport, 720);
             if (photo == null) { Say(msgNoCamera); return; }
+            StartCoroutine(ReadPhoto(photo));
+        }
+
+        /// <summary>
+        /// Finds the face on the photo, reads the forehead and both cheeks, and shows the tone. When the photo cannot be trusted
+        /// (no face, too dark, glare, one side in shadow, no skin) NO tone is given: the camera stays on and the user is told why.
+        /// Without the face finder (the Editor, an old phone) the box in the middle is read, with the same checks.
+        /// </summary>
+        System.Collections.IEnumerator ReadPhoto(Texture2D photo)
+        {
+            reading = true; SetWords(); Say(msgReading);
             int w = photo.width, h = photo.height;
-            // the box that is read: a square in the middle of the picture (where a face held in the middle has cheeks and forehead)
-            float heightFraction = Mathf.Clamp(BoxWidth * w / Mathf.Max(1, h), 0.05f, 0.9f);
-            float boxBottom = 0.5f - heightFraction / 2f;
-            int x0 = (int)(w * BoxLeft), x1 = (int)(w * (BoxLeft + BoxWidth)), y0 = (int)(h * boxBottom), y1 = (int)(h * (boxBottom + heightFraction));
-            Color32[] all = photo.GetPixels32();
-            var points = new List<Color32>();
-            for (int y = y0; y < y1; y += 3) for (int x = x0; x < x1; x += 3) points.Add(all[y * w + x]);
-            Color32 found = SkinToneMatch.Median(points);
-            foundIndex = SkinToneMatch.Nearest(found);
-            string tone = foundIndex >= 0 ? SkinToneMatch.Names[foundIndex] : "";
+            Color32[] all = photo.GetPixels32();         // rows from the BOTTOM
+
+            float[] face = null;
+            bool finderWorked = false;
+            if (faceReader != null)
+            {
+                float until = Time.unscaledTime + 4f;
+                while (faceReader.State == GlowUp.AR.FaceLandmarkReader.Status.Starting && Time.unscaledTime < until) yield return null;
+                if (faceReader.State == GlowUp.AR.FaceLandmarkReader.Status.Ready)
+                {
+                    var argb = new int[w * h];               // the finder wants rows from the TOP, one ARGB number per pixel
+                    for (int y = 0; y < h; y++)
+                        for (int x = 0; x < w; x++)
+                        {
+                            Color32 c = all[(h - 1 - y) * w + x];
+                            argb[y * w + x] = (255 << 24) | (c.r << 16) | (c.g << 8) | c.b;
+                        }
+                    faceReader.TryTake(out _);               // an older answer is dropped
+                    bool sent = false;
+                    while (!sent && Time.unscaledTime < until + 1.5f) { sent = faceReader.Look(argb, w, h); if (!sent) yield return null; }
+                    float answerBy = Time.unscaledTime + 2f;
+                    while (sent && Time.unscaledTime < answerBy)
+                    {
+                        if (faceReader.TryTake(out float[] p)) { face = p; finderWorked = true; break; }
+                        yield return null;
+                    }
+                }
+            }
+            if (this == null) yield break;
+
+            // the patches that are read, and the box drawn on the photo around them (fractions of the photo, from the bottom left)
+            var patches = new List<IList<Color32>>();
+            var around = new List<Color32>();
+            Rect shown;
+            if (finderWorked && GlowUp.AR.GuidedFaceShapes.IsFace(face))
+            {
+                float minX = 1f, maxX = 0f, minY = 1f, maxY = 0f;
+                foreach (int i in GlowUp.AR.GuidedFaceShapes.FaceOval)
+                {
+                    minX = Mathf.Min(minX, face[i * 3]); maxX = Mathf.Max(maxX, face[i * 3]);
+                    minY = Mathf.Min(minY, face[i * 3 + 1]); maxY = Mathf.Max(maxY, face[i * 3 + 1]);
+                }
+                int half = Mathf.Max(4, Mathf.RoundToInt((maxX - minX) * w * patchShare));
+                float pMinX = 1f, pMaxX = 0f, pMinY = 1f, pMaxY = 0f;
+                // forehead, one cheek, the other cheek (GuidedFaceShapes.SkinPoints; the chin is left out: a beard or a shadow)
+                for (int k = 0; k < 3; k++)
+                {
+                    int i = GlowUp.AR.GuidedFaceShapes.SkinPoints[k];
+                    int cx = Mathf.RoundToInt(face[i * 3] * w), cy = Mathf.RoundToInt((1f - face[i * 3 + 1]) * h);
+                    patches.Add(Pixels(all, w, h, cx - half, cy - half, cx + half, cy + half, 2));
+                    pMinX = Mathf.Min(pMinX, (cx - half) / (float)w); pMaxX = Mathf.Max(pMaxX, (cx + half) / (float)w);
+                    pMinY = Mathf.Min(pMinY, (cy - half) / (float)h); pMaxY = Mathf.Max(pMaxY, (cy + half) / (float)h);
+                }
+                shown = Rect.MinMaxRect(Mathf.Clamp01(pMinX), Mathf.Clamp01(pMinY), Mathf.Clamp01(pMaxX), Mathf.Clamp01(pMaxY));
+                // around the face (a little wider than the face oval): the light's colour is judged there
+                float padX = (maxX - minX) * 0.15f, padY = (maxY - minY) * 0.15f;
+                int fx0 = (int)((minX - padX) * w), fx1 = (int)((maxX + padX) * w);
+                int fy0 = (int)((1f - maxY - padY) * h), fy1 = (int)((1f - minY + padY) * h);
+                for (int y = 0; y < h; y += 4)
+                    for (int x = 0; x < w; x += 4)
+                        if (x < fx0 || x > fx1 || y < fy0 || y > fy1) around.Add(all[y * w + x]);
+            }
+            else if (finderWorked)
+            {
+                // the finder looked and saw no face: no guess
+                Fail(photo, SkinToneMatch.ReadProblem.NoFace);
+                yield break;
+            }
+            else
+            {
+                // no face finder here: the square in the middle of the picture (where a face held in the middle has its cheeks)
+                float heightFraction = Mathf.Clamp(BoxWidth * w / Mathf.Max(1, h), 0.05f, 0.9f);
+                float boxBottom = 0.5f - heightFraction / 2f;
+                int x0 = (int)(w * BoxLeft), x1 = (int)(w * (BoxLeft + BoxWidth)), y0 = (int)(h * boxBottom), y1 = (int)(h * (boxBottom + heightFraction));
+                patches.Add(Pixels(all, w, h, x0, y0, x1, y1, 3));
+                shown = new Rect(BoxLeft, boxBottom, BoxWidth, heightFraction);
+                for (int y = 0; y < h; y += 4)
+                    for (int x = 0; x < w; x += 4)
+                        if (x < x0 || x >= x1 || y < y0 || y >= y1) around.Add(all[y * w + x]);
+            }
+
+            float brightness = 0f; int counted = 0;
+            for (int i = 0; i < all.Length; i += 16) { Color32 c = all[i]; brightness += (0.2126f * c.r + 0.7152f * c.g + 0.0722f * c.b) / 255f; counted++; }
+            brightness = counted > 0 ? brightness / counted : -1f;
+            lastGain = SkinToneMatch.WhiteGain(around);
+            SkinToneMatch.ToneReading result = SkinToneMatch.Read(patches, lastGain, brightness);
+            if (result.problem != SkinToneMatch.ReadProblem.None) { Fail(photo, result.problem); yield break; }
+
+            reading = false;
+            foundIndex = result.index;
+            Color32 found = result.colour;
+            string tone = SkinToneMatch.Names[foundIndex];
+            float boxLeft = shown.xMin, boxRight = shown.xMax, boxBottom2 = shown.yMin, boxTop = shown.yMax;
 
             // the kept picture: a small square from the middle, JPEG (as before)
             int side = Mathf.Min(w, h), size = 256;
@@ -258,7 +383,9 @@ namespace GlowUp.Onboarding
             ShowFrozen();
             if (sampleBox != null)
             {
-                sampleBox.anchorMin = new Vector2(BoxLeft, boxBottom); sampleBox.anchorMax = new Vector2(BoxLeft + BoxWidth, boxBottom + heightFraction);
+                // the photo shown is a mirror of the one read (front camera): the box is turned the same way
+                if (cameraFeed != null && cameraFeed.ShowsMirrored) { float l = 1f - boxRight; boxRight = 1f - boxLeft; boxLeft = l; }
+                sampleBox.anchorMin = new Vector2(boxLeft, boxBottom2); sampleBox.anchorMax = new Vector2(boxRight, boxTop);
                 sampleBox.offsetMin = sampleBox.offsetMax = Vector2.zero;
                 sampleBox.gameObject.SetActive(true);
             }
@@ -267,9 +394,27 @@ namespace GlowUp.Onboarding
             if (foundLabel != null) foundLabel.text = msgFoundLabel;
             if (toneLabel != null) toneLabel.text = string.Format(msgToneLabel, tone);
             if (resultRow != null) resultRow.SetActive(true);
-            Say(string.Format(msgResult, tone) + " " + msgPickHint + (kept ? " " + msgKept : ""));
+            Say(string.Format(msgResult, tone) + (result.nearBorder ? " " + msgNearBorder : "") + " " + msgPickHint + (kept ? " " + msgKept : ""));
             SetLight(false, true);
             SetWords();
+        }
+
+        /// <summary>The photo could not be trusted: no tone, the reason is said, and the live camera stays on for the next try.</summary>
+        void Fail(Texture2D photo, SkinToneMatch.ReadProblem problem)
+        {
+            reading = false;
+            if (photo != null) Destroy(photo);
+            Say(MessageFor(problem));
+            SetWords();
+        }
+
+        /// <summary>The pixels of a rectangle of the photo (rows from the bottom), every `step`th pixel, clipped to the photo.</summary>
+        static List<Color32> Pixels(Color32[] all, int w, int h, int x0, int y0, int x1, int y1, int step)
+        {
+            var list = new List<Color32>();
+            x0 = Mathf.Clamp(x0, 0, w); x1 = Mathf.Clamp(x1, 0, w); y0 = Mathf.Clamp(y0, 0, h); y1 = Mathf.Clamp(y1, 0, h);
+            for (int y = y0; y < y1; y += step) for (int x = x0; x < x1; x += step) list.Add(all[y * w + x]);
+            return list;
         }
 
         /// <summary>The photo on the result card: evened out while Auto brighten is on, as taken otherwise. The tone was read from the untouched photo.</summary>
@@ -302,7 +447,7 @@ namespace GlowUp.Onboarding
         {
             SetLabel(takeButton, ShowingResult ? wordUse : wordTake);
             SetLabel(closeButton, ShowingResult ? wordRetake : wordClose);
-            if (takeButton != null) takeButton.interactable = ShowingResult || cameraReady;
+            if (takeButton != null) takeButton.interactable = ShowingResult || (cameraReady && !reading);
         }
 
         static void SetLabel(Button b, string words)
@@ -326,9 +471,12 @@ namespace GlowUp.Onboarding
         /// <summary>The camera is released and the frozen photo dropped (the panel closes, the page goes away, or Back is pressed).</summary>
         void Reset()
         {
+            StopAllCoroutines();
+            reading = false;
             if (cameraFeed != null) cameraFeed.StopCamera();
             ClearResult();
             cameraReady = false;
+            if (faceReader != null) { faceReader.Close(); faceReader = null; }     // the model leaves the phone's memory
         }
     }
 }
