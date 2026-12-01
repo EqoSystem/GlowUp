@@ -45,6 +45,15 @@ namespace GlowUp.Scan
             if (veil != null) veil.gameObject.SetActive(On && live);
         }
 
+        /// <summary>
+        /// Shows or hides the sun button itself (2 Dec 2026, owner: Find My Tone hides its camera icons while a taken photo is shown).
+        /// Only the selfie camera calls it; the other cameras keep the button as before.
+        /// </summary>
+        public void ShowButton(bool show)
+        {
+            if (button != null) button.gameObject.SetActive(show);
+        }
+
         void Paint()
         {
             if (icon != null) icon.color = On ? OnTint : Off;

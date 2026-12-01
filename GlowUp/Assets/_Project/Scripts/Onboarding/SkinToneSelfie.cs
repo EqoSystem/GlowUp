@@ -114,7 +114,22 @@ namespace GlowUp.Onboarding
             if (panel != null) panel.Closed += Reset;
             if (cameraFeed != null) cameraFeed.Started += OnCameraStarted;
             if (brighten != null) brighten.Changed += OnBrighten;
+            // 2 Dec 2026 (owner): the photo is taken at once, without the press animation (lift, sweeping squares, glow) on Take photo.
+            // A switched-off PressSweepEffect gets no taps from the EventSystem, so it plays nothing; the button itself works as before.
+            if (takeButton != null && takeButton.TryGetComponent(out PressSweepEffect takeAnimation)) takeAnimation.enabled = false;
             RefreshDelete();
+        }
+
+        /// <summary>
+        /// The camera's icons (switch camera, flashlight, sun) belong to the LIVE picture only (2 Dec 2026, owner): they are hidden
+        /// while a taken photo and its result are on screen, and come back with Retake. The flashlight still shows only on the back
+        /// camera once it is running (OnCameraStarted).
+        /// </summary>
+        void ShowCameraIcons(bool live)
+        {
+            if (flipButton != null) flipButton.gameObject.SetActive(live);
+            if (brighten != null) brighten.ShowButton(live);
+            if (!live && lightButton != null) lightButton.gameObject.SetActive(false);
         }
 
         void OnDestroy()
@@ -141,6 +156,7 @@ namespace GlowUp.Onboarding
         {
             ClearResult();
             cameraReady = false;
+            ShowCameraIcons(true);
             if (brighten != null) brighten.ShowVeil(true);
             if (panel != null && !panel.IsOpen) panel.Show();
             Say(msgStarting);
@@ -381,6 +397,7 @@ namespace GlowUp.Onboarding
             frozen = photo;
             if (brighten != null) brighten.ShowVeil(false);
             ShowFrozen();
+            ShowCameraIcons(false);
             if (sampleBox != null)
             {
                 // the photo shown is a mirror of the one read (front camera): the box is turned the same way
