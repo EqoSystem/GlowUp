@@ -47,6 +47,10 @@ namespace GlowUp.Onboarding
             {
                 allergens.Changed += Refresh;
                 allergens.CustomAdded += t => { if (!OnboardingSession.CustomAllergens.Contains(t)) OnboardingSession.CustomAllergens.Add(t); };
+                // 2 Dec 2026 (owner): an allergen is picked from the ingredient database (no free typing), and an added one can be
+                // edited (the picker again) or removed. Removing changes only the user's list, never the database.
+                allergens.CustomRemoved += t => OnboardingSession.CustomAllergens.RemoveAll(c => string.Equals(c, t, System.StringComparison.OrdinalIgnoreCase));
+                allergens.UsePicker(OpenPicker, "Add allergen");
             }
             if (continueButton != null) continueButton.onClick.AddListener(OnContinue);
             if (findDermatologistButton != null) findDermatologistButton.onClick.AddListener(() => { try { Application.OpenURL(dermatologistUrl); } catch (System.Exception) { } });
@@ -72,6 +76,15 @@ namespace GlowUp.Onboarding
         }
 
         void OnDestroy() { ListsRepository.Changed -= ApplyLists; }
+
+        /// <summary>The searchable list of checked ingredients. <paramref name="editing"/> = the added item being replaced (null = add).</summary>
+        void OpenPicker(string editing)
+        {
+            if (allergens == null) return;
+            AllergenPicker.Open(allergens.transform, allergens.CustomInput, editing == null ? "Add allergen" : "Replace " + editing,
+                name => allergens.Has(name) && !string.Equals(name, editing, System.StringComparison.OrdinalIgnoreCase),
+                name => allergens.AddPicked(name, editing));
+        }
 
         void ApplyLists()
         {

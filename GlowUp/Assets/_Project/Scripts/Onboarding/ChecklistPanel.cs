@@ -127,7 +127,13 @@ namespace GlowUp.Onboarding
             Build();
             var set = new HashSet<string>(values ?? new string[0], StringComparer.OrdinalIgnoreCase);
             suppress = true;
-            foreach (var v in set) if (!labels.Values.Contains(v, StringComparer.OrdinalIgnoreCase)) kept.Add(AddRow(v, true, rows.Count, animate: false));
+            foreach (var v in set)
+                if (!labels.Values.Contains(v, StringComparer.OrdinalIgnoreCase))
+                {
+                    Toggle added = AddRow(v, true, rows.Count, animate: false);
+                    kept.Add(added);
+                    if (picking) Decorate(added);          // a saved item (also an old typed one such as "Hotdog") can be edited or removed
+                }
             foreach (var kv in labels) if (IsOption(kv.Key)) kv.Key.SetIsOnWithoutNotify(set.Contains(kv.Value));
             if (noneRow != null) noneRow.SetIsOnWithoutNotify(false);
             suppress = false;
@@ -244,5 +250,146 @@ namespace GlowUp.Onboarding
         }
 
         void Say(string m) { if (feedbackText != null) feedbackText.text = m; }
+
+        // ---------------------------------------------------------------------------------------
+        //  2 Dec 2026 (owner, Step 4 only): items come from a picker of the ingredient database instead of a text box.
+        //  Step 2 does not call any of this, so its typed "Not listed? Add it here" stays as it was.
+        // ---------------------------------------------------------------------------------------
+        bool picking;
+        Action<string> openPicker;          // null = add a new item; a label = replace that item
+        [SerializeField] private string msgPickedDuplicate = "That one is already in your list.";
+
+        /// <summary>The user took an item off their list (the Remove X of an added item).</summary>
+        public event Action<string> CustomRemoved;
+
+        /// <summary>The scene's text box (the picker copies its look for its search field).</summary>
+        public TMP_InputField CustomInput => customInput;
+
+        /// <summary>
+        /// Switches the list to picking: the text box goes, the Add button fills its row and opens <paramref name="open"/> instead, and every
+        /// added item (also one saved before, such as a word typed in an older version) gets Edit and Remove buttons.
+        /// </summary>
+        public void UsePicker(Action<string> open, string addWords)
+        {
+            picking = true; openPicker = open;
+            if (addButton != null)
+            {
+                addButton.onClick.RemoveAllListeners();
+                addButton.onClick.AddListener(() => openPicker?.Invoke(null));
+                var words = addButton.GetComponentInChildren<TextMeshProUGUI>(true);
+                if (words != null) { words.text = addWords; words.enableWordWrapping = false; }
+                // the button takes the whole row of the text box (from the box's left edge to its own right edge)
+                if (customInput != null && addButton.transform is RectTransform art && customInput.transform is RectTransform irt
+                    && Mathf.Approximately(art.anchorMin.x, 1f) && Mathf.Approximately(art.anchorMax.x, 1f))
+                {
+                    float left = irt.offsetMin.x, right = art.anchoredPosition.x, bottom = art.anchoredPosition.y, height = art.sizeDelta.y;
+                    art.anchorMin = new Vector2(0f, art.anchorMin.y); art.anchorMax = new Vector2(1f, art.anchorMax.y); art.pivot = new Vector2(0.5f, 0f);
+                    art.offsetMin = new Vector2(left, bottom); art.offsetMax = new Vector2(right, bottom + height);
+                }
+            }
+            if (customInput != null) customInput.gameObject.SetActive(false);
+            foreach (Toggle t in kept) Decorate(t);
+        }
+
+        /// <summary>True when the list already has this item (any row, ticked or not).</summary>
+        public bool Has(string text) => !string.IsNullOrWhiteSpace(text) && labels.Values.Contains(text.Trim(), StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>
+        /// Adds a picked item, ticked (it replaces "No known allergens"). One that is already listed is ticked instead of added twice.
+        /// With <paramref name="replacing"/>, that added item becomes the picked one (Edit).
+        /// </summary>
+        public void AddPicked(string text, string replacing = null)
+        {
+            Build();
+            text = (text ?? "").Trim();
+            if (text.Length == 0) return;
+            Toggle old = replacing != null ? kept.FirstOrDefault(t => labels.TryGetValue(t, out string l) && string.Equals(l, replacing, StringComparison.OrdinalIgnoreCase)) : null;
+            Toggle existing = labels.FirstOrDefault(kv => string.Equals(kv.Value, text, StringComparison.OrdinalIgnoreCase)).Key;
+            suppress = true;
+            if (existing != null && existing != old)
+            {
+                existing.SetIsOnWithoutNotify(true);
+                if (old != null) RemoveRow(old);
+                Say(msgPickedDuplicate);
+            }
+            else if (old != null)
+            {
+                string was = labels[old];
+                labels[old] = text; old.gameObject.name = "Option_" + text;
+                var label = LabelOf(old); if (label != null) label.text = text;
+                old.SetIsOnWithoutNotify(true);
+                CustomRemoved?.Invoke(was);
+                Say("");
+            }
+            else
+            {
+                Toggle t = AddRow(text, true, rows.Count);
+                kept.Add(t);
+                if (picking) Decorate(t);
+                Say("");
+            }
+            if (noneRow != null) noneRow.SetIsOnWithoutNotify(false);          // an added item replaces "none"
+            suppress = false;
+            SyncApplyAll();
+            Changed?.Invoke();
+        }
+
+        void RemoveRow(Toggle t)
+        {
+            if (t == null || !labels.TryGetValue(t, out string text)) return;
+            rows.Remove(t); labels.Remove(t); kept.Remove(t);
+            Destroy(t.gameObject);
+            CustomRemoved?.Invoke(text);
+        }
+
+        /// <summary>Takes an added item off the list (only from the user's list: the ingredient database is not touched).</summary>
+        public void RemoveCustom(string text)
+        {
+            Toggle t = kept.FirstOrDefault(k => labels.TryGetValue(k, out string l) && string.Equals(l, text, StringComparison.OrdinalIgnoreCase));
+            if (t == null) return;
+            RemoveRow(t);
+            SyncApplyAll();
+            Changed?.Invoke();
+        }
+
+        static TextMeshProUGUI LabelOf(Toggle t) => t.GetComponentsInChildren<TextMeshProUGUI>(true).FirstOrDefault(l => l.transform.parent == null || l.transform.parent.name != "RowActions");
+
+        /// <summary>The Edit and Remove (X) buttons at the right of an added item. The label leaves room for them.</summary>
+        void Decorate(Toggle t)
+        {
+            if (t == null || t.transform.Find("RowActions") != null) return;
+            var label = LabelOf(t);
+            var rowRt = (RectTransform)t.transform;
+            float size = Mathf.Clamp(rowRt.rect.height > 1f ? rowRt.rect.height - 16f : 96f, 88f, 120f);
+            var actions = new GameObject("RowActions", typeof(RectTransform)).GetComponent<RectTransform>();
+            actions.SetParent(t.transform, false);
+            actions.anchorMin = new Vector2(1f, 0.5f); actions.anchorMax = new Vector2(1f, 0.5f); actions.pivot = new Vector2(1f, 0.5f);
+            actions.sizeDelta = new Vector2(size * 2f + 12f, size); actions.anchoredPosition = new Vector2(-12f, 0f);
+            var lay = actions.gameObject.AddComponent<HorizontalLayoutGroup>();
+            lay.spacing = 12; lay.childControlWidth = lay.childControlHeight = true; lay.childForceExpandWidth = lay.childForceExpandHeight = true;
+            Color ink = label != null ? label.color : Color.black;
+            SmallButton(actions, "EditButton", "Edit", 28, ink, label, () => { if (labels.TryGetValue(t, out string l)) openPicker?.Invoke(l); });
+            SmallButton(actions, "RemoveButton", "×", 56, ink, label, () => { if (labels.TryGetValue(t, out string l)) RemoveCustom(l); });
+            if (label != null && label.rectTransform.anchorMax.x > 0.99f)
+                label.rectTransform.offsetMax = new Vector2(label.rectTransform.offsetMax.x - (size * 2f + 24f), label.rectTransform.offsetMax.y);
+            if (label != null) { label.enableWordWrapping = false; label.overflowMode = TextOverflowModes.Ellipsis; }
+        }
+
+        static void SmallButton(Transform parent, string name, string words, float fontSize, Color ink, TextMeshProUGUI fontFrom, Action run)
+        {
+            var go = new GameObject(name, typeof(RectTransform), typeof(Image), typeof(Button));
+            go.transform.SetParent(parent, false);
+            var back = go.GetComponent<Image>();
+            back.color = new Color(ink.r, ink.g, ink.b, 0.08f);
+            var b = go.GetComponent<Button>();
+            b.targetGraphic = back;
+            b.onClick.AddListener(() => run());
+            var text = new GameObject("Label", typeof(RectTransform), typeof(TextMeshProUGUI)).GetComponent<TextMeshProUGUI>();
+            text.transform.SetParent(go.transform, false);
+            var rt = text.rectTransform; rt.anchorMin = Vector2.zero; rt.anchorMax = Vector2.one; rt.offsetMin = rt.offsetMax = Vector2.zero;
+            if (fontFrom != null) text.font = fontFrom.font;
+            text.text = words; text.fontSize = fontSize; text.color = ink; text.alignment = TextAlignmentOptions.Center;
+            text.enableWordWrapping = false; text.raycastTarget = false;
+        }
     }
 }

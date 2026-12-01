@@ -142,6 +142,7 @@ namespace GlowUp.Onboarding
             // the back key that only puts the keyboard away must not also turn the page
             if (TouchScreenKeyboard.visible) keyboardSeenAt = Time.unscaledTime;
             if (!phoneBackKeyGoesBack || !Input.GetKeyDown(KeyCode.Escape) || Time.unscaledTime - keyboardSeenAt < 0.4f || Locked) return;
+            if (AllergenPicker.BlocksBackKey) return;                                                              // Back closes the allergen picker only (Step 4)
 
             if (confirm != null && confirm.IsOpen) { confirm.Close(); return; }                                   // the same as Stay
             if (calendar != null && calendar.IsOpen) { calendar.Close(); return; }
