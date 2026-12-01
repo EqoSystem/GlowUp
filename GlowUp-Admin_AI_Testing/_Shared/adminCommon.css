@@ -2524,7 +2524,12 @@ body:not(.layout-editing) .board.two-sides > .panel[data-side="side"] { grid-col
 .origin-chip.origin-detected { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 45%, var(--border)); }
 .origin-chip.origin-review { color: var(--warn); border-color: var(--warn); font-weight: 600; }
 .origin-chip.origin-verified { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 45%, var(--border)); }
-.origin-chip .text-link { font-size: inherit; min-height: calc(24 * var(--u)); }
+/* 2 Dec 2026 (owner: the "Detected" chip and its check overlapped): "Mark checked" had the browser's default button box, which cut
+   into the pill's rounded end, and the chip sat on the box below it. Now the link is plain text inside the pill, with room around it. */
+.origin-chip { padding: calc(3 * var(--u)) calc(10 * var(--u)); line-height: 1.35; row-gap: calc(2 * var(--u)); }
+.origin-chip .text-link { font: inherit; font-weight: 600; color: inherit; background: none; border: 0; border-radius: 999px; padding: 0 calc(4 * var(--u)); margin: 0 calc(-2 * var(--u)) 0 0; min-height: calc(24 * var(--u)); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+.origin-chip .text-link:focus-visible { outline: 2px solid currentColor; outline-offset: 1px; }
+.field .label-row:has(.origin-chip) { margin-bottom: calc(6 * var(--u)); }
 .label-row:has(.origin-chip) { display: flex; flex-wrap: wrap; align-items: center; gap: calc(6 * var(--u)); }
 .qf-route { font-weight: 600; }
 .qf-route-strong { color: var(--ok); }
