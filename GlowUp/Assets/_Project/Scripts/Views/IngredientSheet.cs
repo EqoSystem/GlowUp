@@ -65,8 +65,11 @@ namespace GlowUp.Views
             panel.Show();                                     // activates the pop-up (and this component with it)
             Hook();
 
-            foreach (var r in rows) if (r != null) Destroy(r);
+            // 2 Dec 2026: the old rows leave the layout at once (Destroy only happens at the end of the frame, so for one frame the
+            // old and the new rows were both in the list: it flickered, looked doubled, and the scroll position was worked out wrong)
+            foreach (var r in rows) if (r != null) { r.SetActive(false); Destroy(r); }
             rows.Clear();
+            sections.Clear();
 
             int Rank(IngredientFinding f) => f.level == "harmful" ? 0 : f.level == "caution" ? 1 : f.level == "unknown" ? 3 : 2;
             var ordered = (record.findings ?? new List<IngredientFinding>())
@@ -86,6 +89,9 @@ namespace GlowUp.Views
                         shown.description = (mayContainNote + " " + (shown.description ?? "")).Trim();
                     row.Bind(shown, details);
                     rows.Add(row.gameObject);
+                    // one ingredient's details open at a time (2 Dec 2026, owner): opening one closes the one that was open
+                    ExpandableSection section = row.GetComponentInChildren<ExpandableSection>(true);
+                    if (section != null) { sections.Add(section); section.Changed += open => { if (open) CloseOthers(section); }; }
                 }
 
             int flagged = ordered.Count(f => f.level == "harmful" || f.level == "caution");
@@ -93,6 +99,37 @@ namespace GlowUp.Views
             if (titleText != null) titleText.text = string.Format(titleFormat, record.Title);
             if (subtitleText != null) subtitleText.text = string.Format(subtitleFormat, ordered.Count, flagged);
             if (scroll != null) { Canvas.ForceUpdateCanvases(); scroll.verticalNormalizedPosition = 1f; }
+        }
+
+        readonly List<ExpandableSection> sections = new List<ExpandableSection>();
+
+        /// <summary>
+        /// Closes every other open ingredient. One ABOVE the tapped card closes at once and the list moves up by the same height, so the
+        /// tapped card stays still under the finger; one below it closes with the usual slide (nothing above the finger moves).
+        /// </summary>
+        void CloseOthers(ExpandableSection opened)
+        {
+            int at = OrderOf(opened);
+            foreach (ExpandableSection other in sections)
+            {
+                if (other == null || other == opened || !other.IsOpen) continue;
+                if (OrderOf(other) < at && listContent != null)
+                {
+                    float height = other.OpenHeight;
+                    other.SetOpen(false, true);
+                    LayoutRebuilder.ForceRebuildLayoutImmediate(listContent);
+                    Vector2 p = listContent.anchoredPosition;
+                    listContent.anchoredPosition = new Vector2(p.x, Mathf.Max(0f, p.y - height));
+                }
+                else other.SetOpen(false);
+            }
+        }
+
+        int OrderOf(ExpandableSection section)
+        {
+            Transform t = section.transform;
+            while (t != null && t.parent != listContent) t = t.parent;
+            return t != null ? t.GetSiblingIndex() : 0;
         }
 
         /// <summary>
