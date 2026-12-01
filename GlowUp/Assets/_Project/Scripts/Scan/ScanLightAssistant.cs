@@ -56,8 +56,14 @@ namespace GlowUp.Scan
         [SerializeField] private float messageSeconds = 4.5f;
         [Tooltip("A light the user switched on is put back this many seconds after the camera came back on")]
         [SerializeField] private float putBackAfterSeconds = 0.5f;
+        [Tooltip("Tries to put the user's light back after the camera came on. The camera's own session is sometimes not ready "
+               + "for the light at the first try; only the last failed try shows the 'cannot' message.")]
+        [SerializeField] private int putBackAttempts = 6;
+        [Tooltip("Seconds between those tries")]
+        [SerializeField] private float putBackRetrySeconds = 0.5f;
 
-        float darkFor, playingFor, messageFor = -1f;
+        float darkFor, playingFor, messageFor = -1f, nextPutBackAt;
+        int putBackTries;
         bool asked, putBackTried, painted, paintedOn;
         int choice;         // what the USER chose in this visit: 0 = nothing yet, 1 = on, -1 = off. A choice wins over the automatic light.
 
@@ -88,12 +94,15 @@ namespace GlowUp.Scan
         {
             if (!paused) return;
             Flashlight.TrySet(false, out _);            // the app goes to the background: the light goes off
-            putBackTried = false; playingFor = 0f;      // back in the app, a light the user chose comes back with the camera
+            ResetPutBack(); playingFor = 0f;            // back in the app, a light the user chose comes back with the camera
             PaintIcon();
         }
 
-        // Android gives the light to the camera when the app's camera opens: a light that was on before went out
-        void OnCameraStarted(bool ok, string message) { if (ok) { Flashlight.CameraStarted(); playingFor = 0f; putBackTried = false; } }
+        // Android gives the light to the camera when the app's camera opens ("Tap to Scan"): a light that was on before
+        // went out. The user's "on" is then put back through the camera (Update).
+        void OnCameraStarted(bool ok, string message) { if (ok) { Flashlight.CameraStarted(); playingFor = 0f; ResetPutBack(); } }
+
+        void ResetPutBack() { putBackTried = false; putBackTries = 0; nextPutBackAt = putBackAfterSeconds; }
 
         /// <summary>The user used the button (or answered the question): that choice holds for the rest of this visit.</summary>
         void Choose(bool on)
@@ -114,11 +123,19 @@ namespace GlowUp.Scan
                 return;
             }
             bool playing = cameraFeed != null && cameraFeed.IsPlaying;
-            if (!playing) { playingFor = 0f; putBackTried = false; darkFor = 0f; return; }
+            if (!playing) { playingFor = 0f; ResetPutBack(); darkFor = 0f; return; }
             playingFor += Time.unscaledDeltaTime;
 
-            // the user's own "on" is put back when the camera is back (the scan was paused, started over, or the app was away)
-            if (choice == 1 && !Flashlight.IsOn && !putBackTried && playingFor >= putBackAfterSeconds) { putBackTried = true; Switch(true); return; }
+            // the user's own "on" is put back when the camera is on (Tap to Scan, the scan was paused or started over, or the
+            // app was away). Tried again a few times: one early try could find the camera not ready and leave the light off.
+            if (choice == 1 && !Flashlight.IsOn && !putBackTried && playingFor >= nextPutBackAt)
+            {
+                putBackTries++;
+                bool last = putBackTries >= Mathf.Max(1, putBackAttempts);
+                if (Switch(true, !last) || last) putBackTried = true;
+                else nextPutBackAt = playingFor + Mathf.Max(0.1f, putBackRetrySeconds);
+                return;
+            }
 
             // the automatic help in the dark: never against the user's own choice
             if (choice != 0 || Flashlight.IsOn || !Flashlight.Available || !UiPreferences.AutoFlashlight || (asked && askOnlyOnce)) { darkFor = 0f; return; }
@@ -131,18 +148,20 @@ namespace GlowUp.Scan
             prompt.SetActive(true);
         }
 
-        void Switch(bool on)
+        /// <summary>Switches the light. `quiet` = a refusal is not shown (a try that will be repeated). True when the phone took it.</summary>
+        bool Switch(bool on, bool quiet = false)
         {
             bool done = Flashlight.TrySet(on, out _);
             PaintIcon();
-            if (done || !on) return;                    // switching off never needs a message
+            if (done || !on || quiet) return done;      // switching off never needs a message
             // the phone refused: say so in one sentence, and help with a bright screen instead
             UiPreferences.ScanBrightScreen = true;
-            if (prompt == null) return;
+            if (prompt == null) return false;
             if (promptText != null) promptText.text = cannotMessage;
             SetAnswerButtons(false);
             prompt.SetActive(true);
             messageFor = messageSeconds;
+            return false;
         }
 
         void HidePrompt() { messageFor = -1f; if (prompt != null) prompt.SetActive(false); }

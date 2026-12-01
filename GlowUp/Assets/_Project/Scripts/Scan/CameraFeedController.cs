@@ -242,6 +242,8 @@ namespace GlowUp.Scan
                 restarts++;
                 { }
                 cam.Stop();
+                // the light went out with the camera: said, so a light the user switched on is put back (ScanLightAssistant)
+                GlowUp.Common.Flashlight.CameraStopped();
                 yield return new WaitForSecondsRealtime(0.4f);
                 if (cam == null) yield break;
                 cam.Play();
