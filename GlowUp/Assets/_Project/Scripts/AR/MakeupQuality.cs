@@ -21,8 +21,15 @@ namespace GlowUp.AR
     {
         public const int Face = 0, Cheeks = 1, Eyes = 2, Lips = 3, Brows = 4;
 
-        // opacity at full strength: face and cheeks blend, eyes / lips / brows read as solid product
-        static readonly float[] Solid = { 0.40f, 0.62f, 0.75f, 0.90f, 0.80f };
+        // opacity at full strength: face and cheeks blend, eyes / lips / brows read as solid product.
+        // 1 Dec 2026 (owner QA #2: "the applied make-up is not very visible"): face 0.40 -> 0.45 and cheeks 0.62 -> 0.70, with the
+        // slider starting at 0.8 (StartStrength). At the old start a foundation or skin tint moved the skin only 0.24 of the way to its
+        // shade; now 0.36. The face is capped at 0.45: from 0.50 on, a lighter foundation on Dark skin ends further from its shade than
+        // bare skin (the tint's lightening cap bends the hue; ArShadeAccuracyTests). The slider still goes lower.
+        static readonly float[] Solid = { 0.45f, 0.70f, 0.75f, 0.90f, 0.80f };
+
+        /// <summary>The least strength the slider starts at (a scene may hold an older, lower value: the higher of the two is used).</summary>
+        public const float StartStrength = 0.8f;
         // how much of the shade itself lies over the tint (the tint can only double the skin's colour)
         static readonly float[] PigmentShare = { 0.06f, 0.14f, 0.28f, 0.32f, 0.30f };
 

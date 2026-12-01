@@ -37,6 +37,11 @@ namespace GlowUp.AR
         [Range(0f, 40f)] [SerializeField] private float quickness = 8f;
         [Tooltip("Seconds a lost face stays on screen while it fades out")]
         [Range(0.05f, 1.5f)] [SerializeField] private float fadeSeconds = 0.35f;
+        [Tooltip("A late or missed answer of the face finder (normal on a busy phone) keeps the make-up where it was this long before it fades. "
+               + "Before 1 Dec 2026 an answer older than 120 ms switched the make-up off at once, which made it blink (owner QA #2).")]
+        [Range(0.05f, 1.5f)] [SerializeField] private float holdLostSeconds = 0.35f;
+        [Tooltip("Points older than this (ms) are held still: moving them on by their speed would make them drift off the face")]
+        [Range(40f, 400f)] [SerializeField] private float predictUpToMs = 160f;
         [Tooltip("A face narrower than this share of the view counts as too far away")]
         [Range(0.05f, 0.5f)] [SerializeField] private float smallestFace = 0.18f;
 
@@ -208,7 +213,7 @@ namespace GlowUp.AR
             pace.SetAdaptiveEnabled(adaptiveQualityEnabled);
             if (resolutionPreset >= 0) pace.SetManualIndex(resolutionPreset);
             running = true; prepared = false; failed = false; haveFace = false; everSeen = false;
-            presence = 0f; lostFor = 0f; tooSmallFor = 0f; darkFor = 0f; nextLook = 0f; lastSaid = "";
+            presence = 0f; lostFor = 0f; tooSmallFor = 0f; darkFor = 0f; nextLook = 0f; lastSaid = ""; noFaceSince = -1f;
             lastSubmittedFrame = 0; lastObservedFrame = 0; submittedFrameTimestamp = resultFrameTimestamp = 0f;
             lastInferenceMilliseconds = meshUpdateMilliseconds = 0f; havePreviousFiltered = false;
             frameTimeAverage = 0f; slowBudgetSeconds = fastBudgetSeconds = 0f; adaptiveFrameSkip = 0; adaptiveReduceHighlights = false;
@@ -269,7 +274,7 @@ namespace GlowUp.AR
                 resultFrameTimestamp = submittedFrameTimestamp;
                 pace.Report(reader.LastMilliseconds);
                 if (GuidedFaceShapes.IsFace(answer)) OnFace(answer, now);
-                else OnNoFace();
+                else OnNoFace(now);
             }
             bool readerBusy = reader.Busy;
             if (readerBusy)
@@ -294,19 +299,18 @@ namespace GlowUp.AR
                 MeasureRoom();
             }
 
-            if (haveFace && LandmarkAgeMs > 120f)
-            {
-                haveFace = false;
-                presence = 0f;
-                makeup.Presence = 0f;
-            }
+            // no new answer for a while (the finder is slow, or busy): the face is HELD where it was and only let go after
+            // holdLostSeconds; it then fades over fadeSeconds. A late answer is normal, so it never switches the make-up off at once.
+            if (haveFace && LandmarkAgeMs > holdLostSeconds * 1000f) haveFace = false;
 
             // Prediction advances the filtered result from its source camera frame to the currently displayed frame.
             if (haveFace)
             {
                 Vector3[] target = filter.Values;
-                // age of the camera frame the points came from + about one display frame; the One Euro filter's own lag is covered by a higher beta
-                float predictionTime = predictionEnabled ? Mathf.Clamp(LandmarkAgeMs * 0.001f + 0.016f, 0f, 0.16f) : 0f;
+                // age of the camera frame the points came from + about one display frame; the One Euro filter's own lag is covered by a higher beta.
+                // Points that are too old are held still instead (moving them on by an old speed makes the make-up slide off the face).
+                bool fresh = LandmarkAgeMs <= predictUpToMs;
+                float predictionTime = predictionEnabled && fresh ? Mathf.Clamp(LandmarkAgeMs * 0.001f + 0.016f, 0f, 0.16f) : 0f;
                 for (int i = 0; i < Points; i++)
                 {
                     Vector3 delta = velocity[i] * predictionTime;
@@ -409,7 +413,7 @@ namespace GlowUp.AR
         {
             // too far away: a tiny face is followed badly, so the user is asked to come closer
             float width = Mathf.Abs(answer[GuidedFaceShapes.FaceSideOne * 3] - answer[GuidedFaceShapes.FaceSideTwo * 3]);
-            if (width < smallestFace) { tooSmallFor += Mathf.Max(0.01f, now - lastAnswerAt); lastAnswerAt = now; OnNoFace(); return; }
+            if (width < smallestFace) { tooSmallFor += Mathf.Max(0.01f, now - lastAnswerAt); lastAnswerAt = now; OnNoFace(now); return; }
             tooSmallFor = 0f;
 
             for (int i = 0; i < Points; i++) raw[i] = new Vector3(answer[i * 3], answer[i * 3 + 1], 0f);
@@ -434,13 +438,21 @@ namespace GlowUp.AR
             Array.Copy(filter.Values, previousFiltered, Points);
             havePreviousFiltered = true;
             if (!haveFace && presence <= 0.001f) Array.Copy(filter.Values, shown, Points);      // a face that comes back starts where it is, not where it was
-            haveFace = true; everSeen = true; lostFor = 0f;
+            haveFace = true; everSeen = true; lostFor = 0f; noFaceSince = -1f;
             lastAnswerAt = now;
         }
 
-        void OnNoFace()
+        float noFaceSince = -1f;      // when the finder first said "no face" in a row (-1 = it sees one)
+
+        /// <summary>
+        /// The finder saw no face in one picture. One miss (motion blur, a hand, a quick turn) keeps the face held, and the smoothing
+        /// keeps its state so the make-up glides back instead of jumping; only a miss that lasts holdLostSeconds lets the face go.
+        /// </summary>
+        void OnNoFace(float now)
         {
-            haveFace = false;
+            if (!haveFace) return;
+            if (noFaceSince < 0f) noFaceSince = now;
+            if (now - noFaceSince >= holdLostSeconds) { haveFace = false; noFaceSince = -1f; }
         }
 
         /// <summary>The smoothed points, in each layer's own coordinates (the view may be shown like a mirror).</summary>

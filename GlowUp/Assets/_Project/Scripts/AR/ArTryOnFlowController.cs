@@ -163,7 +163,7 @@ namespace GlowUp.AR
             if (intensitySlider != null)
             {
                 intensitySlider.minValue = 0f; intensitySlider.maxValue = 1f;
-                intensitySlider.SetValueWithoutNotify(startIntensity);
+                intensitySlider.SetValueWithoutNotify(Mathf.Max(startIntensity, MakeupQuality.StartStrength));
                 intensitySlider.onValueChanged.AddListener(_ => ApplyIntensity());
             }
             if (lessButton != null) lessButton.onClick.AddListener(() => { if (intensitySlider != null) intensitySlider.value = Mathf.Clamp01(intensitySlider.value - intensityStep); });
@@ -765,7 +765,7 @@ namespace GlowUp.AR
 
         void ApplyIntensity()
         {
-            float v = intensitySlider != null ? intensitySlider.value : startIntensity;
+            float v = intensitySlider != null ? intensitySlider.value : Mathf.Max(startIntensity, MakeupQuality.StartStrength);
             if (makeup != null) makeup.SetIntensity(v);
             if (intensityValueText != null) intensityValueText.text = Mathf.RoundToInt(v * 100f) + "%";
         }

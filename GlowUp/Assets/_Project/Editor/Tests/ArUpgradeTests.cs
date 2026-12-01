@@ -279,6 +279,17 @@ namespace GlowUp.EditorTools.Tests
             Assert.IsTrue(ShadeAdvisor.IsColourCosmetic(kind));
         }
 
+        // ---------------------------------------------------------------- visibility (owner QA #2, 1 Dec 2026)
+        [Test]
+        public void FoundationAndBlushAreClearlyVisibleAtTheStartingStrength()
+        {
+            float face = MakeupQuality.SolidOpacity(MakeupQuality.Face) * MakeupQuality.StartStrength;
+            float cheeks = MakeupQuality.SolidOpacity(MakeupQuality.Cheeks) * MakeupQuality.StartStrength;
+            Assert.GreaterOrEqual(face, 0.35f, "a foundation or skin tint moved the skin only 0.24 of the way before");
+            Assert.GreaterOrEqual(cheeks, 0.5f);
+            Assert.LessOrEqual(face, 0.6f, "still a tint over the skin, not a mask");
+        }
+
         // ---------------------------------------------------------------- scan result -> Try On (owner QA, 1 Dec 2026)
         [TestCase("Skin Tint", true)] [TestCase("Lipstick", true)] [TestCase("Brow", true)] [TestCase("Primer", true)]
         [TestCase("Nail Polish", false)] [TestCase("", false)] [TestCase("Makeup Remover", false)]
