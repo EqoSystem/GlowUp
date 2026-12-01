@@ -118,13 +118,9 @@ export function mountIngredientPicker(options) {
             x.setAttribute("aria-label", WORDS.remove(name));
             x.textContent = "×";
             x.addEventListener("click", () => remove(name));
-            const own = notes.get(sameKey(name));
-            const noteButton = make("button", "ing-pill-note" + (own ? " has" : ""));
-            noteButton.type = "button";
-            noteButton.textContent = "✎";
-            noteButton.setAttribute("aria-label", own ? WORDS.noteSet(own.caution || (own.percent !== null ? own.percent + "%" : "")) : WORDS.note);
-            noteButton.addEventListener("click", () => openNote(name));
-            pill.append(label, noteButton, x);
+            // 2 Dec 2026 (owner): no Caution note or Percentage per ingredient any more, so the pill has no note button. Notes saved
+            // before stay with the product (the list of notes is still read and written back unchanged).
+            pill.append(label, x);
             pills.appendChild(pill);
         });
     }

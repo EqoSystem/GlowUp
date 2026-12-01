@@ -303,13 +303,15 @@ export function insertPaste(kind, value, start, end, pasted, maxLength = 0) {
 
 
 
+// 2 Dec 2026 (owner): the Edit Ingredient panel shows ONE source link box, the Purpose's. The others are switched off (enabled:
+// false): their saved links stay in the database (a save only writes the boxes that are shown) and the general Reference links stay.
 export const SOURCE_LINK_FIELDS = [
     { key: "purpose", label: "Purpose", input: "ingredientPurposeInput", data: "purposeSourceUrl", enabled: true, finder: ["cosmile", "cosing"] },
-    { key: "description", label: "User-Friendly Definition", input: "ingredientDescInput", data: "definitionSourceUrl", enabled: true, finder: ["cosmile", "cosing", "cir", "cosmeticsinfo"] },
-    { key: "chemicalDescription", label: "What the chemical is", input: "ingredientChemInput", data: "chemicalSourceUrl", enabled: true, finder: ["pubchem", "cosing"] },
-    { key: "aliases", label: "Also Known As", input: "ingredientAliasesInput", data: "aliasesSourceUrl", enabled: true, finder: ["cosmile", "cosing", "pubchem", "incipedia"] },
-    { key: "cautionNote", label: "Caution Note", input: "ingredientCautionInput", data: "cautionSourceUrl", enabled: true, finder: ["cir", "cosing"] },
-    { key: "commonUses", label: "Commonly Used In", input: "ingredientUsesInput", data: "commonlyUsedInSourceUrl", enabled: true, finder: ["cosmile", "cosmeticsinfo"] }
+    { key: "description", label: "User-Friendly Definition", input: "ingredientDescInput", data: "definitionSourceUrl", enabled: false, finder: ["cosmile", "cosing", "cir", "cosmeticsinfo"] },
+    { key: "chemicalDescription", label: "What the chemical is", input: "ingredientChemInput", data: "chemicalSourceUrl", enabled: false, finder: ["pubchem", "cosing"] },
+    { key: "aliases", label: "Also Known As", input: "ingredientAliasesInput", data: "aliasesSourceUrl", enabled: false, finder: ["cosmile", "cosing", "pubchem", "incipedia"] },
+    { key: "cautionNote", label: "Caution Note", input: "ingredientCautionInput", data: "cautionSourceUrl", enabled: false, finder: ["cir", "cosing"] },
+    { key: "commonUses", label: "Commonly Used In", input: "ingredientUsesInput", data: "commonlyUsedInSourceUrl", enabled: false, finder: ["cosmile", "cosmeticsinfo"] }
 ];
 
 

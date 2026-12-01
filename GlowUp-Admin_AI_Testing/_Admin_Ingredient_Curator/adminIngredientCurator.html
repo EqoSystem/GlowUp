@@ -235,8 +235,7 @@
 
                             <div class="field full">
                                 <div class="label-row"><label for="ingredientPurposeInput">Purpose <span class="required" aria-hidden="true">*</span></label></div>
-                                <textarea id="ingredientPurposeInput" rows="1" class="limited one-line" spellcheck="true" placeholder="e.g., Helps prevent microbial growth and maintain product quality." aria-required="true" aria-describedby="ingredientPurposeHint"></textarea>
-                                <div class="hint-row"><p class="field-hint" id="ingredientPurposeHint">One line on what this ingredient does in a product.</p></div>
+                                <textarea id="ingredientPurposeInput" rows="1" class="limited one-line" spellcheck="true" placeholder="e.g., Helps prevent microbial growth and maintain product quality." aria-required="true"></textarea>
                                 <div class="field-sources" data-field-sources="purpose" hidden></div>
                             </div>
 
@@ -246,7 +245,8 @@
                                 <div class="field-sources" data-field-sources="description" hidden></div>
                             </div>
 
-                            <div class="field full">
+                            <!-- 2 Dec 2026 (owner): hidden from the panel; the box stays so a saved value is written back unchanged -->
+                            <div class="field full" hidden>
                                 <div class="label-row"><label for="ingredientChemInput">What the chemical is <span class="optional">(optional)</span></label></div>
                                 <textarea id="ingredientChemInput" rows="2" maxlength="600" placeholder="The technical description: what the substance is, for example a salt of hyaluronic acid."></textarea>
                                 <div class="field-sources" data-field-sources="chemicalDescription" hidden></div>
@@ -290,7 +290,7 @@
                                 <div class="label-row"><label for="ingredientMinAgeInput">Minimum Age</label></div>
                                 <input type="number" id="ingredientMinAgeInput" min="0" max="99" step="1" placeholder="0 = no age limit">
                             </div>
-                            <div class="field full" role="group" aria-labelledby="allergenLabel">
+                            <div class="field full" role="group" aria-labelledby="allergenLabel" hidden>
                                 <div class="label-row">
                                     <span class="label-text" id="allergenLabel">Allergen Family</span>
                                     <span class="label-actions"><span class="info-slot" data-info="A user who picked that allergen in the app is warned about this ingredient." data-info-label="About Allergen Family"></span><button type="button" class="icon-btn small list-edit" data-list-edit="allergens" aria-label="Edit the allergen families list"><i data-icon="edit"></i></button></span>
@@ -307,19 +307,19 @@
                                 <summary>Good for skin types (optional, typed by an admin with a source)</summary>
                                 <div class="fit-list chips" id="skinTypesFitGood"></div>
                             </details>
-                            <div class="field full">
+                            <div class="field full" hidden>
                                 <div class="label-row"><label for="ingredientCautionInput">Caution Note</label></div>
                                 <textarea id="ingredientCautionInput" rows="1" class="limited one-line" spellcheck="true" maxlength="160" placeholder="e.g., can clog pores" aria-describedby="ingredientCautionHint"></textarea>
                                 <div class="hint-row"><p class="field-hint" id="ingredientCautionHint">Finish the sentence "It ...". The app shows it when the ingredient is flagged, for example: "May not suit Oily skin: it can clog pores."</p></div>
                                 <div class="field-sources" data-field-sources="cautionNote" hidden></div>
                             </div>
-                            <div class="field full">
+                            <div class="field full" hidden>
                                 <div class="label-row"><label for="ingredientUsesInput">Commonly Used In</label></div>
                                 <textarea id="ingredientUsesInput" rows="1" class="limited one-line" spellcheck="true" maxlength="160" placeholder="e.g., serums, moisturisers, toners"></textarea>
                                 <div class="field-sources" data-field-sources="commonUses" hidden></div>
                             </div>
 
-                            <div class="field full" role="group" aria-labelledby="highlightsLabel">
+                            <div class="field full" role="group" aria-labelledby="highlightsLabel" hidden>
                                 <div class="label-row">
                                     <span class="label-text" id="highlightsLabel">Highlights</span>
                                     <span class="label-actions"><button type="button" class="icon-btn small list-edit" data-list-edit="highlights" aria-label="Edit the highlights list"><i data-icon="edit"></i></button></span>
