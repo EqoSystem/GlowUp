@@ -128,8 +128,105 @@ namespace GlowUp.Onboarding
         void ShowCameraIcons(bool live)
         {
             if (flipButton != null) flipButton.gameObject.SetActive(live);
-            if (brighten != null) brighten.ShowButton(live);
+            // the sun on the front camera works the phone's screen; where that cannot be done (the Editor) it is hidden on the front camera
+            if (brighten != null) brighten.ShowButton(live && (ScreenLightWorks || !FrontWanted));
             if (!live && lightButton != null) lightButton.gameObject.SetActive(false);
+            Transform focus = FocusHost;
+            if (focus != null) focus.gameObject.SetActive(live);       // the padlock and its note: its own script shows it only when the camera can lock focus
+        }
+
+        // ---------------------------------------------------------------------------------------
+        //  2 Dec 2026 (owner): the camera icons in one column on the right, and the sun lights the face with the SCREEN
+        // ---------------------------------------------------------------------------------------
+        [Header("2 Dec 2026: camera icons in one column on the right")]
+        [Tooltip("Space between two icons of the column (pixels of the canvas)")]
+        [SerializeField] private float iconGap = 20f;
+        [Tooltip("Space between the column and the top and right edges of the camera picture")]
+        [SerializeField] private float iconMargin = 24f;
+
+        bool screenLit;
+        bool photoFront;                // the photo on screen came from the front camera                 // the phone's screen is turned up for the front camera
+        float screenLevelBefore = -1f;  // iPhone only: the level to put back (Android hands the brightness back to the phone)
+        Transform focusHost;
+
+        bool FrontWanted => cameraFeed != null && cameraFeed.WantsFrontCamera;
+        static bool ScreenLightWorks => Application.platform == RuntimePlatform.Android || Application.platform == RuntimePlatform.IPhonePlayer;
+        Transform FocusHost
+        {
+            get
+            {
+                if (focusHost == null && cameraFeed != null && cameraFeed.Viewport != null) focusHost = cameraFeed.Viewport.Find("FocusAssistant");
+                return focusHost;
+            }
+        }
+
+        /// <summary>
+        /// Top to bottom on the right of the camera picture: sun, switch camera, flashlight, padlock (the order of how often each is
+        /// used; the sun and the switch stay in the same place on both cameras). Hidden icons leave no gap. Same size and spacing.
+        /// </summary>
+        void LayoutCameraIcons()
+        {
+            RectTransform sun = brighten != null ? brighten.ButtonRect : null;
+            RectTransform lockRect = FocusHost != null ? FocusHost.Find("FocusLockButton") as RectTransform : null;
+            RectTransform[] column = { sun, flipButton != null ? flipButton.transform as RectTransform : null, lightButton != null ? lightButton.transform as RectTransform : null, lockRect };
+            float y = -iconMargin;
+            foreach (RectTransform icon in column)
+            {
+                if (icon == null || !icon.gameObject.activeInHierarchy) continue;
+                Vector2 size = icon.rect.size.sqrMagnitude > 1f ? icon.rect.size : new Vector2(92f, 92f);
+                icon.anchorMin = icon.anchorMax = icon.pivot = new Vector2(1f, 1f);
+                icon.sizeDelta = size;
+                Vector2 at = new Vector2(-iconMargin, y);
+                if (icon.anchoredPosition != at) icon.anchoredPosition = at;
+                y -= size.y + iconGap;
+            }
+        }
+
+        void LateUpdate() { if (panel == null || panel.IsOpen) LayoutCameraIcons(); }
+
+        /// <summary>
+        /// Front camera with the sun on: this app's window goes to full brightness, so the screen lights the face. No white veil and no
+        /// brightened copy of the photo (they would change the colours the skin tone is read from). The phone's own brightness comes
+        /// back when the sun is switched off, on the back camera, after the photo, when Find My Tone closes or the app is left.
+        /// </summary>
+        void UpdateScreenLight()
+        {
+            bool want = ScreenLightWorks && brighten != null && brighten.On && FrontWanted && !ShowingResult && isActiveAndEnabled
+                        && (panel == null || panel.IsOpen) && Application.isFocused;
+            if (want == screenLit) return;
+            screenLit = want;
+            if (want)
+            {
+#if UNITY_IOS && !UNITY_EDITOR
+                screenLevelBefore = ScreenBrightnessBoost.ReadPhoneBrightness();
+#endif
+                ScreenBrightnessBoost.SetWindowBrightness(1f);
+            }
+            else
+            {
+                ScreenBrightnessBoost.SetWindowBrightness(-1f);       // Android: the phone (and its automatic brightness) is in charge again
+#if UNITY_IOS && !UNITY_EDITOR
+                if (screenLevelBefore >= 0f) Screen.brightness = screenLevelBefore;
+#endif
+                screenLevelBefore = -1f;
+            }
+        }
+
+        /// <summary>The white veil over the live picture: only for the back camera (the front camera has the screen light instead).</summary>
+        void RefreshVeil()
+        {
+            if (brighten != null) brighten.ShowVeil(!ShowingResult && !FrontWanted);
+        }
+
+        void OnDisable() { if (screenLit) ForceScreenOff(); }
+        void OnApplicationFocus(bool focused) { if (!focused) { if (screenLit) ForceScreenOff(); } else UpdateScreenLight(); }
+        void ForceScreenOff()
+        {
+            ScreenBrightnessBoost.SetWindowBrightness(-1f);
+#if UNITY_IOS && !UNITY_EDITOR
+            if (screenLevelBefore >= 0f) Screen.brightness = screenLevelBefore;
+#endif
+            screenLevelBefore = -1f; screenLit = false;
         }
 
         void OnDestroy()
@@ -157,8 +254,9 @@ namespace GlowUp.Onboarding
             ClearResult();
             cameraReady = false;
             ShowCameraIcons(true);
-            if (brighten != null) brighten.ShowVeil(true);
+            RefreshVeil();
             if (panel != null && !panel.IsOpen) panel.Show();
+            UpdateScreenLight();
             Say(msgStarting);
             SetWords();
             // the face finder loads its model while the user gets ready for the photo
@@ -173,6 +271,7 @@ namespace GlowUp.Onboarding
             bool back = cameraFeed != null && !cameraFeed.IsFrontCamera;
             Say(ok ? (back ? msgBackCamera : msgGuide) : (string.IsNullOrEmpty(message) ? msgNoCamera : message));
             if (lightButton != null) lightButton.gameObject.SetActive(ok && back && Flashlight.Available);
+            ShowCameraIcons(true); RefreshVeil(); UpdateScreenLight();
             nextLightCheck = Time.unscaledTime + 1f;
             SetWords();
         }
@@ -184,6 +283,7 @@ namespace GlowUp.Onboarding
             if (lightButton != null) lightButton.gameObject.SetActive(false);
             Say(msgStarting);
             cameraFeed.UseFront(!cameraFeed.WantsFrontCamera);
+            ShowCameraIcons(true); RefreshVeil(); UpdateScreenLight();      // the screen light is for the front camera only
         }
 
         void SetLight(bool on, bool quiet)
@@ -322,6 +422,7 @@ namespace GlowUp.Onboarding
         {
             if (reading) return;
             if (cameraFeed == null || !cameraFeed.IsPlaying) { Say(msgNoCamera); return; }
+            photoFront = cameraFeed.IsFrontCamera;
             Texture2D photo = cameraFeed.CaptureUpright(cameraFeed.Viewport, 720);
             if (photo == null) { Say(msgNoCamera); return; }
             StartCoroutine(ReadPhoto(photo));
@@ -454,6 +555,7 @@ namespace GlowUp.Onboarding
             if (brighten != null) brighten.ShowVeil(false);
             ShowFrozen();
             ShowCameraIcons(false);
+            UpdateScreenLight();                       // the photo is taken: the phone's own brightness is back
             // the guide shows at once, in the middle of the area that was read; dragging it reads the spot inside it
             {
                 float gx = (boxLeft + boxRight) / 2f, gy = (boxBottom2 + boxTop) / 2f;
@@ -501,14 +603,15 @@ namespace GlowUp.Onboarding
         {
             if (resultImage == null || frozen == null) return;
             if (enhanced != null) { Destroy(enhanced); enhanced = null; }
-            if (brighten != null && brighten.On) enhanced = AutoBrighten.Enhanced(frozen);
+            if (brighten != null && brighten.On && !photoFront) enhanced = AutoBrighten.Enhanced(frozen);     // front camera: lit by the screen, shown as taken
             resultImage.texture = enhanced != null ? enhanced : frozen;
             resultImage.gameObject.SetActive(true);
         }
 
         void OnBrighten(bool on)
         {
-            if (ShowingResult) ShowFrozen(); else if (brighten != null) brighten.ShowVeil(true);
+            if (ShowingResult) ShowFrozen(); else RefreshVeil();
+            UpdateScreenLight();
         }
 
         void UseTone()
@@ -555,6 +658,7 @@ namespace GlowUp.Onboarding
             if (cameraFeed != null) cameraFeed.StopCamera();
             ClearResult();
             cameraReady = false;
+            if (screenLit) ForceScreenOff();            // Find My Tone is closed: the phone's own brightness is back
             if (faceReader != null) { faceReader.Close(); faceReader = null; }     // the model leaves the phone's memory
         }
     }

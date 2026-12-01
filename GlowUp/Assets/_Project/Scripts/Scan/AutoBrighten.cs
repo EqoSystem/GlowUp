@@ -54,6 +54,9 @@ namespace GlowUp.Scan
             if (button != null) button.gameObject.SetActive(show);
         }
 
+        /// <summary>The sun button's frame (the selfie camera lines its icons up under it). Null when the scene has no button.</summary>
+        public RectTransform ButtonRect => button != null ? button.transform as RectTransform : null;
+
         void Paint()
         {
             if (icon != null) icon.color = On ? OnTint : Off;

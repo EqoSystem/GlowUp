@@ -118,7 +118,7 @@ namespace GlowUp.Common
         }
 
         /// <summary>How bright the screen is now, 0 to 1 (the phone's own setting, also when it is automatic).</summary>
-        static float ReadPhoneBrightness()
+        public static float ReadPhoneBrightness()
         {
 #if (UNITY_ANDROID || UNITY_IOS) && !UNITY_EDITOR
             try { float now = Screen.brightness; if (now > 0.02f && now <= 1f) return now; }
@@ -128,7 +128,7 @@ namespace GlowUp.Common
         }
 
         /// <summary>Brightness of this app's window: 0 to 1, or a negative number to follow the phone's own setting again.</summary>
-        static void SetWindowBrightness(float value)
+        public static void SetWindowBrightness(float value)
         {
 #if UNITY_ANDROID && !UNITY_EDITOR
             try
