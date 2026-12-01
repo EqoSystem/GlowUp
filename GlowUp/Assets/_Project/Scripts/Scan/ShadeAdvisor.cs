@@ -63,13 +63,27 @@ namespace GlowUp.Scan
             new[] { "#3A2D25", "#30251E", "#352419", "#271E18", "#1F1813", "#161210" }
         };
 
+        // Base make-up for the whole face that is NOT called "foundation" (the same words ProductScope.TypeWords files under
+        // Foundation). Checked BEFORE "lip": "Skin Tint" used to fall through to the default part and was painted on the lips
+        // with lip shades (owner QA, 1 Dec 2026). A "Lip Tint" or "Cheek Tint" holds none of these words.
+        static readonly string[] FaceSkinWords = { "skin tint", "bb cream", "cc cream", "tinted moisturizer", "tinted moisturiser", "cushion" };
+
+        /// <summary>True for base make-up that covers the facial skin under another name (skin tint, BB or CC cream, tinted moisturizer, cushion).</summary>
+        public static bool IsFaceSkinBase(string cosmeticType)
+        {
+            string t = (cosmeticType ?? "").ToLowerInvariant();
+            foreach (string w in FaceSkinWords) if (t.Contains(w)) return true;
+            return false;
+        }
+
         /// <summary>Which area of the face a product type is applied to.</summary>
         public static string AreaFor(string cosmeticType)
         {
             string t = (cosmeticType ?? "").ToLowerInvariant();
+            if (IsFaceSkinBase(t)) return Face;
             if (t.Contains("lip")) return Lips;
             if (t.Contains("brow")) return Brows;              // before "eye": an eyebrow pencil is a brow product
-            if (t.Contains("blush") || t.Contains("bronzer") || t.Contains("highlighter") || t.Contains("contour")) return Cheeks;
+            if (t.Contains("blush") || t.Contains("cheek") || t.Contains("bronzer") || t.Contains("highlighter") || t.Contains("contour")) return Cheeks;
             if (t.Contains("eye") || t.Contains("mascara")) return Eyes;
             if (t.Contains("foundation") || t.Contains("concealer") || t.Contains("powder") || t.Contains("primer") || t.Contains("setting")) return Face;
             return Lips;        // a kind with no part of its own; lips are the default preview
@@ -103,8 +117,8 @@ namespace GlowUp.Scan
         public static bool IsColourCosmetic(string cosmeticType)
         {
             string t = (cosmeticType ?? "").ToLowerInvariant();
-            return t.Contains("lip") || t.Contains("blush") || t.Contains("bronzer") || t.Contains("highlighter") || t.Contains("eye")
-                || t.Contains("mascara") || t.Contains("foundation") || t.Contains("concealer") || t.Contains("powder");
+            return t.Contains("lip") || t.Contains("blush") || t.Contains("cheek") || t.Contains("bronzer") || t.Contains("highlighter") || t.Contains("eye")
+                || t.Contains("mascara") || t.Contains("foundation") || t.Contains("concealer") || t.Contains("powder") || IsFaceSkinBase(t);
         }
 
         /// <summary>Six suggested shades (hex) for a skin tone and area.</summary>

@@ -254,9 +254,29 @@ namespace GlowUp.EditorTools.Tests
         [TestCase("Eyeshadow", "Eyes")]
         [TestCase("Lip Tint", "Lips")]
         [TestCase("Bronzer", "Cheeks")]
+        // base make-up under another name goes on the facial skin, never on the lips (owner QA, 1 Dec 2026)
+        [TestCase("Skin Tint", "Face")]
+        [TestCase("BB Cream", "Face")]
+        [TestCase("CC Cream", "Face")]
+        [TestCase("Tinted Moisturizer", "Face")]
+        [TestCase("Cushion Foundation", "Face")]
+        [TestCase("Cheek Tint", "Cheeks")]
+        [TestCase("Lip Gloss", "Lips")]
+        [TestCase("Lipstick", "Lips")]
+        [TestCase("Blush", "Cheeks")]
+        [TestCase("Foundation", "Face")]
+        [TestCase("Concealer", "Face")]
+        [TestCase("Powder", "Face")]
         public void AreaFor_SendsEachKindToItsPart(string kind, string area)
         {
             Assert.AreEqual(area, ShadeAdvisor.AreaFor(kind));
+        }
+
+        // a skin tint has a shade to read and to try on (it was treated as "no shade needed" before 1 Dec 2026)
+        [TestCase("Skin Tint")] [TestCase("BB Cream")] [TestCase("CC Cream")] [TestCase("Tinted Moisturizer")] [TestCase("Cheek Tint")]
+        public void FaceBaseUnderAnotherNameIsAColourCosmetic(string kind)
+        {
+            Assert.IsTrue(ShadeAdvisor.IsColourCosmetic(kind));
         }
 
         [Test]
