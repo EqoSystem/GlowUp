@@ -28,6 +28,11 @@ namespace GlowUp.Scan
     public static class ScannedProductPublisher
     {
         public static bool Enabled = true;
+        /// <summary>
+        /// Off since 2 Dec 2026 (owner): a scan no longer creates Pending products or brands. Still on: a scan of a product that IS listed
+        /// counts on its entry, and a checked web list for a listed product without ingredients goes to productIngredientSuggestions.
+        /// </summary>
+        public static readonly bool AddNewProducts = false;
         /// <summary>Only add a product whose name is known. Off = nameless scans are added too, as "Unnamed ...".</summary>
         public static bool RequireProductName = true;
 
@@ -66,6 +71,12 @@ namespace GlowUp.Scan
                 return;
             }
             if (!string.IsNullOrEmpty(record.productId)) return;
+
+            // 2 Dec 2026 (owner): a scan NEVER adds a product or a brand to the Brand & Product Inventory, recognised or not. Only what an
+            // admin adds, imports, reviews and saves on the website is listed. The scan stays in the user's own history (Recent Scans),
+            // and a product that is not in the catalogue gets the scan screen's "not found" path (the snapshot pop-up, kept apart from
+            // `products`). The code below is kept switched off so it can be read; AddNewProducts is false and nothing turns it on.
+            if (!AddNewProducts) return;
 
             if (labelIngredients == null || labelIngredients.Count < Mathf.Max(1, ProductMatcher.MinimumShared)) return;   // too short a list to add
             string uid = UserProfileRepository.CurrentUid;

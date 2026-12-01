@@ -148,6 +148,7 @@ namespace GlowUp.Result
         [SerializeField] private string dermatologistUrl = "https://www.google.com/maps/search/dermatologist+near+me";
         [Tooltip("Shown above the verdict when the scan added the product to GlowUp as Pending")]
         [SerializeField] private string msgSentForReview = "Not in GlowUp yet. Sent to the admins for review.";
+        const string MsgNotInCatalogue = "Product not found in GlowUp's catalogue. This result is based on the ingredients read from the pack.";
         [Tooltip("The advice in this last card. Every result ends with the dermatologist line here (it is no longer repeated inside \"Why this result?\")")]
         [TextArea] [SerializeField] private string flaggedAdvice = "This product has ingredients that may not suit you. " + ProductScope.DermatologistLine;
         [TextArea] [SerializeField] private string standardAdvice = ProductScope.DermatologistLine;
@@ -302,9 +303,12 @@ namespace GlowUp.Result
             Set(dateText, string.Format(dateFormat, ScanHistoryRepository.FormatTime(record.scannedAtUnix)));
             if (typeIcon != null && typeIcons != null) { var s = typeIcons.For(record.cosmeticType); if (s != null) typeIcon.sprite = s; }
             if (status != null) status.Bind(record.status);
-            // a product that was not in GlowUp and was added as Pending by this scan: one line says so (redesign plan, 27 Nov 2026)
+            // a product that is not in GlowUp's catalogue: one line says so. Since 2 Dec 2026 (owner) a scan never adds it to the inventory,
+            // so the line says "not found" (the result is worked out from what was read on the pack).
             bool sentForReview = !string.IsNullOrEmpty(record.id) && ScannedProductPublisher.SentForReview.Contains(record.id);
-            Set(summaryText, sentForReview ? msgSentForReview + "\n" + ProductScope.CurrentWording(record.summary) : ProductScope.CurrentWording(record.summary));
+            bool notListed = string.IsNullOrEmpty(record.productId) || record.productId.StartsWith("snap_", System.StringComparison.Ordinal);
+            string first = sentForReview ? msgSentForReview : notListed ? MsgNotInCatalogue : "";
+            Set(summaryText, first.Length > 0 ? first + "\n" + ProductScope.CurrentWording(record.summary) : ProductScope.CurrentWording(record.summary));
             Set(explanationText, ExplanationShown());
 
             if (skinType != null) skinType.Bind(record.skinTypeMatch);
