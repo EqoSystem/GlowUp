@@ -479,6 +479,7 @@ namespace GlowUp.Scan
             if (differentProductButton != null) differentProductButton.onClick.AddListener(() => { ClosePanel(startOverPanel); StartOver(false, msgStartedOver); });
             if (manualEntryButton != null) manualEntryButton.onClick.AddListener(OpenManual);
             if (uploadButton != null) uploadButton.onClick.AddListener(OnUploadButton);
+            BalanceControlBar();
             if (typedSuggestions != null)
             {
                 // the brand chosen in the list narrows the suggestions; with none chosen a typed brand word counts too
@@ -646,10 +647,45 @@ namespace GlowUp.Scan
         // ---------------------------------------------------------------------------------------
         //  While scanning: one look at the camera after another
         // ---------------------------------------------------------------------------------------
+        //  2 Dec 2026 (owner): the bottom controls had three slots squeezed into the left half (Start over, Type it in, Upload: about
+        //  132 units each for a 120-unit button, so the names touched). Upload moves to the right half, in front of Photo, and a slot
+        //  is only there while its button is: the buttons that are shown share their half evenly, and the row spreads again by
+        //  itself when Start over or Finish comes and goes. Sizes, icons, colours and what each button does are unchanged.
+        // ---------------------------------------------------------------------------------------
+        readonly List<Transform> controlSlots = new List<Transform>();
+
+        void BalanceControlBar()
+        {
+            Transform uploadSlot = uploadButton != null ? uploadButton.transform.parent : null;
+            Transform rightSide = photoButton != null && photoButton.transform.parent != null ? photoButton.transform.parent.parent : null;
+            if (uploadSlot != null && rightSide != null && uploadSlot.name == "UploadSlot" && rightSide.name == "RightControls" && uploadSlot.parent != rightSide)
+            {
+                uploadSlot.SetParent(rightSide, false);
+                uploadSlot.SetAsFirstSibling();
+            }
+            foreach (Button b in new[] { startOverButton, manualEntryButton, uploadButton, photoButton, finishButton })
+                if (b != null && b.transform.parent != null && b.transform.parent.name.EndsWith("Slot")) controlSlots.Add(b.transform.parent);
+            SyncControlSlots();
+        }
+
+        /// <summary>A slot is shown while its button is (activeSelf of the button), so hidden buttons leave no gap.</summary>
+        void SyncControlSlots()
+        {
+            foreach (Transform slot in controlSlots)
+            {
+                if (slot == null || slot.childCount == 0) continue;
+                bool want = false;
+                foreach (Transform child in slot) if (child.GetComponent<Button>() != null && child.gameObject.activeSelf) { want = true; break; }
+                if (slot.gameObject.activeSelf != want) slot.gameObject.SetActive(want);
+            }
+        }
+
+        // ---------------------------------------------------------------------------------------
         /// <summary>While the scan is stuck, the Type it in button pulses gently: it is the way out.</summary>
         void LateUpdate()
         {
             ShowPhotoButtonIfSlow();
+            SyncControlSlots();
             if (manualEntryButton == null) return;
             bool pulse = pulseManualButtonWhenStuck && stalledSaid && stage == Stage.Scanning;
             float size = pulse ? 1f + manualPulseSize * (0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * 4f)) : 1f;
