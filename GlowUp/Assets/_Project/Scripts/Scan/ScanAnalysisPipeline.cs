@@ -243,6 +243,7 @@ namespace GlowUp.Scan
             }
             record.productShades = new List<string>(known.shades ?? new List<string>());
             record.productShadeCodes = new List<string>(known.shadeCodes ?? new List<string>());
+            record.productShadeNames = new List<string>(known.shadeNames ?? new List<string>());
             if (ProductFinish.IsKnown(known.finish)) record.finish = ProductFinish.Clean(known.finish);    // the website's texture for it (AR Try-On uses it)
             // the shade code read on the pack ("12A") picks the admin's colour for it, when the website lists the product's codes.
             // It is more trustworthy than the colour the camera saw (light, the cap, the tube), so it replaces that one.

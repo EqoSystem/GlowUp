@@ -109,6 +109,32 @@ namespace GlowUp.Data
             }
         }
 
+        /// <summary>
+        /// ONE product, as the database has it right now (AR Try-On opened from a scan result, owner QA 1 Dec 2026): its latest shades,
+        /// shade codes and names. One document read. Offline, on a timeout or when the database refuses, the phone's copy is returned
+        /// (null when the phone has none). Null too when the product was deleted from the database.
+        /// </summary>
+        public static async Task<ProductData> FetchFresh(string id)
+        {
+            if (string.IsNullOrWhiteSpace(id)) return null;
+            ProductData cached = All().Find(p => p != null && p.id == id);
+            if (!ConnectivityMonitor.Reachable || !await FirebaseBootstrap.Ready) return cached;
+            try
+            {
+                DocumentSnapshot document = await FirebaseFirestore.DefaultInstance.Collection("products").Document(id)
+                    .GetSnapshotAsync(Source.Server)
+                    .OrTimeout(8f, "Loading the product for AR Try-On");
+                ReadCounter.AddQuery("product for try-on", 1);
+                if (!document.Exists) return null;
+                return Read(document) ?? cached;
+            }
+            catch (Exception e)
+            {
+                { }
+                return cached;
+            }
+        }
+
         static List<ProductData> CachedRecommendable(int limit)
         {
             var products = new List<ProductData>();
@@ -344,7 +370,7 @@ namespace GlowUp.Data
                 skinCareActiveIngredients = f.NestedList("key_ingredient_breakdown", "skin_care_active_ingredients"),
                 baseTextureFormulators = f.NestedList("key_ingredient_breakdown", "base_texture_formulators"),
                 pigmentsPreservatives = f.NestedList("key_ingredient_breakdown", "pigments_preservatives"),
-                shades = shades, shadeCodes = f.List("shadeCodes"), finish = ProductFinish.Clean(f.Str("finish")), sources = sources, fdaNumber = f.Str("fdaNumber"),
+                shades = shades, shadeCodes = f.List("shadeCodes"), shadeNames = f.List("shadeNames"), finish = ProductFinish.Clean(f.Str("finish")), sources = sources, fdaNumber = f.Str("fdaNumber"),
                 binned = f.Bool("binned"), aliases = f.List("aliases")
             };
         }

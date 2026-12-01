@@ -77,7 +77,15 @@ namespace GlowUp.Scan
         }
 
         /// <summary>Which area of the face a product type is applied to.</summary>
-        public static string AreaFor(string cosmeticType)
+        public static string AreaFor(string cosmeticType) => AreaOrNull(cosmeticType) ?? Lips;   // a kind with no part of its own; lips are the default preview
+
+        /// <summary>
+        /// True when the kind of product has a part of the face of its own. AR Try-On says it cannot show a kind without one
+        /// (owner QA, 1 Dec 2026) instead of painting it on the lips, AreaFor's default.
+        /// </summary>
+        public static bool KnowsArea(string cosmeticType) => AreaOrNull(cosmeticType) != null;
+
+        static string AreaOrNull(string cosmeticType)
         {
             string t = (cosmeticType ?? "").ToLowerInvariant();
             if (IsFaceSkinBase(t)) return Face;
@@ -86,7 +94,7 @@ namespace GlowUp.Scan
             if (t.Contains("blush") || t.Contains("cheek") || t.Contains("bronzer") || t.Contains("highlighter") || t.Contains("contour")) return Cheeks;
             if (t.Contains("eye") || t.Contains("mascara")) return Eyes;
             if (t.Contains("foundation") || t.Contains("concealer") || t.Contains("powder") || t.Contains("primer") || t.Contains("setting")) return Face;
-            return Lips;        // a kind with no part of its own; lips are the default preview
+            return null;
         }
 
         /// <summary>

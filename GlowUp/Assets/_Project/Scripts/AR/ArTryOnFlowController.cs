@@ -43,6 +43,15 @@ namespace GlowUp.AR
         [SerializeField] private bool autoAreaAndFinish = true;
         [Tooltip("Said when the product puts no colour on the face (a primer, a setting spray)")]
         [SerializeField] private string msgNoColour = "This product adds no colour, so there is nothing to preview. Pick a lipstick, blush, eyeshadow or foundation.";
+        [Header("Scan result to Try On (owner QA, 1 Dec 2026)")]
+        [Tooltip("Said for a kind of make-up AR Try-On has no part of the face for")]
+        [SerializeField] private string msgNotSupported = "AR Try-On can't show this kind of product yet. Pick a lipstick, blush, eyeshadow, brow or face product.";
+        [Tooltip("Said when the product has no verified shades and no colour was read from its pack")]
+        [SerializeField] private string msgNoShades = "This product has no verified shades yet, so there is nothing to try on. Pick another product.";
+        [Tooltip("Said when a shade of the product is chosen. {0} = its code and name, e.g. \"12A Nude Thrill\"")]
+        [SerializeField] private string msgShadeFormat = "Shade: {0}";
+        [Tooltip("The recognised shade is picked only when the colour the camera read is at most this far (CIE Lab) from a listed shade")]
+        [SerializeField] private float recogniseDistance = 12f;
 
         [Header("Where the colour goes (tabs in this order: Lips, Cheeks, Eyes, Face, Brows). Only used when Auto Area And Finish is off.")]
         [SerializeField] private ChoiceTabs areaTabs;
@@ -173,6 +182,8 @@ namespace GlowUp.AR
             if (this == null) return;
 
             record = ProductScope.CanTryOn(ScanSession.TryOn) ? ScanSession.TryOn : null;      // make-up only
+            // a scan without a kind ("") gets the kind its name says ("... Skin Tint" -> Foundation), so its colour goes on the right part
+            if (record != null && string.IsNullOrWhiteSpace(record.cosmeticType)) record.cosmeticType = ProductScope.MakeupType("", record.productName);
             if (ScanSession.TryOnSet != null && ScanSession.TryOnSet.Count > 1)
             {
                 look.Clear();
@@ -305,15 +316,11 @@ namespace GlowUp.AR
             if (finishTabs != null) finishTabs.Select(finishIndex, false);
             ApplyFinish(finishIndex);
 
-            // the product's own shades: the colour picked up when it was scanned, then the catalogue shades
-            var own = new List<string>();
-            if (record != null)
-            {
-                if (!string.IsNullOrWhiteSpace(record.shadeHex)) own.Add(record.shadeHex);
-                if (record.productShades != null) foreach (string s in record.productShades) if (!own.Contains(s)) own.Add(s);
-            }
+            // the product's own shades: its listed shades only (the recognised one picked), or the colour read from its pack when the
+            // database lists none (owner QA 1 Dec 2026: no unrelated or generic shades in this row)
+            List<string> own = ProductShadeList(record, recogniseDistance, out int startShade);
             // a face powder is always shown in white, also one that was saved before with the colour of its box
-            if (record != null && ShadeAdvisor.IsFacePowder(record.cosmeticType)) { own.Clear(); own.Add(ShadeAdvisor.PowderShade); }
+            if (record != null && ShadeAdvisor.IsFacePowder(record.cosmeticType)) { own.Clear(); own.Add(ShadeAdvisor.PowderShade); startShade = 0; }
             GrowProductButtons(own.Count);
             Fill(productShadeButtons, own);
             ScrollToStart(productShadeButtons);
@@ -333,12 +340,143 @@ namespace GlowUp.AR
                 WearTheRestOfTheLook();
                 return;
             }
+            // a kind of make-up with no part of the face of its own, or a product without any shade: said, nothing is painted
+            bool unsupported = record != null && !ShadeAdvisor.KnowsArea(record.cosmeticType);
+            if (unsupported || (record != null && own.Count == 0))
+            {
+                selected = null;
+                if (makeup != null) makeup.Clear();
+                foreach (ShadeButton b in AllShadeButtons()) if (b != null) b.SetSelected(false);
+                if (unsupported && finishSourceText != null) finishSourceText.text = "";
+                Say(unsupported ? msgNotSupported : msgNoShades); saidNoColour = true;
+                WearTheRestOfTheLook();
+                RefreshFromDatabase(record);
+                return;
+            }
             if (saidNoColour) { saidNoColour = false; Say(msgAlign); }      // a colour product again: the usual words come back
 
-            // start on the product's first shade, or the first recommended one
-            ShadeButton first = FirstWithShade(productShadeButtons) ?? FirstWithShade(recommendedShadeButtons);
+            // start on the recognised shade of the product (else its first); a generic recommended shade only when no product is chosen
+            ShadeButton first = productShadeButtons != null && startShade >= 0 && startShade < productShadeButtons.Length && productShadeButtons[startShade] != null && productShadeButtons[startShade].HasShade
+                ? productShadeButtons[startShade] : FirstWithShade(productShadeButtons);
             if (first != null && record != null) Select(first); else { selected = null; if (makeup != null) makeup.Clear(); }
             WearTheRestOfTheLook();
+            RefreshFromDatabase(record);
+        }
+
+        // ---------------------------------------------------------------------------------------
+        //  The scanned product's shades, fresh from the database (owner QA 1 Dec 2026)
+        // ---------------------------------------------------------------------------------------
+        readonly HashSet<string> refreshed = new HashSet<string>();      // products already read from the database during this visit
+
+        /// <summary>
+        /// Reads the product from the database once per visit (AR Try-On shows the phone's copy at once, so nothing waits) and, when its
+        /// listing changed, shows the latest shades, codes, names, brand, name and kind. A shade the user picked stays picked.
+        /// </summary>
+        async void RefreshFromDatabase(ScanRecord r)
+        {
+            if (r == null || string.IsNullOrEmpty(r.productId) || !refreshed.Add(r.productId)) return;
+            ProductData fresh;
+            try { fresh = await ProductRepository.FetchFresh(r.productId); }
+            catch (Exception) { return; }
+            if (this == null || record != r || !ApplyListing(r, fresh)) return;
+            string keep = selected != null && Array.IndexOf(productShadeButtons ?? new ShadeButton[0], selected) >= 0 ? selected.Hex : null;
+            ShowProduct();
+            if (string.IsNullOrEmpty(keep) || productShadeButtons == null) return;
+            foreach (ShadeButton b in productShadeButtons)
+                if (b != null && b.HasShade && string.Equals(b.Hex, keep, StringComparison.OrdinalIgnoreCase)) { if (b != selected) Select(b); break; }
+        }
+
+        /// <summary>
+        /// Copies the database's current listing of a product onto the scanned record: shades (valid #RRGGBB only) with their codes and
+        /// names, brand, name and kind. Only an Active product that is not in the Recycle bin counts. True when anything changed.
+        /// </summary>
+        public static bool ApplyListing(ScanRecord r, ProductData p)
+        {
+            if (r == null || p == null || p.binned || !string.Equals((p.status ?? "").Trim(), "Active", StringComparison.OrdinalIgnoreCase)) return false;
+            var shades = new List<string>(); var codes = new List<string>(); var names = new List<string>();
+            if (p.shades != null)
+                for (int i = 0; i < p.shades.Count; i++)
+                {
+                    string hex = NormalHex(p.shades[i]);
+                    if (hex == null || shades.Contains(hex)) continue;
+                    shades.Add(hex);
+                    codes.Add(p.shadeCodes != null && i < p.shadeCodes.Count ? (p.shadeCodes[i] ?? "").Trim() : "");
+                    names.Add(p.shadeNames != null && i < p.shadeNames.Count ? (p.shadeNames[i] ?? "").Trim() : "");
+                }
+            bool changed = !Same(r.productShades, shades) || !Same(r.productShadeCodes, codes) || !Same(r.productShadeNames, names);
+            r.productShades = shades; r.productShadeCodes = codes; r.productShadeNames = names;
+            if (!string.IsNullOrWhiteSpace(p.brandName) && p.brandName != r.brandName) { r.brandName = p.brandName; changed = true; }
+            if (!string.IsNullOrWhiteSpace(p.name) && p.name != r.productName) { r.productName = p.name; changed = true; }
+            if (!string.IsNullOrWhiteSpace(p.cosmeticType) && p.cosmeticType != r.cosmeticType) { r.cosmeticType = p.cosmeticType; changed = true; }
+            return changed;
+        }
+
+        static bool Same(List<string> a, List<string> b)
+        {
+            int na = a != null ? a.Count : 0, nb = b != null ? b.Count : 0;
+            if (na != nb) return false;
+            for (int i = 0; i < na; i++) if (!string.Equals(a[i] ?? "", b[i] ?? "", StringComparison.OrdinalIgnoreCase)) return false;
+            return true;
+        }
+
+        /// <summary>"#c24b62", "C24B62" -> "#C24B62"; null when it is not a colour.</summary>
+        static string NormalHex(string hex)
+        {
+            if (string.IsNullOrWhiteSpace(hex)) return null;
+            string h = hex.Trim(); if (!h.StartsWith("#")) h = "#" + h;
+            return h.Length == 7 && ColorUtility.TryParseHtmlString(h, out _) ? h.ToUpperInvariant() : null;
+        }
+
+        /// <summary>
+        /// The shades shown for the chosen product and the one to start on. When the database lists shades, ONLY those are shown, and the
+        /// shade recognised during the scan is picked: by the code read on the pack, else the listed colour nearest to the colour the camera
+        /// read (when within `recognise` in CIE Lab). Without listed shades, the colour read from the pack is shown (as before). Empty = none.
+        /// </summary>
+        public static List<string> ProductShadeList(ScanRecord r, float recognise, out int start)
+        {
+            start = 0;
+            var list = new List<string>();
+            if (r == null) return list;
+            if (r.productShades != null) foreach (string s in r.productShades) { string h = NormalHex(s); if (h != null && !list.Contains(h)) list.Add(h); }
+            string scanned = NormalHex(r.shadeHex);
+            if (list.Count == 0) { if (scanned != null) list.Add(scanned); return list; }
+
+            // by the code read on the pack ("12A")
+            string code = (r.shadeName ?? "").Trim();
+            if (code.Length > 0 && r.productShadeCodes != null)
+                for (int i = 0; i < r.productShadeCodes.Count && i < r.productShades.Count; i++)
+                    if (string.Equals((r.productShadeCodes[i] ?? "").Trim(), code, StringComparison.OrdinalIgnoreCase))
+                    {
+                        int at = list.IndexOf(NormalHex(r.productShades[i]) ?? "");
+                        if (at >= 0) { start = at; return list; }
+                    }
+            // by the colour the camera read
+            if (scanned != null)
+            {
+                Vector3 seen = GlowUp.Onboarding.SkinToneMatch.Lab(ShadeAdvisor.Parse(scanned, Color.black));
+                float best = float.MaxValue;
+                for (int i = 0; i < list.Count; i++)
+                {
+                    float d = (GlowUp.Onboarding.SkinToneMatch.Lab(ShadeAdvisor.Parse(list[i], Color.black)) - seen).magnitude;
+                    if (d < best) { best = d; if (d <= recognise) start = i; }
+                }
+            }
+            return list;
+        }
+
+        /// <summary>"12A Nude Thrill" for a listed shade of the chosen product ("" when neither its code nor its name is known).</summary>
+        string ShadeLabel(string hex)
+        {
+            if (record == null || record.productShades == null) return "";
+            string h = NormalHex(hex);
+            for (int i = 0; i < record.productShades.Count; i++)
+            {
+                if (NormalHex(record.productShades[i]) != h) continue;
+                string code = record.productShadeCodes != null && i < record.productShadeCodes.Count ? (record.productShadeCodes[i] ?? "").Trim() : "";
+                string name = record.productShadeNames != null && i < record.productShadeNames.Count ? (record.productShadeNames[i] ?? "").Trim() : "";
+                return (code + " " + name).Trim();
+            }
+            return "";
         }
 
         /// <summary>
@@ -463,6 +601,12 @@ namespace GlowUp.AR
             foreach (ShadeButton b in AllShadeButtons()) if (b != null) b.SetSelected(b == button);
             if (makeup != null) makeup.SetShade(button.Shade);
             ArDebugOverlay.ShadeNote = DescribeShade(button);
+            // a shade of the product: its code and name are said ("Shade: 12A Nude Thrill") when the database has them
+            if (Array.IndexOf(productShadeButtons ?? new ShadeButton[0], button) >= 0)
+            {
+                string label = ShadeLabel(button.Hex);
+                if (label.Length > 0) Say(string.Format(msgShadeFormat, label));
+            }
         }
 
         /// <summary>For the debug overlay: "12A -> #B5463F" when the product's shade code is known, otherwise the hex.</summary>
@@ -544,6 +688,7 @@ namespace GlowUp.AR
                     made.source = "recommendation"; made.brandId = product.brandId; made.productId = product.id;
                     made.productShades = new List<string>(product.shades ?? new List<string>());
                     made.productShadeCodes = new List<string>(product.shadeCodes ?? new List<string>());
+                    made.productShadeNames = new List<string>(product.shadeNames ?? new List<string>());
                     made.finish = ProductFinish.Clean(product.finish);
                     if (string.IsNullOrEmpty(made.shadeHex) && made.productShades.Count > 0) made.shadeHex = made.productShades[0];
                     if (!ProductScope.CanTryOn(made)) continue;

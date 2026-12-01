@@ -279,6 +279,81 @@ namespace GlowUp.EditorTools.Tests
             Assert.IsTrue(ShadeAdvisor.IsColourCosmetic(kind));
         }
 
+        // ---------------------------------------------------------------- scan result -> Try On (owner QA, 1 Dec 2026)
+        [TestCase("Skin Tint", true)] [TestCase("Lipstick", true)] [TestCase("Brow", true)] [TestCase("Primer", true)]
+        [TestCase("Nail Polish", false)] [TestCase("", false)] [TestCase("Makeup Remover", false)]
+        public void OnlyAKindWithItsOwnPartIsShown(string kind, bool known)
+        {
+            Assert.AreEqual(known, ShadeAdvisor.KnowsArea(kind));
+        }
+
+        static GlowUp.Data.ScanRecord Scanned(string shadeHex, string code, params string[] listed)
+        {
+            return new GlowUp.Data.ScanRecord
+            {
+                shadeHex = shadeHex, shadeName = code,
+                productShades = new List<string>(listed),
+                productShadeCodes = new List<string> { "110", "120", "130" }
+            };
+        }
+
+        [Test]
+        public void ListedShadesOnlyAndTheRecognisedOneFirstByCode()
+        {
+            var r = Scanned("#123456", "120", "#F1D3B6", "#E0BC98", "#C99A72");
+            List<string> list = ArTryOnFlowController.ProductShadeList(r, 12f, out int start);
+            CollectionAssert.AreEqual(new[] { "#F1D3B6", "#E0BC98", "#C99A72" }, list, "the camera colour is not added to the product's own shades");
+            Assert.AreEqual(1, start, "the shade whose code was read on the pack");
+        }
+
+        [Test]
+        public void TheRecognisedShadeByColourWhenNoCodeWasRead()
+        {
+            var r = Scanned("#C89B70", "", "#F1D3B6", "#E0BC98", "#C99A72");
+            ArTryOnFlowController.ProductShadeList(r, 12f, out int start);
+            Assert.AreEqual(2, start);
+            r.shadeHex = "#2040F0";                                       // nothing listed looks like it: the first shade
+            ArTryOnFlowController.ProductShadeList(r, 12f, out start);
+            Assert.AreEqual(0, start);
+        }
+
+        [Test]
+        public void WithoutListedShadesThePackColourOrNothing()
+        {
+            var r = Scanned("#E0BC98", "");
+            CollectionAssert.AreEqual(new[] { "#E0BC98" }, ArTryOnFlowController.ProductShadeList(r, 12f, out _));
+            r.shadeHex = "";
+            Assert.AreEqual(0, ArTryOnFlowController.ProductShadeList(r, 12f, out _).Count, "no generic shade is made up");
+        }
+
+        [Test]
+        public void TheDatabaseListingReplacesTheSavedOne()
+        {
+            var r = Scanned("", "", "#AA0000");
+            r.brandName = "Old"; r.productName = "Infinite Blur Skin Tint"; r.cosmeticType = "";
+            var p = new GlowUp.Data.ProductData
+            {
+                status = "Active", brandName = "Sunwear", name = "Infinite Blur Skin Tint", cosmeticType = "Foundation",
+                shades = new List<string> { "f1d3b6", "#E0BC98", "not a colour" },
+                shadeCodes = new List<string> { "110", "120", "x" }, shadeNames = new List<string> { "Porcelain", "Ivory", "" }
+            };
+            Assert.IsTrue(ArTryOnFlowController.ApplyListing(r, p));
+            CollectionAssert.AreEqual(new[] { "#F1D3B6", "#E0BC98" }, r.productShades);
+            CollectionAssert.AreEqual(new[] { "110", "120" }, r.productShadeCodes);
+            CollectionAssert.AreEqual(new[] { "Porcelain", "Ivory" }, r.productShadeNames);
+            Assert.AreEqual("Sunwear", r.brandName); Assert.AreEqual("Foundation", r.cosmeticType);
+            Assert.IsFalse(ArTryOnFlowController.ApplyListing(r, p), "the same listing again changes nothing");
+        }
+
+        [TestCase("Pending", false)] [TestCase("Inactive", false)] [TestCase("Active", true)]
+        public void OnlyAnActiveListingIsUsed(string status, bool used)
+        {
+            var r = Scanned("", "", "#AA0000");
+            var p = new GlowUp.Data.ProductData { status = status, shades = new List<string> { "#00AA00" } };
+            Assert.AreEqual(used, ArTryOnFlowController.ApplyListing(r, p));
+            Assert.AreEqual(used ? "#00AA00" : "#AA0000", r.productShades[0]);
+        }
+
         [Test]
         public void Brows_HaveSixSuggestionsPerTone()
         {
