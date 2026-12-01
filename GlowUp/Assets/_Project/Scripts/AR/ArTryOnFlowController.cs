@@ -140,6 +140,7 @@ namespace GlowUp.AR
 
         void Awake()
         {
+            HideBottomBar();
             if (pickerTileTemplate != null) pickerTileTemplate.gameObject.SetActive(false);
             if (backButton != null) backButton.onClick.AddListener(() => { StopCamera(); SceneNavigator.Go(backScene); });
             if (changeProductButton != null) changeProductButton.onClick.AddListener(OpenPicker);
@@ -179,6 +180,27 @@ namespace GlowUp.AR
                 sourceTabs.Changed += index => { ApplySource(); if (index == 1) ScrollSwitchToTop(); };
                 ApplySource();
             }
+        }
+
+        /// <summary>
+        /// 2 Dec 2026 (owner): AR Try-On has no bottom bar (Recent | Start Scan | Try On); the Back button at the top left and Android
+        /// Back leave the screen. The controls move down into the bar's place and the camera view grows by the same height, so no empty
+        /// space is left. Only THIS screen's copy of the bar is switched off: every other screen has its own and keeps it.
+        /// </summary>
+        void HideBottomBar()
+        {
+            BottomActionBar bar = null;
+            foreach (BottomActionBar b in FindObjectsOfType<BottomActionBar>(true)) if (b.gameObject.scene == gameObject.scene) { bar = b; break; }
+            if (bar == null || !(bar.transform is RectTransform barRt) || barRt.parent == null) return;
+            Transform card = barRt.parent;
+            RectTransform controls = card.Find("ControlsArea") as RectTransform;
+            RectTransform cameraView = card.Find("CameraViewport") as RectTransform;
+            bar.gameObject.SetActive(false);
+            if (controls == null) return;
+            float freed = controls.offsetMin.y - barRt.offsetMin.y;          // from the bar's bottom edge to the controls' bottom edge
+            if (freed <= 0f) return;
+            controls.offsetMin -= new Vector2(0f, freed); controls.offsetMax -= new Vector2(0f, freed);
+            if (cameraView != null && Mathf.Approximately(cameraView.anchorMin.y, 0f)) cameraView.offsetMin -= new Vector2(0f, freed);
         }
 
         IEnumerable<ShadeButton> AllShadeButtons()
