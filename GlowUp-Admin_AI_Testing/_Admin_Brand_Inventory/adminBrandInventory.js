@@ -1878,9 +1878,8 @@ function detailRow(p, brand, columns) {
         facts.push(["Ingredients", `<span class="muted">${p.ingredients.length} listed${missing.size > 0 ? ` · ${missing.size} not in the Ingredient Curator (amber)` : ""}${flagged.length > 0 ? ` · ${flagged.length} flagged: ${escapeHtml(flagged.slice(0, 3).join(", "))}${flagged.length > 3 ? ` +${flagged.length - 3}` : ""}` : ""}</span><br>${chips}${rest > 0 ? `<span class="muted small">and ${rest} more</span>` : ""}`]);
     }
     if (p.shades.length > 0) {
-        const coded = (p.shadeCodes || []).filter(Boolean).length;
         facts.push(["Shades", p.shades.map((s, at) => `<span class="swatch" style="background:${escapeHtml(s)}"></span>${(p.shadeCodes || [])[at] ? `<strong class="small">${escapeHtml(p.shadeCodes[at])}</strong> ` : ""}<code class="small">${escapeHtml(s)}</code>`).join(" &nbsp;")
-            + (coded === 0 ? `<br><span class="chip warn" data-tip="Brands print a shade code on the pack (such as 119 or N20), not a colour. Press Edit and type the code next to each colour: the app then finds the colour from the code it reads on a scanned pack.">no shade codes</span>` : "")]);
+            ]);
     }
     if (p.minAge > 0) facts.push(["Minimum age", `${p.minAge}+`]);
     if (p.description) facts.push(["Description", escapeHtml(p.description)]);
@@ -2981,6 +2980,8 @@ let shadeAdding = false, shadeMessage = "", shadeDraft = "#C24B62", shadeNearOk 
 // 3c (29 Nov 2026): shades the brand's page names without a readable colour; each is a chip the admin picks from the screen
 let shadesToPick = [];
 
+// 2 Dec 2026 (owner): no "Code" box per shade. A shade is its colour (and an optional name). Codes saved before, or brought by an
+// import, stay with their colour (formShadeCodes moves with the shades) and are saved back, so AR Try-On and shade recognition keep them.
 function renderShadeEditor() {
     // a hex colour only: a stored value never reaches the style attribute as other CSS (url(), etc.)
     const swatch = (shade) => `background:${/^#[0-9a-f]{3,8}$/i.test(String(shade || "").trim()) ? String(shade).trim() : "transparent"}`;
@@ -2989,7 +2990,6 @@ function renderShadeEditor() {
             <label class="shade-swatch" style="${swatch(shade)}" ><input type="color" class="shade-picker" value="${escapeHtml(shade.toLowerCase())}" data-index="${index}" aria-label="Pick the colour of shade ${index + 1}"></label>
             <input type="text" class="shade-hex" value="${escapeHtml(shade)}" maxlength="22" spellcheck="false" autocomplete="off" data-index="${index}" aria-label="Hex code of shade ${index + 1}">
             <input type="text" class="shade-name" value="${escapeHtml(shadeNameOf(shade))}" maxlength="60" autocomplete="off" placeholder="Name" data-index="${index}" aria-label="Name of shade ${index + 1}, such as Nude Beige" title="${escapeHtml(shadeNameOf(shade))}">
-            <input type="text" class="shade-code" value="${escapeHtml(formShadeCodes[index] || "")}" maxlength="16" spellcheck="false" autocomplete="off" placeholder="Code" data-index="${index}" aria-label="Shade code of shade ${index + 1}, as printed on the pack">
             <button type="button" data-move="-1" data-index="${index}" aria-label="Move shade ${index + 1} earlier"${index === 0 ? " disabled" : ""}>‹</button>
             <button type="button" data-move="1" data-index="${index}" aria-label="Move shade ${index + 1} later"${index === formShades.length - 1 ? " disabled" : ""}>›</button>
             <button type="button" data-remove="${index}" aria-label="Remove shade ${index + 1}">×</button>
@@ -3000,7 +3000,6 @@ function renderShadeEditor() {
             <label class="shade-swatch" style="${swatch(shadeDraft)}" ><input type="color" class="shade-picker" id="newShadePicker" value="${escapeHtml(shadeDraft.toLowerCase())}" aria-label="Pick a colour for the new shade"></label>
             <input type="text" class="shade-hex" id="newShadeHex" value="${escapeHtml(shadeDraft)}" maxlength="22" spellcheck="false" autocomplete="off" placeholder="#C24B62" aria-label="Hex code of the new shade">
             <input type="text" class="shade-name" id="newShadeName" value="" maxlength="60" autocomplete="off" placeholder="Name" aria-label="Name of the new shade, such as Nude Beige">
-            <input type="text" class="shade-code" id="newShadeCode" value="" maxlength="16" spellcheck="false" autocomplete="off" placeholder="Code" aria-label="Shade code of the new shade, as printed on the pack">
             <button type="button" class="row-btn" id="confirmShadeBtn">Add</button>
             <button type="button" id="cancelShadeBtn" aria-label="Cancel adding a shade">×</button>
         </span>`;
@@ -3022,7 +3021,7 @@ function addShadeFromDraft() {
     const field = el("newShadeHex"), codeField = el("newShadeCode");
     const shade = cleanShade(field ? field.value : "");
     const typedCode = codeField ? codeField.value.trim() : "", code = shadeCodeOf(typedCode);
-    if (shade === null) { shadeMessage = "Type a colour such as #C24B62, or pick one with the colour box. A shade number such as 119 goes in the Code box."; renderShadeEditor(); return; }
+    if (shade === null) { shadeMessage = "Type a colour such as #C24B62, or pick one with the colour box. A shade number such as 119 is not a colour."; renderShadeEditor(); return; }
     if (typedCode && !code) { shadeMessage = "That is not a shade code. Use the letters and digits printed on the pack, such as 119 or N20."; renderShadeEditor(); return; }
     if (code && formShadeCodes.some((other) => other === code)) { shadeMessage = "Code " + code + " belongs to another shade of this product already."; renderShadeEditor(); return; }
     if (formShades.includes(shade)) { shadeMessage = shade + " is in the list already."; renderShadeEditor(); return; }
