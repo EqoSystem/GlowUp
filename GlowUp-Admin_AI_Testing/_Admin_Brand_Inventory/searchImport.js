@@ -40,9 +40,19 @@ const hostOf = (url) => { try { return new URL(url).hostname.replace(/^www\./, "
  *   openProduct(product)      opens the product form (to add a list by hand)
  *   reload()                  reads the lists again
  */
+// 2 Dec 2026 (owner): the search box, its results and the batch bar were removed from the page. The module still runs the
+// Review queue, the file import and the batch progress, so a removed element is a detached stand-in that is never shown.
+const standIns = new Map();
+function siEl(id) {
+    const there = el(id);
+    if (there) return there;
+    if (!standIns.has(id)) standIns.set(id, document.createElement(/Query/.test(id) ? "input" : /Run|Import|Clear|PickAll/.test(id) ? "button" : /Body/.test(id) ? "tbody" : "div"));
+    return standIns.get(id);
+}
+
 export function mountSearchImport(deps) {
-    const queryBox = el("siQuery"), run = el("siRun"), progress = el("siProgress");
-    const results = el("siResults"), body = el("siBody"), batchBar = el("siBatch");
+    const queryBox = siEl("siQuery"), run = siEl("siRun"), progress = el("siProgress");
+    const results = siEl("siResults"), body = siEl("siBody"), batchBar = siEl("siBatch");
     let busy = false, abort = null, fallback = null, fromReport = null, plan = null;
     const queueState = { page: 1, size: 10 };
     let reports = [];
@@ -56,7 +66,7 @@ export function mountSearchImport(deps) {
     queryBox.addEventListener("keydown", (event) => { if (event.key === "Enter") { event.preventDefault(); search(); } });
     run.addEventListener("click", search);
 
-    const lock = (on) => { busy = on; run.disabled = on; queryBox.readOnly = on; el("siBatchImport").disabled = on || batch.size === 0; el("siBatchClear").disabled = on; el("siPickAll").disabled = on; };
+    const lock = (on) => { busy = on; run.disabled = on; queryBox.readOnly = on; siEl("siBatchImport").disabled = on || batch.size === 0; siEl("siBatchClear").disabled = on; siEl("siPickAll").disabled = on; };
     const keyOf = (c) => [compact(c.brand), compact(c.name), String(c.barcode || "").replace(/\D/g, "")].join("|");
     const compact = (t) => String(t || "").toLowerCase().replace(/[^a-z0-9]+/g, "");
 
@@ -68,7 +78,7 @@ export function mountSearchImport(deps) {
         if (!typed) { queryBox.focus(); notify("Type a brand, a product name or a barcode first.", "info"); return; }
         lock(true);
         results.hidden = false;
-        el("siResultsTitle").textContent = `Searching for "${typed}"...`;
+        siEl("siResultsTitle").textContent = `Searching for "${typed}"...`;
         body.innerHTML = `<tr><td colspan="6" class="table-message"><span class="sk sk-line" aria-hidden="true"></span></td></tr>`;
         try {
             const parts = typed.split(/[\s,;]+/).filter(Boolean);
@@ -90,10 +100,10 @@ export function mountSearchImport(deps) {
                 seen.add(key); shown.push({ key, candidate: { brand: p.brandName, name: p.name, cosmeticType: p.cosmeticType, ingredients: p.ingredients, originLabel: "GlowUp inventory" }, owner: p });
             });
             shown.sort((a, b) => Number(!!a.owner) - Number(!!b.owner));
-            el("siResultsTitle").textContent = shown.length ? `${shown.length} found for "${typed}"` : `Nothing found for "${typed}". Check the spelling, or try the brand alone.`;
+            siEl("siResultsTitle").textContent = shown.length ? `${shown.length} found for "${typed}"` : `Nothing found for "${typed}". Check the spelling, or try the brand alone.`;
             paintResults();
         } catch (error) {
-            el("siResultsTitle").textContent = "The search stopped. " + describeError(error);
+            siEl("siResultsTitle").textContent = "The search stopped. " + describeError(error);
             body.innerHTML = `<tr><td colspan="6" class="table-message"><button type="button" class="btn" data-si-retry>Retry</button></td></tr>`;
         } finally { lock(false); paintBatch(); }
     }
@@ -110,9 +120,9 @@ export function mountSearchImport(deps) {
         if (box.checked) batch.set(row.key, row.candidate); else batch.delete(row.key);
         paintBatch();
     });
-    el("siPickAll").addEventListener("click", () => { shown.filter((r) => !r.owner).forEach((r) => batch.set(r.key, r.candidate)); paintResults(); paintBatch(); });
-    el("siBatchClear").addEventListener("click", () => { batch.clear(); paintResults(); paintBatch(); });
-    el("siBatchImport").addEventListener("click", importBatch);
+    siEl("siPickAll").addEventListener("click", () => { shown.filter((r) => !r.owner).forEach((r) => batch.set(r.key, r.candidate)); paintResults(); paintBatch(); });
+    siEl("siBatchClear").addEventListener("click", () => { batch.clear(); paintResults(); paintBatch(); });
+    siEl("siBatchImport").addEventListener("click", importBatch);
 
     const openOwner = (p) => { if (p.needsReview && p.ingredients.length) openReview(p); else deps.openProduct(p); };
 
@@ -133,9 +143,9 @@ export function mountSearchImport(deps) {
     function paintBatch() {
         batchBar.hidden = batch.size === 0;
         const brands = new Set(Array.from(batch.values()).map((c) => compact(c.brand)).filter(Boolean));
-        el("siBatchWords").textContent = batch.size ? `Batch: ${batch.size} product${batch.size === 1 ? "" : "s"} from ${brands.size || 1} brand${brands.size > 1 ? "s" : ""}, ready to import` : "";
-        el("siBatchImport").disabled = busy || batch.size === 0;
-        el("siBatchImport").textContent = batch.size ? `Import batch (${batch.size})` : "Import batch";
+        siEl("siBatchWords").textContent = batch.size ? `Batch: ${batch.size} product${batch.size === 1 ? "" : "s"} from ${brands.size || 1} brand${brands.size > 1 ? "s" : ""}, ready to import` : "";
+        siEl("siBatchImport").disabled = busy || batch.size === 0;
+        siEl("siBatchImport").textContent = batch.size ? `Import batch (${batch.size})` : "Import batch";
     }
 
     // ---------- 2. Import the batch (redesigned 28 Nov 2026) ----------

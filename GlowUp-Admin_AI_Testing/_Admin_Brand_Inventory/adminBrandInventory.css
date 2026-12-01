@@ -219,3 +219,7 @@ th .th-line small { font-weight: 500; letter-spacing: 0; text-transform: none; m
     .ur-grid { grid-template-columns: 1fr; }
     .si-row > .save-btn { flex: 1 1 100%; }
 }
+
+/* 2 Dec 2026 (owner): the Search and import panel is gone. Its holder shows only while a file import or a batch runs:
+   with every part inside hidden it takes no space at all. */
+.si-host:not(:has(> :not([hidden]))) { display: none; }

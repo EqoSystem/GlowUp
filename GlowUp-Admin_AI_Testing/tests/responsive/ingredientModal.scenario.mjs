@@ -69,7 +69,7 @@ async function stress(page) {
     await page.fill("#ingredientNameInput", "Poly".padEnd(80, "methylsilsesquioxane"));
     await page.fill("#ingredientSourcesInput", "https://www.cir-safety.org/" + "very-long-path-segment-".repeat(20));
     await page.fill("#ingredientAliasesInput", Array.from({ length: 30 }, (_, i) => `Alias number ${i + 1}`).join(", "));
-    await page.fill("#ingredientCautionInput", "x".repeat(160));
+    if (await page.isVisible("#ingredientCautionInput")) await page.fill("#ingredientCautionInput", "x".repeat(160));      // hidden from the panel since 2 Dec 2026 (owner)
     await page.evaluate(() => {
         document.querySelectorAll("#addIngredientForm details.sources-box").forEach((d) => { d.open = true; });
         document.querySelectorAll("#addIngredientForm input[type=text], #addIngredientForm input[type=number], #addIngredientForm textarea, #addIngredientForm select").forEach((n) => n.setAttribute("aria-invalid", "true"));

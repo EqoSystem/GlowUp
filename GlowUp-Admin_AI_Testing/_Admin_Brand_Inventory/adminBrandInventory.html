@@ -54,31 +54,9 @@
                 </div>
             </section>
 
-            <section class="panel search-import" id="siPanel" data-panel="searchImport" data-label="Search and import" data-w="12">
-                <div class="panel-head">
-                    <h3 class="panel-title">Search and import</h3>
-                </div>
-                <p class="panel-lead">Search a brand, a product name or barcodes. Tick what to import, from as many searches and brands as you like, then import the batch.</p>
-                <div class="si-row">
-                    <label class="sr-only" for="siQuery">Brand, product name or barcodes</label>
-                    <input type="search" id="siQuery" class="si-input" placeholder="Brand, product name or barcodes (separate several with commas)" autocomplete="off" maxlength="400">
-                    <button type="button" class="save-btn" id="siRun" data-hint="Search: lists what the sources know, and what is already in the inventory. Nothing is saved yet.">Search</button>
-                </div>
-                <div class="si-results" id="siResults" hidden>
-                    <div class="si-results-head"><strong id="siResultsTitle"></strong><span class="spacer"></span><button type="button" class="btn" id="siPickAll" data-hint="Tick all new: every product found that is not in the inventory yet.">Tick all new</button></div>
-                    <div class="table-container">
-                        <table class="admin-table si-table">
-                            <thead><tr><th><span class="sr-only">Pick</span></th><th>Product</th><th>Type</th><th>Ingredient list</th><th>Found in</th><th>Status</th></tr></thead>
-                            <tbody id="siBody"></tbody>
-                        </table>
-                    </div>
-                </div>
-                <div class="si-batch" id="siBatch" hidden>
-                    <span class="si-batch-words" id="siBatchWords" role="status" aria-live="polite"></span>
-                    <span class="spacer"></span>
-                    <button type="button" class="btn" id="siBatchClear" data-hint="Clear: unticks every product in the batch. Nothing was saved.">Clear</button>
-                    <button type="button" class="save-btn" id="siBatchImport" data-hint="Import batch: every ticked product is saved as Pending and waits in the Review queue below.">Import batch</button>
-                </div>
+            <!-- 2 Dec 2026 (owner): the "Search and import" panel was removed. This holder only shows a file import or a batch
+                 while one runs (CSS hides it while everything in it is hidden); it has no title, menu or search box. -->
+            <section class="panel search-import si-host" id="siPanel">
                 <div class="si-file" id="siFile" hidden>
                     <button type="button" class="btn" id="chooseInventoryFileBtn"><i data-icon="upload"></i>Choose file</button>
                     <input id="inventoryFileInput" type="file" accept=".pdf,.xlsx,.xls,.docx,.csv,.txt,text/csv,text/plain,application/pdf,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.wordprocessingml.document" hidden>
@@ -107,7 +85,6 @@
                         </table>
                     </div>
                 </div>
-                <p class="btn-hint">Everything imported is saved as Pending. The app does not use it until an admin approves it.</p>
             </section>
 
             <section class="panel review-queue" id="rqPanel" data-panel="reviewQueue" data-label="Review queue" data-w="12">

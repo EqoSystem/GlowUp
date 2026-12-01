@@ -8,8 +8,9 @@ try {
     for (const [width, height] of [[1440, 900], [390, 844]]) {
         const { page, errors, settle } = await openPage(browser, "inv", { width, height });
         await settle(1200);
-        ok(await page.isVisible("#siPanel"), `${width}px: the Search and import panel shows`);
-        ok((await page.textContent("#siPanel")).includes("saved as Pending"), `${width}px: it says found products are Pending`);
+        // 2 Dec 2026 (owner): the Search and import panel is removed; its holder shows only while a file import or a batch runs
+        ok(await page.isHidden("#siPanel") && await page.locator("#siQuery, #siRun, #siResults, #siBatch").count() === 0, `${width}px: no Search and import panel, search box or Search button`);
+        ok(!/Search and import/.test(await page.textContent(".board")), `${width}px: no "Search and import" title or Pending reminder left on the page`);
         ok(await page.locator("[data-si-tab], #siPhone, #siMany, #rqNext").count() === 0, `${width}px: one search box; no barcode list window, no "Review next item"`);
         ok(await page.isHidden("#batchLookupBtn"), `${width}px: the separate Batch Lookup button is gone from the table`);
         await page.waitForSelector("#rqBody tr[data-rq]", { timeout: 8000 });
@@ -20,32 +21,6 @@ try {
 
         ok(await page.locator('#rqBody tr:has-text("No list found") [data-rq-open]').count() > 0 && await page.locator('#rqBody tr:has-text("No list found") [data-rq-add]').count() > 0, `${width}px: a row without a list has Review and Add the list`);
         ok(/an app scan|no ingredient list|none had its list|had no ingredient list|was saved/.test(await page.textContent("#rqBody .rq-why")), `${width}px: the row says why there is no list`);
-        await page.hover("#siRun");
-        ok(/lists what the sources know/.test(await page.textContent("#siPanel .btn-hint")), `${width}px: pointing at a button explains it in the help line`);
-        await page.fill("#siQuery", "Maybelline New York");
-        await page.click("#siRun");
-        await page.waitForFunction(() => !/Searching/.test(document.getElementById("siResultsTitle").textContent), null, { timeout: 15000 });
-        ok(/In inventory/.test(await page.textContent("#siBody")), `${width}px: a brand search lists the brand's products already in the inventory`);
-        const box = page.locator("#siBody [data-si-pick]").first();
-        if (await box.count()) { await box.check(); ok(await page.isVisible("#siBatch") && /Batch: 1 product/.test(await page.textContent("#siBatch")), `${width}px: a tick puts the product in the batch`); }
-        if (await box.count() && width === 1440) {
-            // 28 Nov 2026: the batch runs as a list, one row per product, and Cancel stops it AT ONCE (the sources are made slow here)
-            await page.route((url) => !url.href.startsWith("http://glowup.test/"), (route) => setTimeout(() => route.abort().catch(() => {}), 6000));
-            await page.click("#siBatchImport");
-            await page.click('.modal-actions .save-btn:has-text("Import batch")');
-            await page.waitForSelector("#siProgress .si-run tr", { timeout: 4000 });
-            ok(await page.isVisible("#siProgress .si-run-table") && /Filling missing details|of 5/.test(await page.textContent("#siProgress .si-run")), `${width}px: the batch shows one row per product with its step`);
-            const t0 = Date.now();
-            await page.click("#siProgress .si-cancel");
-            await page.waitForFunction(() => /Cancelled/.test(document.querySelector("#siProgress .si-say").textContent), null, { timeout: 1500 }).catch(() => {});
-            ok(/Cancelled/.test(await page.textContent("#siProgress .si-say")) && Date.now() - t0 < 1500, `${width}px: Cancel stops the batch at once (${Date.now() - t0} ms)`);
-            ok(/Cancelled, not saved/.test(await page.textContent("#siProgress .si-run")) && await page.isHidden("#siProgress .si-cancel"), `${width}px: the row says Cancelled, not saved; Cancel is gone`);
-            ok(!(await page.isDisabled("#siRun")), `${width}px: the search works again after Cancel`);
-            await page.unrouteAll({ behavior: "ignoreErrors" }).catch(() => {});
-            await page.click("#siProgress .si-done");
-            ok(await page.isHidden("#siProgress"), `${width}px: Close hides the batch list`);
-        }
-
         // the user report
         await page.click('#rqBody [data-rq-open^="report:"]');
         await page.waitForSelector(".review-window", { timeout: 4000 });
@@ -85,7 +60,7 @@ try {
     await page.click('#curatorStats [data-risk="r:flagged"]');
     await page.waitForTimeout(300);
     ok(await page.evaluate(() => document.getElementById("ingredientRiskFilter").value === "r:flagged"), "curator: a result count filters the list");
-    ok(await page.locator("#chooseIngredientFileBtn").count() === 0 && await page.isVisible("#curSiRun"), "curator: Search and import replaces Import a file");
+    ok(await page.locator("#chooseIngredientFileBtn").count() === 0 && await page.locator("#curSiPanel, #curSiRun").count() === 0, "curator: no Search and import panel (2 Dec 2026)");
     ok(await page.locator("#curSiMany").count() === 0, "curator: no Add ingredient list button");
     await page.waitForSelector("#cqBody .cq-ing", { timeout: 6000 }).catch(() => {});
     ok(await page.locator(".cq-table thead th").count() === 3 && /Product/.test(await page.textContent(".cq-table thead")) && /Source/.test(await page.textContent(".cq-table thead")), "curator: the Review queue is a table of product, list and source");

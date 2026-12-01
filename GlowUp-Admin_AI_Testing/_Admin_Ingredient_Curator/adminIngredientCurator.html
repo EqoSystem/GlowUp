@@ -84,24 +84,6 @@
                 </div>
             </section>
 
-            <section class="panel search-import" id="curSiPanel" data-panel="searchImport" data-label="Search and import" data-w="12">
-                <div class="panel-head">
-                    <h3 class="panel-title">Search and import</h3>
-                </div>
-                <p class="panel-lead">Look up an ingredient. It goes to the Review queue below.</p>
-                <div class="si-row">
-                    <label class="sr-only" for="curSiQuery">Ingredient name (INCI)</label>
-                    <input type="search" id="curSiQuery" class="si-input" placeholder="Ingredient name, e.g. Niacinamide" autocomplete="off" maxlength="80">
-                    <button type="button" class="save-btn" id="curSiRun" data-hint="Search and import: asks PubChem and GlowUp's rules, then saves the entry as Pending.">Search and import</button>
-                </div>
-                <div class="cur-si-status" id="curSiStatus" hidden>
-                    <p class="si-say small" id="curSiSay" role="status" aria-live="polite"></p>
-                    <button type="button" class="btn" id="curSiCancel">Cancel</button>
-                    <button type="button" class="btn" id="curSiShow" hidden>Show the new entries</button>
-                </div>
-                <p class="btn-hint">Everything found is saved as Pending. Your job is to review it.</p>
-            </section>
-
             <section class="panel cur-queue" id="curQueuePanel" data-panel="reviewQueue" data-label="Review queue" data-w="12">
                 <div class="panel-head">
                     <h3 class="panel-title">Review queue</h3><span class="count-pill" id="cqCount"></span>

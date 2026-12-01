@@ -358,9 +358,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     el("ingredientSourceFilter").addEventListener("change", fromFirstPage);
     el("ingredientRiskFilter").addEventListener("change", fromFirstPage);
     document.querySelectorAll("[data-cq]").forEach((b) => b.addEventListener("click", () => { queueView.show = b.dataset.cq; queueView.page = 1; paintQueueTable(); }));
-    mountHints(el("curSiPanel"));
     mountHints(el("curQueuePanel"));
-    wireSearchImport();
     el("cqBody").addEventListener("click", onQueueClick);
     attentionLabel(document.querySelector(".cur-toolrow > .spacer"), el("notesList"));
     el("ingredientClassFilter").addEventListener("change", fromFirstPage);
@@ -1586,70 +1584,8 @@ function showPasteNote(box, text) {
 }
 
 
-// ---------- Search and import: the admin gives names, the page fills the entries, the admin only reviews ----------
-let importing = null;      // AbortController while a run is going
-
-function wireSearchImport() {
-    const box = el("curSiQuery");
-    const one = async () => {
-        if (!parseNames(box.value).length) { box.focus(); notify("Type an ingredient name first.", "info"); return; }
-        if (await importNames(parseNames(box.value))) box.value = "";
-    };
-    el("curSiRun").addEventListener("click", one);
-    box.addEventListener("keydown", (event) => { if (event.key === "Enter") { event.preventDefault(); one(); } });
-    el("curSiCancel").addEventListener("click", () => { if (importing) importing.abort(); });
-    el("curSiShow").addEventListener("click", () => {
-        // the new entries wait for review: the list shows only those
-        el("ingredientSearchInput").value = ""; el("ingredientRiskFilter").value = ""; el("ingredientSourceFilter").value = "review"; quick = "";
-        if (org.view.kind !== "all") org.show({ kind: "all" }); else fromFirstPage();
-        el("ingredientsList").closest(".panel").scrollIntoView({ block: "start" });
-    });
-}
-
-/** Resolves true when every name was added or was already listed. */
-async function importNames(names) {
-    if (importing) return false;
-    const say = el("curSiSay"), cancel = el("curSiCancel"), show = el("curSiShow");
-    const lock = (on) => { el("curSiRun").disabled = on; el("curSiQuery").readOnly = on; cancel.hidden = !on; };
-    importing = new AbortController();
-    const signal = importing.signal;
-    el("curSiStatus").hidden = false; show.hidden = true; lock(true);
-    const added = [], listed = [], unknown = [], failed = [];
-    const known = new Set(everyIngredient.flatMap(keysOf));
-    // a look-up that hangs gives up after 20 s; Cancel stops waiting at once
-    const inTime = (promise) => new Promise((resolve, reject) => {
-        const timer = setTimeout(() => reject(new Error("timeout")), 20000);
-        const stop = () => reject(new Error("stopped"));
-        signal.addEventListener("abort", stop, { once: true });
-        promise.then(resolve, reject).finally(() => { clearTimeout(timer); signal.removeEventListener("abort", stop); });
-    });
-    for (let i = 0; i < names.length && !signal.aborted; i++) {
-        const name = names[i];
-        say.textContent = `Looking up ${i + 1} of ${names.length}: ${name}`;
-        if (known.has(sameKey(name))) { listed.push(name); continue; }
-        try {
-            const draft = await inTime(draftIngredient(name, { strict: true }));
-            if (!draft.identified) { unknown.push(name); continue; }
-            if ([draft.name, ...draft.aliases].some((n) => known.has(sameKey(n)))) { listed.push(name); continue; }
-            if (signal.aborted) break;
-            await addDoc(collection(db, "ingredients"), ingredientRecord(draft, { uid: reviewer(), via: "search-import", stamp: serverTimestamp(), classes: classifications(), maxPurpose: MAX_PURPOSE }));
-            [draft.name, ...draft.aliases].forEach((n) => known.add(sameKey(n)));
-            added.push(name);
-        } catch (error) {
-            if (!signal.aborted) { console.warn("Search and import:", error && error.code ? error.code : error); failed.push(name); }
-        }
-    }
-    const stopped = signal.aborted;
-    importing = null; lock(false);
-    const parts = [stopped ? "Stopped." : "", added.length ? `Added ${added.length} to the Review queue as Pending.` : "Nothing new was added."];
-    if (listed.length) parts.push(`Already listed: ${listed.join(", ")}.`);
-    if (unknown.length) parts.push(`Not found (check the spelling, or use Add): ${unknown.join(", ")}.`);
-    if (failed.length) parts.push(`Not finished (check the connection and try again): ${failed.join(", ")}.`);
-    say.textContent = parts.filter(Boolean).join(" ");
-    show.hidden = added.length === 0;
-    if (added.length) await loadIngredients();
-    return !unknown.length && !failed.length && !stopped;
-}
+// 2 Dec 2026 (owner): the "Search and import" panel was removed. Looking an ingredient up now happens in the Add Ingredient
+// window (Search INCI database / Import from URL / manual), where every value is reviewed before Save.
 
 
 const IMPORT_MAX_ROWS = 60;
