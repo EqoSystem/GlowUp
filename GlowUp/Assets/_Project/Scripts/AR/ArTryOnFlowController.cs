@@ -82,6 +82,21 @@ namespace GlowUp.AR
         [SerializeField] private string recommendedFormat = "Recommended for {0} skin";
         [SerializeField] private string recommendedNoTone = "Recommended shades";
 
+        [Header("Two options: this product | recommended for you (owner QA #6, 1 Dec 2026)")]
+        [Tooltip("0 = the chosen product's own shades, 1 = real products and shades recommended for the user's profile. A scene without it keeps the old row.")]
+        [SerializeField] private ChoiceTabs sourceTabs;
+        [Tooltip("The old row of suggested colours: hidden when the cards are there (those colours were not real products)")]
+        [SerializeField] private GameObject recommendedShadesGroup;
+        [SerializeField] private GameObject recommendedSection;
+        [SerializeField] private RectTransform recommendedCardsContent;
+        [Tooltip("The pattern card. Hidden when the app runs and copied once per recommendation.")]
+        [SerializeField] private RecommendedShadeCard recommendedCardTemplate;
+        [SerializeField] private TextMeshProUGUI recommendedSummaryText;
+        [SerializeField] private int maxRecommendedCards = 10;
+        [SerializeField] private string msgRecommendedLoading = "Finding shades for your profile...";
+        [SerializeField] private string msgRecommendedNoProduct = "Choose a product first. Recommendations follow its kind.";
+        [SerializeField] private string msgRecommendedNoKind = "No recommendations for this kind of product.";
+
         [Header("Strength")]
         [SerializeField] private Slider intensitySlider;
         [SerializeField] private TextMeshProUGUI intensityValueText;
@@ -157,6 +172,13 @@ namespace GlowUp.AR
             if (liveTracking != null) { liveTracking.ModeDecided += OnModeDecided; liveTracking.FollowsFaceChanged += RefreshAreaTabs; }
             if (cameraCard != null) cameraCard.ActionPressed += OnCameraCardAction;
             if (pickerSearchInput != null) pickerSearchInput.onValueChanged.AddListener(_ => FillPicker());
+            if (recommendedCardTemplate != null) recommendedCardTemplate.gameObject.SetActive(false);
+            if (sourceTabs != null)
+            {
+                if (recommendedShadesGroup != null) recommendedShadesGroup.SetActive(false);
+                sourceTabs.Changed += index => { ApplySource(); if (index == 1) ScrollSwitchToTop(); };
+                ApplySource();
+            }
         }
 
         IEnumerable<ShadeButton> AllShadeButtons()
@@ -298,12 +320,7 @@ namespace GlowUp.AR
         // ---------------------------------------------------------------------------------------
         void ShowProduct()
         {
-            if (productText != null)
-                productText.text = record == null ? productNone
-                    : string.Format(productFormat, record.Title, string.IsNullOrWhiteSpace(record.cosmeticType) ? "Cosmetic" : record.cosmeticType);
-
-            if (productText != null && look.Count > 1 && record != null)
-                productText.text = string.Format(lookFormat, look.Count, string.Join(", ", look.ConvertAll(r => r.Title))) + System.Environment.NewLine + string.Format(productFormat, record.Title, string.IsNullOrWhiteSpace(record.cosmeticType) ? "Cosmetic" : record.cosmeticType);
+            PaintProductText();
             string area = record != null ? ShadeAdvisor.AreaFor(record.cosmeticType) : ShadeAdvisor.Lips;
             if (areaTabs != null) areaTabs.Select(Array.IndexOf(ShadeAdvisor.Areas, area), false);
             RefreshAreaTabs();
@@ -315,6 +332,8 @@ namespace GlowUp.AR
             int finishIndex = Mathf.Max(0, Array.IndexOf(finishNames, finish));
             if (finishTabs != null) finishTabs.Select(finishIndex, false);
             ApplyFinish(finishIndex);
+            productFinishIndex = finishIndex; wearingCard = false;
+            foreach (RecommendedShadeCard c in cards) if (c != null) c.SetSelected(false);
 
             // the product's own shades: its listed shades only (the recognised one picked), or the colour read from its pack when the
             // database lists none (owner QA 1 Dec 2026: no unrelated or generic shades in this row)
@@ -324,7 +343,8 @@ namespace GlowUp.AR
             GrowProductButtons(own.Count);
             Fill(productShadeButtons, own);
             ScrollToStart(productShadeButtons);
-            if (productShadesGroup != null) productShadesGroup.SetActive(own.Count > 0);
+            productHasShades = own.Count > 0;
+            ApplySource();
 
             ShowRecommended(area);
             if (makeup != null) makeup.SetArea(area);
@@ -531,11 +551,119 @@ namespace GlowUp.AR
                 if (row != null && row.TryGetComponent(out ProductTileView t) && t.Data is ScanRecord rr) t.SetSelectedForRemoval(look.Contains(rr));
         }
 
+        /// <summary>"Trying: Infinite Blur Skin Tint (Foundation)" for the chosen product (and the look, when several are worn).</summary>
+        void PaintProductText()
+        {
+            if (productText == null) return;
+            productText.text = record == null ? productNone
+                : string.Format(productFormat, record.Title, string.IsNullOrWhiteSpace(record.cosmeticType) ? "Cosmetic" : record.cosmeticType);
+            if (look.Count > 1 && record != null)
+                productText.text = string.Format(lookFormat, look.Count, string.Join(", ", look.ConvertAll(r => r.Title))) + System.Environment.NewLine + string.Format(productFormat, record.Title, string.IsNullOrWhiteSpace(record.cosmeticType) ? "Cosmetic" : record.cosmeticType);
+        }
+
+        // ---------------------------------------------------------------------------------------
+        //  This product | Recommended for you (owner QA #6, 1 Dec 2026)
+        // ---------------------------------------------------------------------------------------
+        bool productHasShades;
+        bool wearingCard;                   // a recommendation card's shade is on the face (not the chosen product's)
+        int productFinishIndex;             // the chosen product's texture, put back when one of its own shades is chosen again
+        readonly List<RecommendedShadeCard> cards = new List<RecommendedShadeCard>();
+        int recommendVersion;
+        string recommendKey;
+
+        /// <summary>Shows the chosen option: the product's own shades, or the recommendation cards.</summary>
+        void ApplySource()
+        {
+            bool recommended = sourceTabs != null && sourceTabs.SelectedIndex == 1;
+            if (productShadesGroup != null) productShadesGroup.SetActive(productHasShades && !recommended);
+            if (recommendedSection != null) recommendedSection.SetActive(recommended);
+        }
+
+        /// <summary>
+        /// The controls under the camera are short: when "Recommended for you" is chosen, the list scrolls so the switch is at its top
+        /// and the cards (with their Try On) are in view.
+        /// </summary>
+        void ScrollSwitchToTop()
+        {
+            ScrollRect list = sourceTabs != null ? sourceTabs.GetComponentInParent<ScrollRect>() : null;
+            if (list == null || list.content == null || list.viewport == null) return;
+            Canvas.ForceUpdateCanvases();
+            RectTransform content = list.content, track = (RectTransform)sourceTabs.transform.parent;
+            float room = content.rect.height - list.viewport.rect.height;
+            if (room <= 0f) return;
+            var corners = new Vector3[4];
+            content.GetWorldCorners(corners); float contentTop = content.InverseTransformPoint(corners[1]).y;
+            track.GetWorldCorners(corners); float trackTop = content.InverseTransformPoint(corners[1]).y;
+            list.StopMovement();
+            list.verticalNormalizedPosition = Mathf.Clamp01(1f - (contentTop - trackTop) / room);
+        }
+
         void ShowRecommended(string area)
         {
+            if (sourceTabs != null) { LoadRecommendations(area); return; }
+            // a scene built before 1 Dec 2026: the old row of suggested colours
             string tone = profile != null ? profile.skinTone : "";
             Fill(recommendedShadeButtons, ShadeAdvisor.Recommend(tone, area));
             if (recommendedLabel != null) recommendedLabel.text = string.IsNullOrWhiteSpace(tone) ? recommendedNoTone : string.Format(recommendedFormat, tone);
+        }
+
+        void SaySummary(string text) { if (recommendedSummaryText != null) recommendedSummaryText.text = text; }
+
+        /// <summary>
+        /// Fills the cards for the part of the face of the chosen product: real products and shades from the database that pass the
+        /// user's profile (ShadeRecommender), one per brand. Worked out again on every visit, so a changed profile or a new product
+        /// in the database shows up; within a visit only when the product, its part or the profile changes.
+        /// </summary>
+        async void LoadRecommendations(string area)
+        {
+            string key = (record != null ? record.productId + "|" + record.productName : "") + "|" + area + "|"
+                       + (profile != null ? profile.skinTone + "|" + profile.skinType + "|" + profile.age + "|" + string.Join(",", profile.RealAllergens()) : "");
+            if (key == recommendKey) return;
+            recommendKey = key;
+            int version = ++recommendVersion;
+            foreach (RecommendedShadeCard c in cards) if (c != null) Destroy(c.gameObject);
+            cards.Clear();
+            if (record == null) { SaySummary(msgRecommendedNoProduct); return; }
+            if (!ShadeAdvisor.KnowsArea(record.cosmeticType) || ShadeAdvisor.HasNoColour(record.cosmeticType)) { SaySummary(msgRecommendedNoKind); return; }
+            SaySummary(msgRecommendedLoading);
+
+            List<ProductData> products;
+            try { products = await ProductRepository.LoadActive(); await IngredientRepository.LoadAll(); }
+            catch (Exception) { products = new List<ProductData>(); }
+            if (this == null || version != recommendVersion) return;
+
+            List<ShadeRecommender.Pick> picks = ShadeRecommender.For(profile, products, BrandRepository.All(), area, record.productId, maxRecommendedCards);
+            if (recommendedCardTemplate != null && recommendedCardsContent != null)
+                foreach (ShadeRecommender.Pick pick in picks)
+                {
+                    RecommendedShadeCard card = Instantiate(recommendedCardTemplate, recommendedCardsContent);
+                    card.gameObject.name = "Recommended_" + pick.product.name;
+                    card.gameObject.SetActive(true);
+                    card.Bind(pick);
+                    card.TryOnClicked += WearRecommended;
+                    cards.Add(card);
+                }
+            ScrollRect row = recommendedCardsContent != null ? recommendedCardsContent.GetComponentInParent<ScrollRect>() : null;
+            if (row != null && row.horizontal) { row.StopMovement(); row.horizontalNormalizedPosition = 0f; }
+            SaySummary(ShadeRecommender.Summary(picks.Count, area));
+        }
+
+        /// <summary>A card's Try On: its shade goes on its part of the face at once, in the product's own texture. The chosen product stays chosen.</summary>
+        void WearRecommended(RecommendedShadeCard card)
+        {
+            if (card == null || card.Pick == null) return;
+            ShadeRecommender.Pick pick = card.Pick;
+            wearingCard = true;
+            selected = null;
+            foreach (ShadeButton b in AllShadeButtons()) if (b != null) b.SetSelected(false);
+            foreach (RecommendedShadeCard c in cards) if (c != null) c.SetSelected(c == card);
+            string type = pick.product.cosmeticType;
+            string finish = ArTexturePreference.Choose(pick.product.finish, null, type, finishNames, defaultFinish, out _);
+            ApplyFinish(Mathf.Max(0, Array.IndexOf(finishNames, finish)));
+            if (makeup != null) { makeup.SetArea(ShadeAdvisor.AreaFor(type)); makeup.SetShade(ShadeAdvisor.Parse(pick.shadeHex, Color.white)); }
+            ArDebugOverlay.ShadeNote = pick.shadeHex;
+            if (productText != null) productText.text = string.Format(productFormat, pick.product.name, string.IsNullOrWhiteSpace(type) ? "Cosmetic" : type);
+            Say(string.Format(msgShadeFormat, pick.product.brandName + " " + (string.IsNullOrEmpty(pick.shadeLabel) ? pick.shadeHex : pick.shadeLabel)));
         }
 
         /// <summary>
@@ -597,6 +725,15 @@ namespace GlowUp.AR
 
         void Select(ShadeButton button)
         {
+            // back from a recommendation card to a shade of the chosen product: its part, texture and line come back
+            if (wearingCard)
+            {
+                wearingCard = false;
+                foreach (RecommendedShadeCard c in cards) if (c != null) c.SetSelected(false);
+                if (makeup != null && record != null) makeup.SetArea(ShadeAdvisor.AreaFor(record.cosmeticType));
+                ApplyFinish(productFinishIndex);
+                PaintProductText();
+            }
             selected = button;
             foreach (ShadeButton b in AllShadeButtons()) if (b != null) b.SetSelected(b == button);
             if (makeup != null) makeup.SetShade(button.Shade);

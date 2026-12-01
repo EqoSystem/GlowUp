@@ -192,8 +192,12 @@ namespace GlowUp.EditorTools
             A.Shrink(finishSource, 18);
 
             // ---- shades ----
-            ShadeButton[] productShades = ShadeGroup(list, "ProductShades", "This product's shades", out GameObject productGroup, out _);
-            ShadeButton[] recommendedShades = ShadeGroup(list, "RecommendedShades", "Recommended shades", out _, out TextMeshProUGUI recommendedLabel);
+            // 1 Dec 2026 (owner QA #6): two options, the chosen product's own shades or real products recommended for the profile
+            ChoiceTabs sourceTabs = SourceTabs(list, "SourceTabs", new[] { "This product", "Recommended for you" });
+            ShadeButton[] productShades = ShadeGroup(list, "ProductShades", "Shades", out GameObject productGroup, out _);     // one line: the switch above already says "This product"
+            // the old row of suggested colours (not real products): kept for older code paths, hidden by the controller
+            ShadeButton[] recommendedShades = ShadeGroup(list, "RecommendedShades", "Recommended shades", out GameObject recommendedGroup, out TextMeshProUGUI recommendedLabel);
+            GameObject recommendedSection = RecommendedSection(list, out RectTransform cardsContent, out RecommendedShadeCard cardTemplate, out TextMeshProUGUI recommendedSummary);
 
             // ---- strength ----
             GameObject strength = A.Node(list, "StrengthRow");
@@ -319,6 +323,9 @@ namespace GlowUp.EditorTools
             A.Set(controller, "productShadesGroup", productGroup);
             Kit.SetArray(controller, "productShadeButtons", productShades); Kit.SetArray(controller, "recommendedShadeButtons", recommendedShades);
             A.Set(controller, "recommendedLabel", recommendedLabel);
+            A.Set(controller, "sourceTabs", sourceTabs); A.Set(controller, "recommendedShadesGroup", recommendedGroup);
+            A.Set(controller, "recommendedSection", recommendedSection); A.Set(controller, "recommendedCardsContent", cardsContent);
+            A.Set(controller, "recommendedCardTemplate", cardTemplate); A.Set(controller, "recommendedSummaryText", recommendedSummary);
             A.Set(controller, "intensitySlider", slider); A.Set(controller, "intensityValueText", strengthValue);
             A.Set(controller, "lessButton", less); A.Set(controller, "moreButton", more);
             A.Set(controller, "pickerPanel", picker.panel); A.Set(controller, "pickerContent", pickerContent); A.Set(controller, "pickerTileTemplate", pickerTemplate);
@@ -367,6 +374,114 @@ namespace GlowUp.EditorTools
         }
 
         /// <summary>A caption on the left and a row of round shade swatches on the right.</summary>
+        /// <summary>A pill switch of two options (the app's ChoiceTabs, as on the Settings page), one line each.</summary>
+        static ChoiceTabs SourceTabs(Transform list, string name, string[] captions)
+        {
+            GameObject track = A.Node(list, name + "Track");
+            A.Size(track.transform, -1, 84);
+            A.Backdrop(track.transform, ThemeRole.SurfaceAlt, 1f, 84f);
+            GameObject tabsObject = A.Node(track.transform, name, typeof(ChoiceTabs));
+            A.Fill(tabsObject.transform, 6, 6, 6, 6);
+            A.HStack(tabsObject, 6, 0, 0, 0, 0, TextAnchor.MiddleCenter, true);
+            var buttons = new Button[captions.Length];
+            var labels = new TextMeshProUGUI[captions.Length];
+            for (int i = 0; i < captions.Length; i++)
+            {
+                Button tab = A.PillButton(tabsObject.transform, "Tab" + (i + 1), captions[i], 27, ThemeRole.InputBackground, ThemeRole.MainText);
+                A.Size(tab, 120, 72, 1);
+                buttons[i] = tab; labels[i] = A.LabelOf(tab);
+                A.Shrink(labels[i], 19);
+                // ChoiceTabs paints the chosen / not chosen colours itself
+                Object.DestroyImmediate(tab.GetComponent<ThemedGraphic>());
+                Object.DestroyImmediate(labels[i].GetComponent<ThemedGraphic>());
+            }
+            var tabs = tabsObject.GetComponent<ChoiceTabs>();
+            Kit.SetArray(tabs, "tabs", buttons); Kit.SetArray(tabs, "labels", labels);
+            A.Set(tabs, "selectedIndex", 0);
+            return tabs;
+        }
+
+        /// <summary>"Recommended for you": one summary line, then cards in a row that scrolls sideways (the app copies the template per card).</summary>
+        static GameObject RecommendedSection(Transform list, out RectTransform content, out RecommendedShadeCard template, out TextMeshProUGUI summary)
+        {
+            GameObject section = A.Node(list, "RecommendedSection");
+            A.Size(section.transform, -1, 310);
+            summary = A.Label(section.transform, "RecommendedSummaryText", "Finding shades for your profile...", 25, ThemeRole.SecondaryText, FontRole.Body);
+            A.TopStrip(summary.transform, 0, 40, 4, 4);
+            A.Shrink(summary, 18);
+
+            GameObject view = A.Node(section.transform, "CardsScrollView", typeof(Image), typeof(RectMask2D));
+            A.Fill(view.transform, 0, 0, 0, 52);
+            view.GetComponent<Image>().color = new Color(1, 1, 1, 0);            // invisible, but a drag between cards still moves the row
+            GameObject row = A.Node(view.transform, "Cards");
+            var rowRect = (RectTransform)row.transform;
+            rowRect.anchorMin = new Vector2(0, 0); rowRect.anchorMax = new Vector2(0, 1); rowRect.pivot = new Vector2(0, 0.5f);
+            rowRect.anchoredPosition = Vector2.zero; rowRect.sizeDelta = Vector2.zero;
+            A.HStack(row, 20, 4, 4, 4, 4, TextAnchor.UpperLeft);
+            SceneBuilderCore.Ensure<ContentSizeFitter>(row).horizontalFit = ContentSizeFitter.FitMode.PreferredSize;
+            var side = SceneBuilderCore.Ensure<SideScrollRect>(view);
+            side.content = rowRect; side.viewport = (RectTransform)view.transform;
+            side.horizontal = true; side.vertical = false;
+            side.movementType = ScrollRect.MovementType.Elastic; side.inertia = true; side.decelerationRate = 0.135f; side.scrollSensitivity = 30f;
+            content = rowRect;
+            template = Card(row.transform);
+            section.SetActive(false);                                           // shown by the switch
+            return section;
+        }
+
+        /// <summary>
+        /// One recommendation card, 560 x 250 (fits the short controls area without scrolling down): the picture box on the left
+        /// (140 x 140, centred), and on the right, from the top: brand (14 to 44), product (44 to 82), shade (86 to 124), reason in up
+        /// to two lines (128 to 176), Try On (180 to 236). Every text is one line or shrinks; nothing overlaps.
+        /// </summary>
+        static RecommendedShadeCard Card(Transform parent)
+        {
+            const float Text = 166f;            // where the right-hand column starts
+            GameObject card = A.Node(parent, "RecommendedCardTemplate", typeof(RecommendedShadeCard));
+            A.Size(card.transform, 560, 250);
+            A.Backdrop(card.transform, ThemeRole.SurfaceAlt, 1f, 32f);
+            Image outline = A.Outline(card.transform, ThemeRole.Accent, 32f);
+
+            Image box = A.Panel(card.transform, "PictureBox", ThemeRole.InputBackground, 1f, 24f);
+            A.At(box.transform, A.ML, new Vector2(12, 0), new Vector2(140, 140));
+            SceneBuilderCore.Ensure<RectMask2D>(box.gameObject);
+            GameObject fallback = A.Node(box.transform, "ShadeFill", typeof(Image));
+            A.Fill(fallback.transform);
+            fallback.GetComponent<Image>().raycastTarget = false;
+            GameObject pictureObject = A.Node(box.transform, "Picture", typeof(RawImage), typeof(AspectRatioFitter));
+            A.Fill(pictureObject.transform, 8, 8, 8, 8);
+            var picture = pictureObject.GetComponent<RawImage>(); picture.raycastTarget = false;
+            var fit = pictureObject.GetComponent<AspectRatioFitter>(); fit.aspectMode = AspectRatioFitter.AspectMode.FitInParent; fit.aspectRatio = 1f;
+            pictureObject.SetActive(false);
+
+            TextMeshProUGUI brand = A.Label(card.transform, "BrandText", "Brand", 22, ThemeRole.SecondaryText, FontRole.Body);
+            A.TopStrip(brand.transform, 14, 30, Text, 16); A.Shrink(brand, 16);
+            TextMeshProUGUI product = A.Label(card.transform, "ProductText", "Product name", 27, ThemeRole.MainText, FontRole.Label);
+            A.TopStrip(product.transform, 44, 38, Text, 16); A.Shrink(product, 18);
+
+            GameObject swatchObject = A.Node(card.transform, "ShadeSwatch", typeof(Image));
+            var swatch = swatchObject.GetComponent<Image>();
+            Kit.StyleRounded(swatch); Kit.SetRadius(swatch, 30f); swatch.raycastTarget = false;
+            A.At(swatchObject.transform, A.TL, new Vector2(Text, -90), new Vector2(30, 30));
+            TextMeshProUGUI shade = A.Label(card.transform, "ShadeText", "Shade", 23, ThemeRole.MainText, FontRole.Body);
+            A.TopStrip(shade.transform, 86, 38, Text + 42, 16); A.Shrink(shade, 16);
+
+            TextMeshProUGUI reason = A.Label(card.transform, "ReasonText", "Why it is shown", 20, ThemeRole.SecondaryText, FontRole.Body, TextAlignmentOptions.TopLeft, true);
+            A.TopStrip(reason.transform, 128, 48, Text, 16); A.ShrinkWrapped(reason, 15);
+
+            Button tryOn = A.PillButton(card.transform, "TryOnButton", "Try On", 25, ThemeRole.ButtonFill, ThemeRole.ButtonText);
+            A.BottomStrip(tryOn.transform, 14, 56, Text, 16);
+
+            var view = card.GetComponent<RecommendedShadeCard>();
+            A.Set(view, "picture", picture); A.Set(view, "pictureFallback", fallback.GetComponent<Image>());
+            A.Set(view, "brandText", brand); A.Set(view, "productText", product);
+            A.Set(view, "shadeSwatch", swatch); A.Set(view, "shadeText", shade);
+            A.Set(view, "reasonText", reason); A.Set(view, "tryOnButton", tryOn);
+            A.Set(view, "selectedOutline", outline.gameObject);
+            outline.gameObject.SetActive(false);
+            return view;
+        }
+
         static ShadeButton[] ShadeGroup(Transform list, string name, string caption, out GameObject group, out TextMeshProUGUI label)
         {
             group = A.Node(list, name);

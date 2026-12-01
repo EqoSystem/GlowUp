@@ -116,6 +116,7 @@ namespace GlowUp.Data
         public List<string> pigmentsPreservatives = new List<string>();
         public List<string> shades = new List<string>();              // hex colours, e.g. #C24B62
         public List<string> shadeCodes = new List<string>();          // OPTIONAL: the shade codes as printed ("12A", "131"), in the same order as shades ("" = not known)
+        public string imageUrl = "";                                  // OPTIONAL: a picture of the product (Firestore `imageUrl`), shown on AR Try-On's recommendation cards
         public List<string> shadeNames = new List<string>();          // OPTIONAL: the shade NAMES ("Nude Thrill"), in the same order as shades ("" = none). Firestore `shadeNames`.
         public string finish = "";                                    // OPTIONAL: the texture, "matte" | "satin" | "glossy" | "shimmer" | "metallic" ("" = not known). AR Try-On uses it.
         public List<string> sources = new List<string>();             // pages the entry's details came from, each as "page title | address" (written on the website)

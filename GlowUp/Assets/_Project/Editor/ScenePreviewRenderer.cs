@@ -92,7 +92,8 @@ namespace GlowUp.EditorTools
             var opened = new List<GlowUp.AppSettings.SettingsSectionTile>();
             foreach (string name in show)
                 foreach (Transform t in canvas.GetComponentsInChildren<Transform>(true))
-                    if (t.name == name)
+                    if (name.StartsWith("!") && t.name == name.Substring(1)) t.gameObject.SetActive(false);   // "!Name" = switched off (as the app does)
+                    else if (t.name == name)
                     {
                         t.gameObject.SetActive(true);
                         if (t.TryGetComponent(out CanvasGroup faded)) faded.alpha = 1f;        // things that are only invisible, not switched off
