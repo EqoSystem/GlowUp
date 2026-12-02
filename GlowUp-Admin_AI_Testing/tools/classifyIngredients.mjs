@@ -35,6 +35,9 @@ const AGENT = "GlowUpAdmin/1.0 (one-time ingredient classification)";
 const EU_DATASET = "EU Inventory of cosmetic ingredients (Decision 96/335/EC as amended by 2006/257/EC), NORMAN S13, CC BY 4.0 | https://zenodo.org/records/3959386";
 const EU_DATASET_URL = "https://zenodo.org/records/3959386";
 const BATCH = 25;
+// --gaps (2 Dec 2026, owner: "complete all existing ingredient records"): also entries that HAVE a classification but miss their
+// Purpose or other names. On those, the classification is never changed; only empty boxes are filled, from the same checked sources.
+const GAPS = process.argv.includes("--gaps");
 const MAX_SOURCES = 10;
 // the custom class "Film-Forming Agent" means the same as the starting "Film former": an entry already in it is not "wrong"
 const SAME_CLASS = { "film-former": ["mmDxt93dGJBqJyvMwxKe"] };
@@ -158,7 +161,8 @@ async function plan() {
     const all = readJson(file("ingredients.json"), null);
     if (!all || !classes.length) throw new Error("Run downloadCatalogue.mjs first and save classifications.raw.json in " + backup);
     const live = all.filter((i) => !i.binned);
-    const targets = live.filter((i) => needsClassification(i, classes) || (i.reviewed !== true && (i.detailsAutoChecked || i.via === "product-auto")))
+    const targets = live.filter((i) => needsClassification(i, classes) || (i.reviewed !== true && (i.detailsAutoChecked || i.via === "product-auto"))
+            || (GAPS && (!clean(i.purpose) || (i.aliases || []).length === 0)))
         .slice(0, Number(opt("first", "0")) || Infinity);   // --first N: a short trial
     const drafts = readJson(file("descriptions.json"), {});
     const out = [];
@@ -223,6 +227,7 @@ async function plan() {
         const allowed = classesForFunctions(fn.functions, fn.inci).flatMap((id) => [id].concat(SAME_CLASS[id] || []));
         const patch = {};
         if (lacks) { patch.classificationId = pick; entry.result = "classify"; }
+        else if (GAPS && (!clean(item.purpose) || (item.aliases || []).length === 0)) { entry.result = "fill"; entry.scope = "gaps"; }
         else if (allowed.length && !allowed.includes(item.classificationId)) { patch.classificationId = pick; entry.result = "correct"; entry.before.classificationId = className(item.classificationId); }
         else entry.result = "confirmed";
 
