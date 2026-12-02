@@ -47,8 +47,21 @@ namespace GlowUp.AR
             if (picture != null) { picture.texture = null; picture.gameObject.SetActive(false); }
             SetSelected(false);
             string url = pick.product.imageUrl;
-            if (picture != null && !string.IsNullOrWhiteSpace(url) && url.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
-                StartCoroutine(Pictures.Load(url.Trim(), ShowPicture));
+            pendingPicture = picture != null && !string.IsNullOrWhiteSpace(url) && url.StartsWith("https://", StringComparison.OrdinalIgnoreCase) ? url.Trim() : null;
+            LoadPictureIfShown();
+        }
+
+        // 2 Dec 2026 (seen on a phone): the cards are made while the "Recommended for you" tab is still hidden, and a hidden object cannot
+        // start a download ("Coroutine couldn't be started ... inactive"), so the product photos never came. The photo now waits until
+        // the card is shown.
+        string pendingPicture;
+        void OnEnable() { LoadPictureIfShown(); }
+        void LoadPictureIfShown()
+        {
+            if (pendingPicture == null || !isActiveAndEnabled) return;
+            string url = pendingPicture;
+            pendingPicture = null;
+            StartCoroutine(Pictures.Load(url, ShowPicture));
         }
 
         void ShowPicture(Texture2D texture)

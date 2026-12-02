@@ -189,19 +189,42 @@ namespace GlowUp.AR
         /// </summary>
         void HideBottomBar()
         {
-            BottomActionBar bar = null;
-            foreach (BottomActionBar b in FindObjectsOfType<BottomActionBar>(true)) if (b.gameObject.scene == gameObject.scene) { bar = b; break; }
-            if (bar == null || !(bar.transform is RectTransform barRt) || barRt.parent == null) return;
+            // 2 Dec 2026 (phone test): the bar still showed on a Realme with the first version. It is now found through this scene's own
+            // objects, hidden here, again in Start, and kept hidden (KeepBarHidden); the layout moves only once. A warning in the phone's log
+            // says what happened, so a bar that comes back can be traced.
+            if (hiddenBar == null)
+                foreach (GameObject root in gameObject.scene.GetRootGameObjects())
+                {
+                    BottomActionBar found = root.GetComponentInChildren<BottomActionBar>(true);
+                    if (found != null) { hiddenBar = found; break; }
+                }
+            if (hiddenBar == null) { Debug.LogWarning("[AR Try-On] no bottom bar found in " + gameObject.scene.name); return; }
+            if (hiddenBar.gameObject.activeSelf) hiddenBar.gameObject.SetActive(false);
+            if (barLaidOut || !(hiddenBar.transform is RectTransform barRt) || barRt.parent == null) return;
+            barLaidOut = true;
             Transform card = barRt.parent;
             RectTransform controls = card.Find("ControlsArea") as RectTransform;
             RectTransform cameraView = card.Find("CameraViewport") as RectTransform;
-            bar.gameObject.SetActive(false);
+            Debug.LogWarning("[AR Try-On] bottom bar hidden (parent " + card.name + ", controls " + (controls != null) + ", camera " + (cameraView != null) + ")");
             if (controls == null) return;
             float freed = controls.offsetMin.y - barRt.offsetMin.y;          // from the bar's bottom edge to the controls' bottom edge
             if (freed <= 0f) return;
             controls.offsetMin -= new Vector2(0f, freed); controls.offsetMax -= new Vector2(0f, freed);
             if (cameraView != null && Mathf.Approximately(cameraView.anchorMin.y, 0f)) cameraView.offsetMin -= new Vector2(0f, freed);
         }
+
+        BottomActionBar hiddenBar;
+        bool barLaidOut, barReturnSaid;
+
+        /// <summary>Something switched the bar on again: it is hidden at once (said once in the log, with the frame it happened).</summary>
+        void KeepBarHidden()
+        {
+            if (hiddenBar == null || !hiddenBar.gameObject.activeSelf) return;
+            hiddenBar.gameObject.SetActive(false);
+            if (!barReturnSaid) { barReturnSaid = true; Debug.LogWarning("[AR Try-On] the bottom bar was switched on again (frame " + Time.frameCount + "); hidden again"); }
+        }
+
+        void LateUpdate() { KeepBarHidden(); }
 
         IEnumerable<ShadeButton> AllShadeButtons()
         {
@@ -211,6 +234,7 @@ namespace GlowUp.AR
 
         async void Start()
         {
+            HideBottomBar();                 // again after every Awake of the scene ran (the bar's own included)
             Say(msgStarting);
             // until there is a camera picture the camera box shows a light card, never an empty dark area: the phone's own
             // question about the camera then stands over a screen that says what it is for
