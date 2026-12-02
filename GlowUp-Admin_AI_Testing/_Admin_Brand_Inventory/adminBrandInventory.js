@@ -2458,7 +2458,7 @@ async function trimFdaCatalogue() {
         const answer = await fetch("../_Shared/data/fdaCatalogue.json", { cache: "no-store" });
         if (!answer.ok) throw new Error("the catalogue file was not found");
         catalogue = await answer.json();
-    } catch (error) { notify("The catalogue could not be read. " + error.message, "error"); return; }
+    } catch (error) { console.warn("Catalogue read:", error); notify("The catalogue could not be read. " + describeError(error), "error"); return; }
     const kept = new Set((catalogue.products || []).map((e) => sameKey(e.brand) + "|" + sameKey(e.name)));
     const extra = products.filter((p) => p.source === "fdaph" && p.ingredients.length === 0 && p.scans === 0 && !kept.has(sameKey(p.brandName) + "|" + sameKey(p.name)));
     if (extra.length === 0) { notify("Nothing to trim: every FDA-list product is in the catalogue, has an ingredient list, or was scanned.", "ok"); return; }
@@ -2480,7 +2480,7 @@ async function importFdaCatalogue(byItself) {
         const answer = await fetch("../_Shared/data/fdaCatalogue.json", { cache: "no-store" });
         if (!answer.ok) throw new Error("the catalogue file was not found");
         catalogue = await answer.json();
-    } catch (error) { if (!byItself) notify("The catalogue could not be read. " + error.message, "error"); return; }
+    } catch (error) { console.warn("Catalogue read:", error); if (!byItself) notify("The catalogue could not be read. " + describeError(error), "error"); return; }
 
 
     const scopeOfEntry = (e) => productScope(e.type, e.name);

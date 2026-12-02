@@ -2312,7 +2312,7 @@ async function clearBrokenUses() {
         notify(`Cleared on ${many(list.length, "ingredient", "ingredients")}.`, "ok");
         quick = "";
         await loadIngredients();
-    } catch (error) { notify("Not cleared. " + error.message, "error"); }
+    } catch (error) { console.warn("Clear:", error); notify("Not cleared. " + describeError(error), "error"); }
 }
 
 
