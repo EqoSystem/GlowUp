@@ -28,7 +28,7 @@ try {
         box.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
     }, LABEL);
     // the INCI list loads the first time the box is used
-    await page.waitForFunction(() => /official INCI names/.test(document.getElementById("productIngredientsHint").textContent), null, { timeout: 8000 }).catch(() => { });
+    await page.waitForFunction(() => document.querySelector("#productIngredientPills .ing-pill.unknown"), null, { timeout: 8000 }).catch(() => { });
     await page.waitForTimeout(200);
 
     const box = await page.inputValue("#productIngredientsInput");
@@ -43,24 +43,48 @@ try {
     ok(/unknown/.test(pill("PHENOXYETANOL").cls) && /Did you mean PHENOXYETHANOL/.test(pill("PHENOXYETANOL").title), "the typo is flagged with the right spelling");
     ok(/unknown/.test(pill("Glitter Magic Dust").cls) && !/Did you mean/.test(pill("Glitter Magic Dust").title), "a made-up name is flagged, nothing guessed");
     ok(/maybe/.test(pill("CI 16035 / RED 40").cls) && /some shades/.test(pill("CI 16035 / RED 40").title) && !/maybe/.test(pill("GLYCERIN").cls), "May contain chips are marked, the others are not");
+    // QA 2 Dec 2026 (owner): green = in the Curator, no pencil; red = to check, with a pencil; one short summary line
+    const has = (name, cls) => pill(name).cls.split(" ").includes(cls);
+    ok(has("GLYCERIN", "ok") && has("PHENOXYETANOL", "bad") && has("TRIISOPROPANOLAMINE", "bad"), "green for the Curator, red for the rest");
+    ok(await page.locator("#productIngredientPills .ing-pill.ok .ing-pill-edit").count() === 0, "no pencil on a green chip");
+    ok(await page.locator("#productIngredientPills .ing-pill.bad").count() === await page.locator("#productIngredientPills .ing-pill.bad .ing-pill-edit").count(), "a pencil on every red chip");
     const hint = await page.textContent("#productIngredientsHint");
-    ok(/^Detected 9 · /.test(hint) && /2 under "May contain"/.test(hint), "the summary counts them and the May contain group: " + hint.slice(0, 120));
-    ok(/7 official INCI names; 2 not recognised/.test(hint), "the summary says 7 official, 2 not recognised");
+    ok(/^9 ingredients · \d+ recognised · \d+ to check$/.test(hint), "the summary is one short line: " + hint);
     if (SHOT) await page.locator("#productIngredientsInput").locator("xpath=ancestor::div[contains(@class,'field')][1]").screenshot({ path: `${SHOT}/inci-parser.png` });
 
-    // one click puts the official spelling in the same place
-    await page.click('#productIngredientsHint [data-inci-fix="PHENOXYETANOL"]');
+    // Escape in the pencil box cancels the edit and leaves the form open
+    const chip = (name) => `#productIngredientPills .ing-pill:has(.ing-pill-name:text-is("${name}"))`;
+    await page.click(`${chip("PHENOXYETANOL")} .ing-pill-edit`);
+    await page.waitForSelector("#productIngredientPills .ing-pill-input");
+    await page.keyboard.press("Escape");
+    await page.waitForTimeout(200);
+    ok(await page.isVisible("#productForm") && await page.locator(chip("PHENOXYETANOL")).count() === 1, "Escape cancels the edit, the form stays open");
+    // the pencil offers the official spelling; picking it puts it in the same place
+    await page.click(`${chip("PHENOXYETANOL")} .ing-pill-edit`);
+    await page.waitForSelector("#productIngredientPills .ing-pop-opt.suggest");
+    if (SHOT) await page.locator("#productIngredientPills").screenshot({ path: `${SHOT}/inci-pencil.png` });
+    await page.click("#productIngredientPills .ing-pop-opt.suggest");
     await page.waitForTimeout(200);
     const fixed = await page.inputValue("#productIngredientsInput");
-    ok(fixed.startsWith("AQUA / WATER / EAU, VP/VA COPOLYMER, PHENOXYETHANOL, GLYCERIN") && fixed.includes("May contain: CI 77266"), "Use replaces the typo in place, May contain kept: " + fixed);
-    ok(/1 not recognised/.test(await page.textContent("#productIngredientsHint")), "one left to check");
+    ok(fixed.startsWith("AQUA / WATER / EAU, VP/VA COPOLYMER, PHENOXYETHANOL, GLYCERIN") && fixed.includes("May contain: CI 77266"), "the suggestion replaces the typo in place, May contain kept: " + fixed);
+    ok(await page.locator("#productIngredientPills .ing-pill.unknown").count() === 1, "one misspelt name left");
+    // typing a name already listed removes the chip instead of listing it twice
+    await page.click(`${chip("TRIISOPROPANOLAMINE")} .ing-pill-edit`);
+    await page.fill("#productIngredientPills .ing-pill-input", "glycerin");
+    await page.keyboard.press("Enter");
+    await page.waitForTimeout(200);
+    const once = await page.inputValue("#productIngredientsInput");
+    ok((once.match(/glycerin/gi) || []).length === 1 && !/TRIISOPROPANOLAMINE/.test(once), "no duplicate after an edit: " + once);
+    // put it back for the checks below
+    await page.evaluate(() => { const b = document.getElementById("productIngredientsInput"); b.value = b.value.replace("GLYCERIN, ", "GLYCERIN, ").replace("PEG/PPG-14/4 DIMETHICONE", "PEG/PPG-14/4 DIMETHICONE, TRIISOPROPANOLAMINE"); b.dispatchEvent(new Event("input", { bubbles: true })); });
+    await page.waitForTimeout(150);
 
     // removing a chip before the May contain part keeps the group right
     await page.click('#productIngredientPills .ing-pill:has(.ing-pill-name:text-is("Glitter Magic Dust")) .ing-pill-x');
     await page.waitForTimeout(200);
     const after = await page.inputValue("#productIngredientsInput");
     ok(after === "AQUA / WATER / EAU, VP/VA COPOLYMER, PHENOXYETHANOL, GLYCERIN, PEG/PPG-14/4 DIMETHICONE, TRIISOPROPANOLAMINE, May contain: CI 77266 (NANO) / BLACK 2, CI 16035 / RED 40", "removing a chip keeps May contain on the colours: " + after);
-    ok(/All are official INCI names/.test(await page.textContent("#productIngredientsHint")), "now all are official INCI names");
+    ok(await page.locator("#productIngredientPills .ing-pill.unknown").count() === 0, "now all are official INCI names");
     // a library pick joins the main part, before the colours
     await page.fill("#productIngredientSearch", "Talc");
     await page.waitForTimeout(250);

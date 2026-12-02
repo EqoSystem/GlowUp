@@ -69,7 +69,7 @@ import { mountShadeFinder } from "./productShades.js";
 import { brandFor } from "../_Shared/smartAdd.js";
 import {
     barcodeDigits, originEntry, originsAfterFill, uncheckedFields, markChecked, cleanOrigins, similarProducts, similarBrands,
-    reviewReason, skippedLine, repeatedNames, FILL_FIELDS, STATE_WORDS, METHODS, DETECTED, NEEDS_REVIEW, VERIFIED, TYPED, REVIEW_CHANGES, waiting
+    reviewReason, skippedLine, FILL_FIELDS, STATE_WORDS, METHODS, DETECTED, NEEDS_REVIEW, VERIFIED, TYPED, REVIEW_CHANGES, waiting
 } from "../_Shared/capture.js";
 import { loadCatalogue, lookupProduct, lookupBrand } from "../_Shared/quickFill.js";
 import { waitingForList, suggestionFrom, LISTS_PER_LOAD } from "../_Shared/productListFill.js";
@@ -407,10 +407,6 @@ document.addEventListener("DOMContentLoaded", async () => {
         identify: (name) => (inciIndex ? identifyInci(inciIndex, name) : null),
         library: () => curatedList,
         create: createIngredientFromPicker
-    });
-    el("productIngredientsHint").addEventListener("click", (event) => {
-        const fix = event.target.closest("[data-inci-fix]");
-        if (fix) ingredientPicker.replace(fix.dataset.inciFix, fix.dataset.inciTo);
     });
     quickFill = mountProductQuickFill({
         brands: () => everyBrand, products: () => everyProduct,
@@ -794,6 +790,8 @@ async function loadInventory() {
         });
         curatedList.sort((a, b) => a.name.localeCompare(b.name));
         curatorKnown = true;
+        // an open Add Product form colours its chips again now that the Curator is known (green = matched)
+        if (ingredientPicker) { ingredientPicker.refresh(); showIngredientSummary(); }
     } catch (error) {
         console.warn("Could not read the Ingredient Curator: ", error);
         curatorKnown = false;
@@ -2877,49 +2875,22 @@ function showBrandHint() {
     }
 }
 
+// QA 2 Dec 2026 (owner): the long detection paragraph is gone; each chip above is green (matched in the Ingredient Curator)
+// or red (to check, with a pencil). One short line counts them. The checks themselves are unchanged: unmatched names still
+// become Pending Curator entries on save, duplicates are still kept once, and the allergen flags (flaggedIngredients) still
+// show in the inventory table.
 function showIngredientSummary() {
     const names = readIngredientBox();
     const hint = el("productIngredientsHint");
-    if (names.length === 0) {
-        hint.textContent = "Separate the ingredients with commas (or put one on each line).";
-        hint.className = "field-hint";
-        return;
-    }
+    hint.className = "field-hint ing-summary";
+    hint.title = "Green: matched in the Ingredient Curator (recognised, not a safety rating). Red: not matched yet; click its pencil to correct it, or save and it is added to the Curator as Pending.";
+    if (names.length === 0) { hint.textContent = "Separate the ingredients with commas (or one per line)."; return; }
     wantInciNames();
-    const missing = notCurated(names);
-    const { mayContainFrom } = splitIngredientList(el("productIngredientsInput").value);
-    // 2 Dec 2026 (owner): the processing result first, as counts: detected, matched in the Curator, new, duplicates removed, to verify
-    const repeatsFound = repeatedNames(el("productIngredientsInput").value);
-    const notInci = inciIndex ? names.filter((n) => identifyInci(inciIndex, n).state !== "inci").length : null;
-    let text = [`Detected ${names.length}`, curatorKnown ? `in the Curator ${names.length - missing.length}` : "", `new ${missing.length}`,
-        `duplicates removed ${repeatsFound.length}`, notInci === null ? "" : `to verify ${notInci}`].filter(Boolean).join(" · ") + "."
-        + (mayContainFrom >= 0 ? ` ${names.length - mayContainFrom} under "May contain" (colours of some shades).` : "");
-    // INCI parser (30 Nov 2026): which names are official INCI names; a misspelt one gets the official spelling to use
-    let unknownHtml = "";
-    if (inciIndex) {
-        const checked = names.map((n) => ({ n, r: identifyInci(inciIndex, n) }));
-        const unknown = checked.filter((x) => x.r.state !== "inci");
-        text += unknown.length === 0 ? " All are official INCI names." : ` ${names.length - unknown.length} official INCI names; ${unknown.length} not recognised (check the spelling on the pack):`;
-        unknownHtml = unknown.slice(0, 6).map((x) => ` <b>${escapeHtml(x.n)}</b>${x.r.suggestion
-            ? ` (did you mean ${escapeHtml(x.r.suggestion)}? <button type="button" class="btn inci-fix" data-inci-fix="${escapeHtml(x.n)}" data-inci-to="${escapeHtml(x.r.suggestion)}">Use</button>)` : ""}`).join(",")
-            + (unknown.length > 6 ? ` and ${unknown.length - 6} more` : "") + (unknown.length ? "." : "");
-    }
-    // the sentences are plain text (escaped); only the names and the Use buttons built above are markup
-    const head = text;
-    text = "";
-    if (curatorKnown && missing.length === 0) text += " All of them are in the Ingredient Curator.";
-    else if (missing.length > 0) {
-        const shown = missing.slice(0, 6).join(", ") + (missing.length > 6 ? ` and ${missing.length - 6} more` : "");
-        text += ` ${missing.length} new to the Ingredient Curator (${shown}): added there as Pending when you save.`;
-    }
-    if (pasteSkipped.length) text += ` Not taken from the paste (a sentence or a footnote): ${pasteSkipped.slice(0, 2).map((s) => `"${s.slice(0, 40)}"`).join(", ")}${pasteSkipped.length > 2 ? " and more" : ""}.`;
-    const flagged = flaggedIngredients(names);
-    if (flagged.length > 0) text += ` ${flagged.length} flagged for allergens, skin types or conditions: ${flagged.slice(0, 4).join(", ")}${flagged.length > 4 ? ` and ${flagged.length - 4} more` : ""}.`;
-    if (names.length < 4) text += " The app needs at least 4 ingredients to recognise a scan as this product.";
-    const repeats = repeatedNames(el("productIngredientsInput").value);
-    if (repeats.length) text += ` Listed twice: ${repeats.slice(0, 5).join(", ")}${repeats.length > 5 ? " and more" : ""}. Each is kept once; check the pack in case one is a different ingredient.`;
-    hint.innerHTML = escapeHtml(head) + unknownHtml + escapeHtml(text);
-    hint.className = missing.length > 0 || unknownHtml ? "field-hint warn" : "field-hint";
+    const toCheck = curatorKnown ? notCurated(names).length : null;
+    hint.textContent = [many(names.length, "ingredient", "ingredients"),
+        toCheck === null ? "Curator not loaded" : `${names.length - toCheck} recognised`,
+        toCheck ? `${toCheck} to check` : "",
+        names.length < 4 ? "the app needs 4 or more" : ""].filter(Boolean).join(" · ");
 }
 
 

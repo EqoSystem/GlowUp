@@ -1414,15 +1414,28 @@ button.tile.small { width: auto; }
 .ing-result.create { color: var(--accent-text); font-weight: 650; border-top: 1px solid var(--border); border-radius: 0 0 calc(8 * var(--u)) calc(8 * var(--u)); margin-top: calc(2 * var(--u)); }
 .ing-pills { display: flex; flex-wrap: wrap; gap: calc(6 * var(--u)); margin: calc(8 * var(--u)) 0; min-height: calc(4 * var(--u)); }
 .ing-pill { display: inline-flex; align-items: center; gap: calc(2 * var(--u)); padding: calc(2 * var(--u)) calc(4 * var(--u)) calc(2 * var(--u)) calc(10 * var(--u)); border-radius: calc(999 * var(--u)); font-size: var(--fs-sm); border: 1px solid var(--border); background: var(--surface-2); }
-.ing-pill.linked { border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); background: color-mix(in srgb, var(--accent) 9%, var(--surface-2)); }
-.ing-pill.unlinked { border-style: dashed; color: var(--text-2); }
-/* INCI parser (30 Nov 2026): an official INCI name not in the library yet is solid; a name that is not one is a warning;
-   a "May contain" colour (some shades only) carries a ± in front */
-.ing-pill.unlinked.inci { border-style: solid; }
-.ing-pill.unlinked.unknown { border-color: color-mix(in srgb, var(--warn) 60%, var(--border)); color: var(--warn); background: color-mix(in srgb, var(--warn) 7%, var(--surface-2)); }
+/* QA 2 Dec 2026 (owner): green = matched in the Ingredient Curator (read-only), red = to check (pencil). Recognition, not safety.
+   A "May contain" colour (some shades only) carries a ± in front. */
+.ing-pill { position: relative; transition: background-color .2s ease-out, border-color .2s ease-out; }
+.ing-pill.ok { border-color: color-mix(in srgb, var(--ok) 55%, var(--border)); background: color-mix(in srgb, var(--ok) 12%, var(--surface-2)); color: var(--text); }
+.ing-pill.bad { border-color: color-mix(in srgb, var(--bad) 60%, var(--border)); background: color-mix(in srgb, var(--bad) 12%, var(--surface-2)); color: var(--text); }
 .ing-pill.maybe .ing-pill-name::before { content: "± "; opacity: .7; }
-/* the Use button sits inside a line of text: as tall as the line, so the lines around it keep their spacing */
-.field-hint .inci-fix { display: inline-flex; align-items: center; min-height: 0; height: 1.5em; line-height: 1; padding: 0 calc(8 * var(--u)); margin: 0 calc(2 * var(--u)); font-size: var(--fs-xs); border-radius: calc(999 * var(--u)); vertical-align: baseline; }
+.ing-pill-edit { display: inline-grid; place-items: center; width: calc(22 * var(--u)); height: calc(22 * var(--u)); padding: 0; border: 0; border-radius: 50%; background: none; color: var(--bad); cursor: pointer; }
+.ing-pill-edit svg.ic { width: calc(13 * var(--u)); height: calc(13 * var(--u)); }
+.ing-pill-edit:hover { background: color-mix(in srgb, var(--bad) 16%, transparent); }
+.ing-pill-edit:focus-visible, .ing-pill-x:focus-visible { outline: calc(2 * var(--u)) solid var(--accent); outline-offset: 0; border-radius: 50%; }
+.ing-pill.editing { padding-left: calc(4 * var(--u)); }
+.ing-modal .ing-pill .ing-pill-input, .ing-pill .ing-pill-input { width: auto; min-width: calc(80 * var(--u)); min-height: 0; height: calc(24 * var(--u)); padding: 0 calc(8 * var(--u)); border: 1px solid var(--accent); border-radius: calc(999 * var(--u)); background: var(--bg); color: var(--text); font: inherit; font-size: var(--fs-sm); outline: none; box-shadow: 0 0 0 calc(3 * var(--u)) color-mix(in srgb, var(--accent) 22%, transparent); }
+.ing-modal .ing-pill input.ing-pill-input:not([type="checkbox"]):not([type="radio"]):is(:focus, :focus-visible) { outline: none; border-color: var(--accent); }
+.ing-pill-pop { position: absolute; z-index: 30; left: 0; top: calc(100% + calc(6 * var(--u))); display: flex; flex-direction: column; gap: calc(2 * var(--u)); min-width: 100%; max-width: calc(320 * var(--u)); padding: calc(4 * var(--u)); background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-sm); box-shadow: var(--shadow); animation: ing-pop-in .16s ease-out both; }
+.ing-pill-pop[hidden] { display: none; }
+.ing-pop-opt { text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: calc(6 * var(--u)) calc(10 * var(--u)); border: 0; border-radius: calc(7 * var(--u)); background: none; color: var(--text); font: inherit; font-size: var(--fs-sm); cursor: pointer; }
+.ing-pop-opt:hover, .ing-pop-opt:focus-visible { background: color-mix(in srgb, var(--accent) 10%, transparent); outline: none; }
+.ing-pop-opt.suggest { color: var(--ok); font-weight: 600; }
+.ing-pop-opt.add { color: var(--accent-text); font-weight: 650; border-top: 1px solid var(--border); border-radius: 0 0 calc(7 * var(--u)) calc(7 * var(--u)); }
+@keyframes ing-pop-in { from { opacity: 0; transform: translateY(calc(4 * var(--u))); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .ing-pill-pop { animation: none; } .ing-pill { transition: none; } }
+.field-hint.ing-summary { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ing-pill-name { background: none; border: 0; padding: calc(2 * var(--u)) calc(2 * var(--u)); font: inherit; color: inherit; }
 button.ing-pill-name { cursor: pointer; text-decoration: underline dotted; }
 .ing-pill-x, .ing-pill-note { background: none; border: 0; padding: 0 calc(5 * var(--u)); cursor: pointer; color: var(--muted); font-size: calc(14 * var(--u)); line-height: 1; }
@@ -2666,6 +2679,11 @@ body:not(.layout-editing) .board.two-sides > .panel[data-side="side"] { grid-col
 .qf-search .icon { flex: none; width: calc(18 * var(--u)); height: calc(18 * var(--u)); }
 .qf-section .qf-search input { flex: 1 1 auto; min-width: 0; border: 0; background: transparent; box-shadow: none; outline: none; padding: 0; min-height: calc(40 * var(--u)); color: var(--text); font: inherit; }
 .qf-search input::-webkit-search-cancel-button { cursor: pointer; }
+/* QA 2 Dec 2026 (owner): the pill keeps its shape when clicked. The modal's input focus rule drew a square outline on the
+   input inside the pill; the pill itself (:focus-within above) carries the pink border and glow, so the input draws none. */
+.qf-search, .qf-search:focus-within { border-radius: calc(999 * var(--u)); }
+.ing-modal .qf-search input:not([type="checkbox"]):not([type="radio"]):is(:focus, :focus-visible, :active),
+.qf-search input:is(:focus, :focus-visible, :active) { outline: none; border-color: transparent; box-shadow: none; border-radius: calc(999 * var(--u)); }
 .qf-bar .btn.primary { border-radius: calc(999 * var(--u)); white-space: nowrap; gap: calc(6 * var(--u)); }
 .qf-spinner { width: calc(14 * var(--u)); height: calc(14 * var(--u)); border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: qf-spin .7s linear infinite; flex: none; }
 @keyframes qf-spin { to { transform: rotate(360deg); } }

@@ -23,9 +23,14 @@ export const WORDS = {
     linked: "In the ingredient library",
     unlinked: "Not in the ingredient library yet. Click to create it.",
     remove: (name) => `Remove ${name}`,
+    edit: (name) => `Correct ${name}`,
+    fix: "Click the pencil to correct it.",
+    addToCurator: "+ Add to Curator",
     note: "Note for this product only (a different warning, or how much of it is in this formula)",
     noteSet: (text) => `Product note: ${text}`
 };
+export const EDIT_MATCHES = 4;            // Curator names offered under a chip being corrected
+const PENCIL = '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4z"/><path d="M13.5 6.5l4 4"/></svg>';
 export const NOTE_MAX_CHARS = 160;
 export const MAX_NOTES = 80;
 
@@ -94,6 +99,10 @@ export function mountIngredientPicker(options) {
     }
 
 
+    // QA 2 Dec 2026 (owner): one colour per ingredient. Green (.ok) = matched in the Ingredient Curator: read-only, no pencil.
+    // Red (.bad) = not matched (misspelt, not an INCI name, or not in the Curator yet): a pencil corrects it in place, and the
+    // chip is checked again at once. Green means "recognised", not "safe". The older classes (linked, unlinked, inci, unknown)
+    // stay on the chip as markers for the tests; the colours come from .ok / .bad only.
     function refresh() {
         pills.replaceChildren();
         const { names: list, mayContainFrom } = read();
@@ -102,17 +111,17 @@ export function mountIngredientPicker(options) {
             const linked = !!libraryEntry(name);
             // options.identify(name) (30 Nov 2026): { state: "inci", inci, cosingId } | { state: "none", suggestion } | null (list not loaded)
             const id = !linked && options.identify ? options.identify(name) : null;
-            const kind = linked ? " linked" : id && id.state === "inci" ? " unlinked inci" : id && id.state === "none" ? " unlinked unknown" : " unlinked";
+            const kind = linked ? " ok linked" : " bad unlinked" + (id && id.state === "inci" ? " inci" : id && id.state === "none" ? " unknown" : "");
             const pill = make("span", "ing-pill" + kind + (mayContainFrom >= 0 && at >= mayContainFrom ? " maybe" : ""));
-            const label = make(linked ? "span" : "button", "ing-pill-name", name);
+            pill.dataset.name = name;
+            const label = make("span", "ing-pill-name", name);
             const said = [];
             if (mayContainFrom >= 0 && at >= mayContainFrom) said.push("May contain: only in some shades.");
             if (linked) said.push(WORDS.linked + ".");
             else if (id && id.state === "inci") said.push(`Official INCI name${sameKey(id.inci) === sameKey(name) ? "" : " (" + id.inci + ")"}${id.cosingId ? ", EU CosIng id " + id.cosingId : ""}. ${WORDS.unlinked}`);
-            else if (id && id.state === "none") said.push(`Not a known INCI name: check the spelling on the pack.${id.suggestion ? " Did you mean " + id.suggestion + "?" : ""} Click to add it to the library anyway.`);
+            else if (id && id.state === "none") said.push(`Not a known INCI name: check the spelling on the pack.${id.suggestion ? " Did you mean " + id.suggestion + "?" : ""} ${WORDS.fix}`);
             else said.push(WORDS.unlinked);
             pill.title = said.join(" ");
-            if (!linked) { label.type = "button"; label.addEventListener("click", () => openCreate(name)); }
             const x = make("button", "ing-pill-x");
             x.type = "button";
             x.setAttribute("aria-label", WORDS.remove(name));
@@ -120,11 +129,85 @@ export function mountIngredientPicker(options) {
             x.addEventListener("click", () => remove(name));
             // 2 Dec 2026 (owner): no Caution note or Percentage per ingredient any more, so the pill has no note button. Notes saved
             // before stay with the product (the list of notes is still read and written back unchanged).
-            pill.append(label, x);
+            if (linked) pill.append(label, x);
+            else {
+                const edit = make("button", "ing-pill-edit");
+                edit.type = "button";
+                edit.setAttribute("aria-label", WORDS.edit(name));
+                edit.innerHTML = PENCIL;                          // a fixed icon, no data in it
+                edit.addEventListener("click", () => startEdit(pill, name));
+                pill.append(label, edit, x);
+            }
             pills.appendChild(pill);
         });
     }
     textarea.addEventListener("input", refresh);
+
+    // after a change, the keyboard stays on the same chip (its pencil if it is still red, else its remove button)
+    function focusChip(name) {
+        const chip = Array.from(pills.children).find((p) => sameKey(p.dataset.name || "") === sameKey(name));
+        const target = chip && (chip.querySelector(".ing-pill-edit") || chip.querySelector(".ing-pill-x"));
+        if (target) target.focus();
+    }
+
+    // the pencil: the name becomes a small text box in the same chip, with the INCI spelling to use and Curator names close
+    // to what is typed under it. Enter or leaving the box saves, Escape cancels. replace() keeps the place in the list and
+    // drops the chip if the corrected name is listed already (no duplicates).
+    function startEdit(pill, name) {
+        pill.classList.add("editing");
+        const input = make("input", "ing-pill-input");
+        input.type = "text"; input.value = name; input.maxLength = 120; input.autocomplete = "off"; input.spellcheck = false;
+        input.setAttribute("aria-label", WORDS.edit(name));
+        input.size = Math.max(8, Math.min(40, name.length + 2));
+        const pop = make("div", "ing-pill-pop");
+        pop.setAttribute("role", "group"); pop.setAttribute("aria-label", "Suggestions");
+        let done = false;
+        const finish = (value) => {
+            if (done) return;
+            done = true;
+            const clean = String(value || "").replace(/\s+/g, " ").trim();
+            const changed = clean && clean !== name;
+            if (changed) replace(name, clean); else refresh();
+            focusChip(changed ? clean : name);
+        };
+        const option = (text, onPick, className = "") => {
+            const b = make("button", "ing-pop-opt" + className, text);
+            b.type = "button";
+            b.addEventListener("mousedown", (event) => event.preventDefault());   // the box keeps focus, so blur does not save first
+            b.addEventListener("click", onPick);
+            return b;
+        };
+        const paintPop = () => {
+            pop.replaceChildren();
+            const typed = input.value.replace(/\s+/g, " ").trim();
+            if (!typed) { pop.hidden = true; return; }
+            const seen = new Set([sameKey(typed)]);
+            const id = !libraryEntry(typed) && options.identify ? options.identify(typed) : null;
+            if (id && id.state === "none" && id.suggestion && !seen.has(sameKey(id.suggestion))) {
+                seen.add(sameKey(id.suggestion));
+                pop.append(option(`Did you mean ${id.suggestion}?`, () => finish(id.suggestion), " suggest"));
+            }
+            if (typed.length >= SEARCH_FROM_LETTERS) {
+                options.library().filter((entry) => !seen.has(sameKey(entry.name)) && matchesSearch(typed, [entry.name, entry.techName, ...(entry.aliases || [])]))
+                    .slice(0, EDIT_MATCHES).forEach((entry) => { seen.add(sameKey(entry.name)); pop.append(option(entry.name, () => finish(entry.name))); });
+            }
+            if (!libraryEntry(typed)) pop.append(option(WORDS.addToCurator, () => { done = true; refresh(); openCreate(typed, name); }, " add"));
+            pop.hidden = pop.children.length === 0;
+        };
+        input.addEventListener("input", paintPop);
+        input.addEventListener("keydown", (event) => {
+            if (event.key === "Enter") { event.preventDefault(); finish(input.value); }
+            else if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); finish(name); }
+        });
+        input.addEventListener("blur", () => setTimeout(() => { if (!pill.contains(document.activeElement)) finish(input.value); }, 120));
+        pill.querySelector(".ing-pill-name").replaceWith(input);
+        const pencil = pill.querySelector(".ing-pill-edit");
+        if (pencil) pencil.remove();
+        pill.append(pop);
+        paintPop();
+        input.focus();
+        input.select();
+    }
 
 
     function closeResults() {
@@ -227,7 +310,10 @@ export function mountIngredientPicker(options) {
     }
 
 
-    function openCreate(startName) {
+    // inList(name): the list has this name (any case or spacing)
+    const inList = (name) => !!name && names().some((n) => sameKey(n) === sameKey(name));
+    // openCreate(startName, chipName): chipName is the red chip being corrected; the new entry takes its place in the list
+    function openCreate(startName, chipName = startName) {
         const frame = dialogFrame("New ingredient", () => frame.close());
         const note = make("p", "modal-intro", "Saved in the ingredient library at once, so every product can use it. You can add the rest later in the Ingredient Curator.");
         const form = make("form", "modal-form");
@@ -252,17 +338,17 @@ export function mountIngredientPicker(options) {
             if (name.length < 2) { error.textContent = "Type the ingredient name."; nameInput.focus(); return; }
             if (!description) { error.textContent = "Write a short plain-words definition."; descInput.focus(); return; }
             const existing = libraryEntry(name);
-            if (existing) { frame.close(); add(existing.name); return; }
+            if (existing) { frame.close(); if (inList(chipName)) replace(chipName, existing.name); else add(existing.name); return; }
             save.disabled = true; save.textContent = "Saving...";
             try {
                 const made = await options.create({ name, aliases: toAliases(techInput.value, name), description, riskLevel: riskInput.value });
                 frame.close();
 
-                const list = names().filter((n) => sameKey(n) !== sameKey(startName || ""));
-                if (!list.some((n) => sameKey(n) === sameKey(made && made.name ? made.name : name))) list.push(made && made.name ? made.name : name);
-                write(list);
+                // 2 Dec 2026 (owner): the new entry takes the corrected chip's place (it used to move to the end of the list)
+                const madeName = made && made.name ? made.name : name;
+                if (inList(chipName)) replace(chipName, madeName); else add(madeName);
                 search.value = "";
-                if (options.onChange) options.onChange();
+                focusChip(madeName);
             } catch (failure) {
                 console.error("The ingredient could not be created:", failure);
                 error.textContent = (failure && failure.message) || "The ingredient could not be saved.";
