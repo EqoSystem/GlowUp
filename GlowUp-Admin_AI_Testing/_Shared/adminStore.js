@@ -443,6 +443,24 @@ export function writeBatch(database) {
 export function updateDoc(ref, ...rest) { return writeBatch(db).update(ref, ...rest).commit(); }
 export function setDoc(ref, ...rest) { return writeBatch(db).set(ref, ...rest).commit(); }
 export function deleteDoc(ref) { return writeBatch(db).delete(ref).commit(); }
+/**
+ * Creates `ref` only when no document has that id yet, in ONE transaction (2 Dec 2026, owner: duplicate prevention). Two admins
+ * saving the same new ingredient at the same moment end up with one entry. Logged and announced like every other write.
+ * Resolves true when it was created, false when the id was taken already.
+ */
+export async function createOnce(ref, data) {
+    return fb.runTransaction(db, async (t) => {
+        const there = await t.get(ref);
+        if (there.exists()) return false;
+        touch(ref);
+        t.set(ref, data);
+        const items = [auditItem("set", ref, [data])];
+        t.set(fb.doc(fb.collection(db, AUDIT_COLLECTION)), auditRecord(items));
+        const notice = auth.currentUser ? noticeFor(items) : null;
+        if (notice) t.set(fb.doc(fb.collection(db, "announcements")), { ...notice, createdAt: fb.serverTimestamp(), createdBy: auth.currentUser.uid });
+        return true;
+    });
+}
 export async function addDoc(target, data) {
     const made = fb.doc(target);
     await writeBatch(db).set(made, data).commit();

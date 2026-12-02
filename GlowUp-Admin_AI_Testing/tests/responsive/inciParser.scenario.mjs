@@ -44,7 +44,7 @@ try {
     ok(/unknown/.test(pill("Glitter Magic Dust").cls) && !/Did you mean/.test(pill("Glitter Magic Dust").title), "a made-up name is flagged, nothing guessed");
     ok(/maybe/.test(pill("CI 16035 / RED 40").cls) && /some shades/.test(pill("CI 16035 / RED 40").title) && !/maybe/.test(pill("GLYCERIN").cls), "May contain chips are marked, the others are not");
     const hint = await page.textContent("#productIngredientsHint");
-    ok(/9 ingredients \(2 under "May contain"/.test(hint), "the summary counts them and the May contain group: " + hint.slice(0, 120));
+    ok(/^Detected 9 · /.test(hint) && /2 under "May contain"/.test(hint), "the summary counts them and the May contain group: " + hint.slice(0, 120));
     ok(/7 official INCI names; 2 not recognised/.test(hint), "the summary says 7 official, 2 not recognised");
     if (SHOT) await page.locator("#productIngredientsInput").locator("xpath=ancestor::div[contains(@class,'field')][1]").screenshot({ path: `${SHOT}/inci-parser.png` });
 

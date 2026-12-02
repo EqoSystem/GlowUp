@@ -32,7 +32,7 @@ import { auth } from "../_Database/firebase-console.js";
 import { collection, doc, serverTimestamp, getDoc } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
 
 
-import { getDocs, addDoc, updateDoc, writeBatch, onListsRefreshed, watchChanges } from "../_Shared/adminStore.js";
+import { getDocs, addDoc, updateDoc, writeBatch, onListsRefreshed, watchChanges, createOnce } from "../_Shared/adminStore.js";
 import { TEST_MODE, classifications, loadClassifications } from "../_Shared/adminClassifications.js";
 import {
     requireAdmin, wireSignOut, setupNavigationGuard, setupModal, escapeHtml, sameKey, toList, asArray, toWholeNumber, toDate, timeAgo,
@@ -78,7 +78,7 @@ import { mountSearchImport } from "./searchImport.js";
 import { splitIngredientList, joinIngredientList, isKnownName } from "../_Shared/ingredientPaste.js";
 import { identify as identifyInci, loadInciIndex } from "../_Shared/inciNames.js";
 import { canPickFromScreen, pickFromScreen } from "../_Shared/swatchColour.js";
-import { draftIngredient, ingredientRecord, MAX_NAMES } from "../_Shared/draftIngredient.js";
+import { draftIngredient, ingredientRecord, MAX_NAMES, stableIngredientId } from "../_Shared/draftIngredient.js";
 import { attentionLabel } from "../_Shared/planViews.js";
 
 const OTHER_TYPE = "__other__";
@@ -1302,22 +1302,38 @@ function onIngredientPaste(event) {
 // GlowUp caution rules, as Search and import does), so the admin does not add them one by one. Runs after the window closes;
 // an admin reviews each entry in the Curator. At most MAX_NAMES per save; the rest wait for the next save or the Curator.
 async function draftNewIngredients(names) {
-    const fresh = notCurated(names).slice(0, MAX_NAMES);
+    // 2 Dec 2026 (owner): each new entry gets an id made from its name and is created in ONE transaction (createOnce), so the same
+    // ingredient is never added twice, also when two admins save at the same moment. A look-up that fails is counted and tried again
+    // on the next save (not saved as an entry that only looks unknown); a name no source identifies is saved as "Needs verification".
+    const all = notCurated(names);
+    const fresh = all.slice(0, MAX_NAMES);
     if (!fresh.length) return;
     fresh.forEach((n) => curatedKeys.add(sameKey(n)));               // a second save in the meantime does not draft them twice
     const uid = auth.currentUser ? auth.currentUser.uid : "";
     await loadClassifications().catch(() => null);
-    let made = 0;
+    let made = 0, verify = 0, prevented = 0, failed = 0;
     for (const printed of fresh) {
         const parts = printed.includes("/") ? printed.split("/").map((p) => p.trim()).filter(Boolean) : [printed];
         try {
-            const d = await draftIngredient(parts[0]);
+            const d = await draftIngredient(parts[0], { strict: true });
             d.aliases = Array.from(new Set((d.aliases || []).concat(parts.slice(1)))).slice(0, 8);
-            await addDoc(collection(db, "ingredients"), ingredientRecord(d, { uid, via: "product-form", stamp: serverTimestamp(), classes: classifications() }));
+            const id = stableIngredientId(d.name);
+            const created = id ? await createOnce(doc(db, "ingredients", id), ingredientRecord(d, { uid, via: "product-form", stamp: serverTimestamp(), classes: classifications() })) : false;
+            if (!created) { prevented++; continue; }
             made++;
-        } catch (error) { console.warn("A new ingredient entry was not saved:", error && error.code ? error.code : error); }
+            if (d.identified === false) verify++;
+        } catch (error) {
+            failed++;
+            curatedKeys.delete(sameKey(printed));                        // tried again on the next save
+            console.warn("A new ingredient entry was not saved:", error && error.code ? error.code : error);
+        }
     }
-    if (made) notify(`${made} new ingredient${made === 1 ? "" : "s"} added to the Ingredient Curator as Pending: check ${made === 1 ? "it" : "them"} there.`, "info");
+    const said = [];
+    if (made) said.push(`${made} new ingredient${made === 1 ? "" : "s"} added to the Ingredient Curator as Pending${verify ? ` (${verify} marked Needs verification: no credible source identified ${verify === 1 ? "it" : "them"})` : ""}`);
+    if (prevented) said.push(`${prevented} already in the Curator, so no duplicate was made`);
+    if (failed) said.push(`${failed} could not be looked up (connection): ${failed === 1 ? "it is" : "they are"} tried again the next time you save`);
+    if (all.length > fresh.length) said.push(`${all.length - fresh.length} more wait for the next save (${MAX_NAMES} per save)`);
+    if (said.length) notify(said.join("; ") + ".", failed ? "warn" : "info");
 }
 
 
@@ -2872,7 +2888,12 @@ function showIngredientSummary() {
     wantInciNames();
     const missing = notCurated(names);
     const { mayContainFrom } = splitIngredientList(el("productIngredientsInput").value);
-    let text = `${names.length} ingredient${names.length === 1 ? "" : "s"}${mayContainFrom >= 0 ? ` (${names.length - mayContainFrom} under "May contain": colours of some shades)` : ""}.`;
+    // 2 Dec 2026 (owner): the processing result first, as counts: detected, matched in the Curator, new, duplicates removed, to verify
+    const repeatsFound = repeatedNames(el("productIngredientsInput").value);
+    const notInci = inciIndex ? names.filter((n) => identifyInci(inciIndex, n).state !== "inci").length : null;
+    let text = [`Detected ${names.length}`, curatorKnown ? `in the Curator ${names.length - missing.length}` : "", `new ${missing.length}`,
+        `duplicates removed ${repeatsFound.length}`, notInci === null ? "" : `to verify ${notInci}`].filter(Boolean).join(" · ") + "."
+        + (mayContainFrom >= 0 ? ` ${names.length - mayContainFrom} under "May contain" (colours of some shades).` : "");
     // INCI parser (30 Nov 2026): which names are official INCI names; a misspelt one gets the official spelling to use
     let unknownHtml = "";
     if (inciIndex) {

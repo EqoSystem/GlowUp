@@ -39,7 +39,7 @@ try {
     ok(await page.isVisible("#productIngredientsRaw"), "the text as pasted is kept under As given by");
     ok(/pasted text/.test(await page.textContent("#productIngredientsRawFrom")), "it says it came from the pasted text");
     const hint = await page.textContent("#productIngredientsHint");
-    ok(/6 ingredients/.test(hint), `the summary counts 6: "${hint}"`);
+    ok(/^Detected 6 · in the Curator \d+ · new \d+ · duplicates removed \d+ · to verify \d+\./.test(hint), `the summary counts 6 (detected, matched, new, duplicates, to verify): "${hint}"`);
     ok(/new to the Ingredient Curator/.test(hint) && /Zzunknownium Glycol/.test(hint), "the summary names the new ingredient and says it is added on save");
     ok(/Organic ingredient/.test(hint), "the footnote that was left out is shown");
     const pills = await page.locator("#productIngredientPills .ing-pill, #productIngredientPills [data-name], #productIngredientPills button").count();
@@ -70,6 +70,20 @@ try {
     ok(!made.some((m) => /^dimethicone$/i.test(m.name) || /^talc$/i.test(m.name)), "names the Curator knows are not added again");
     const saved = await page.evaluate(() => { for (const [k, v] of window.__STORE) if (k.startsWith("products/") && v.name === "Paste Test Lip Tint") return v.ingredients; return null; });
     ok(Array.isArray(saved) && saved.includes("1,2-Hexanediol") && saved.includes("Mica (CI 77019, CI 77891)"), `the product keeps the names whole: ${JSON.stringify(saved)}`);
+    // 2 Dec 2026 (owner): a new entry's id comes from its name and is created once; saving the same list again adds nothing
+    const ids = await page.evaluate(() => Array.from(window.__STORE.keys()).filter((k) => k.startsWith("ingredients/inci_")));
+    ok(ids.includes("ingredients/inci_zzunknownium_glycol"), `the new entry has the id made from its name: ${JSON.stringify(ids)}`);
+    const unknownEntry = await page.evaluate(() => window.__STORE.get("ingredients/inci_zzunknownium_glycol"));
+    ok(unknownEntry && unknownEntry.needsVerification === true, "a name no source identifies is marked Needs verification");
+    const countBefore = await page.evaluate(() => Array.from(window.__STORE.keys()).filter((k) => k.startsWith("ingredients/")).length);
+    const second = await page.evaluate(async () => {
+        const store = await import("/_Shared/adminStore.js");
+        const fs = await import("https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js");
+        const { db } = await import("/_Database/firebase-console.js");
+        return store.createOnce(fs.doc(db, "ingredients", "inci_zzunknownium_glycol"), { name: "Zzunknownium Glycol" });
+    }).catch((e) => "error: " + e.message);
+    const countAfter = await page.evaluate(() => Array.from(window.__STORE.keys()).filter((k) => k.startsWith("ingredients/")).length);
+    ok(second === false && countAfter === countBefore, `creating the same ingredient again makes no duplicate (${second}, ${countBefore} -> ${countAfter})`);
     ok(errors.length === 0, "no page errors: " + errors.join(" | "));
     await ctx.close();
 } finally { await browser.close(); }

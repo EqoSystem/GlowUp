@@ -57,5 +57,17 @@ export function ingredientRecord(d, { uid, via, stamp, classes = [], maxPurpose 
         detailsAutoChecked: false, addedBy: uid, createdAt: stamp, updatedAt: stamp
     };
     if (d.page) data.aliasesSourceUrl = d.page;
+    // 2 Dec 2026 (owner): a name no credible source identified is marked "Needs verification" instead of being filled with guesses
+    if (d.identified === false) Object.assign(data, { needsVerification: true, verificationNote: "No credible source (PubChem, the EU CosIng index, GlowUp's rules) identified this name. Check the spelling on the pack." });
     return data;
+}
+
+/**
+ * The id of a NEW Curator entry made from a pasted list (2 Dec 2026, owner: duplicate prevention): "inci_" + its normalised name, so the
+ * same ingredient always gets the same id and a second save (or a second admin at the same moment) cannot make another entry.
+ * Capitals, spaces and punctuation do not matter ("1,2-Hexanediol" and "1,2 HEXANEDIOL" are one id). "" for a name without letters or digits.
+ */
+export function stableIngredientId(name) {
+    const key = String(name || "").toLowerCase().normalize("NFKD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 120);
+    return key ? "inci_" + key : "";
 }

@@ -216,7 +216,8 @@ A brand, product or ingredient that the app added by itself, or that came from a
 | `source` | On | Document id starts with | Meaning |
 |---|---|---|---|
 | `ai` | ingredients | `ai_` | The app's AI lookup found it during an online scan. |
-| `scan` | products, brands | `scan_` | A user scanned a product (or a brand name) that was not in the inventory. |
+| `scan` | products, brands | `scan_` | A user scanned a product (or a brand name) that was not in the inventory. Since 2 Dec 2026 the app no longer creates these (owner); old ones stay until an admin removes them. |
+| `import` | ingredients | `inci_` | Since 2 Dec 2026: a name of a pasted product ingredient list that the Curator did not have. The id is `inci_` + the name in lower case with every run of other characters as `_` (`1,2-Hexanediol` -> `inci_1_2_hexanediol`), created in one transaction only when the id is free, so the same ingredient is never added twice. `needsVerification: true` when no source identified it. |
 | `starter` | ingredients | `starter_` | Copied from the app's built-in ingredient list on 9 October 2026. |
 | `fda` | ingredients | `fda_` | From the US FDA page "Prohibited & Restricted Ingredients in Cosmetics". |
 | `openbeautyfacts` | products, brands | `obf_` | Imported from Open Beauty Facts on 9 October 2026. |
