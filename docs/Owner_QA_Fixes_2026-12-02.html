@@ -1,0 +1,232 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GlowUp: Owner QA revisions, 2 December 2026</title>
+<style>
+  :root {
+    --bg: #faf7f8; --surface: #ffffff; --surface-2: #f5eff1; --border: #eadfe3;
+    --text: #2a2226; --text-2: #5d5157; --muted: #8b7f85;
+    --accent: #c94f74; --accent-soft: #fbe9ef; --ok: #2f7d5b; --ok-soft: #e7f4ee; --warn: #a8641a; --warn-soft: #fbf1e4;
+    --radius: 14px; --radius-sm: 10px;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.55 "Segoe UI", system-ui, -apple-system, Roboto, sans-serif; }
+  .page { max-width: 960px; margin: 0 auto; padding: 40px 24px 64px; }
+  @keyframes rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+  .rise { animation: rise .45s ease-out both; }
+  @media (prefers-reduced-motion: reduce) { .rise { animation: none; } }
+  .eyebrow { color: var(--accent); font-weight: 700; font-size: 12px; letter-spacing: .08em; text-transform: uppercase; }
+  h1 { margin: 6px 0 6px; font-size: 28px; line-height: 1.2; }
+  .byline { color: var(--muted); font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .lead { margin: 16px 0 0; color: var(--text-2); max-width: 760px; }
+  .tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin: 22px 0 6px; }
+  .tile { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 12px 14px; min-width: 0; }
+  .tile b { display: block; font-size: 22px; line-height: 1.2; }
+  .tile span { display: block; color: var(--text-2); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tile.ok b { color: var(--ok); } .tile.warn b { color: var(--warn); }
+  .switch { display: inline-flex; background: var(--surface-2); border: 1px solid var(--border); border-radius: 999px; padding: 4px; gap: 4px; margin: 20px 0 18px; }
+  .switch button { border: 0; background: transparent; color: var(--text-2); font: 600 14px/1 inherit; font-family: inherit; padding: 10px 18px; border-radius: 999px; cursor: pointer; white-space: nowrap; }
+  .switch button[aria-selected="true"] { background: var(--accent); color: #fff; }
+  .part[hidden] { display: none; }
+  section.card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 20px 22px; margin-bottom: 16px; }
+  .card-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 8px; min-width: 0; }
+  .card-head h2 { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin: 0; font-size: 18px; }
+  .pill { flex: none; font-size: 12px; font-weight: 600; padding: 3px 10px; border-radius: 999px; white-space: nowrap; }
+  .pill.ok { background: var(--ok-soft); color: var(--ok); } .pill.warn { background: var(--warn-soft); color: var(--warn); }
+  h3 { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--accent); margin: 14px 0 4px; }
+  p { margin: 0 0 8px; } ul { margin: 0 0 8px; padding-left: 20px; } li { margin: 2px 0; }
+  code { font-size: 13px; background: var(--surface-2); padding: 1px 5px; border-radius: 6px; word-break: break-word; }
+  .phone { background: var(--warn-soft); border-radius: var(--radius-sm); padding: 10px 14px; margin-top: 10px; }
+  .phone b { color: var(--warn); }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  td, th { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--border); vertical-align: top; }
+  th { color: var(--text-2); font-weight: 600; }
+  @media (max-width: 700px) { .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media print { .switch { display: none; } .part[hidden] { display: block; } .rise { animation: none; } section.card { break-inside: avoid; } }
+</style>
+</head>
+<body>
+<div class="page">
+<header class="rise">
+  <div class="eyebrow">GlowUp owner QA</div>
+  <h1>Revisions of 2 December 2026</h1>
+  <div class="byline">Christian Joshua Alamares · 2 December 2026 · app 1.2.8 base, commits 24127f9 to b79abdc</div>
+  <p class="lead">What was changed for each request, why the problem happened, which files changed, and how it was tested. Items marked <b>needs a phone</b> were checked in code and automated tests but must still be seen on a real Android device. Nothing here is deployed yet: the website goes live when the commits are pushed, the app with the next APK.</p>
+  <div class="tiles">
+    <div class="tile ok"><b>17</b><span>Requests done</span></div>
+    <div class="tile warn"><b>2</b><span>Waiting (AR, records)</span></div>
+    <div class="tile"><b>16</b><span>Commits</span></div>
+    <div class="tile ok"><b>0</b><span>New test failures</span></div>
+  </div>
+</header>
+
+<div class="switch" role="tablist">
+  <button type="button" role="tab" aria-selected="true" data-part="app">Mobile app</button>
+  <button type="button" role="tab" aria-selected="false" data-part="web">Admin website</button>
+  <button type="button" role="tab" aria-selected="false" data-part="open">Still open</button>
+</div>
+
+<!-- ============================ APP ============================ -->
+<div class="part rise" data-part="app">
+
+<section class="card"><div class="card-head"><h2>AR Try-On: make-up not applying</h2><span class="pill warn">Needs a phone log</span></div>
+  <p>Not fixed yet, on purpose: the cause could not be seen without a phone, and a guessed change would not be a real repair.</p>
+  <h3>Checked and found working</h3>
+  <ul>
+    <li>Firebase data: live Active products have valid <code>#RRGGBB</code> shades in the format the app reads.</li>
+    <li>Selection: a product shade and a "Recommended for you" card both send the part of the face and the colour to the make-up layer (<code>ArTryOnFlowController</code>).</li>
+    <li>Scene wiring: the controls and the face layers use the same choices object.</li>
+    <li>Guided preview (phones without ARCore): the layers are created before their colour is read.</li>
+    <li>Head-turn fade: ARCore's face axes point into the head like the camera's, so a face looking straight in is not faded out.</li>
+  </ul>
+  <div class="phone"><b>Next step:</b> connect the test phone by USB, open AR Try-On, tap 2 or 3 shades while <code>adb logcat -s Unity</code> runs. The log and the existing AR debug overlay show which tracking mode runs and where the colour stops.</div>
+</section>
+
+<section class="card"><div class="card-head"><h2>Find My Tone: icons after the photo, no animation</h2><span class="pill ok">Done</span></div>
+  <h3>Cause</h3><p>The camera icons stayed on after the photo; the Take photo button carried the shared press animation (lift, sweeping squares, glow).</p>
+  <h3>Change</h3><ul><li>After a photo: switch camera, flashlight, sun and padlock are hidden; Retake brings them back.</li><li>The press animation is switched off on Take photo only. Capture and tone reading are unchanged.</li></ul>
+  <h3>Files</h3><p><code>Scripts/Onboarding/SkinToneSelfie.cs</code>, <code>Scripts/Scan/AutoBrighten.cs</code></p>
+  <div class="phone"><b>Needs a phone:</b> icons hide and return on Retake with both cameras; no animation on tap.</div>
+</section>
+
+<section class="card"><div class="card-head"><h2>Find My Tone: colour sampling guide</h2><span class="pill ok">Done</span></div>
+  <h3>Cause</h3><p>The guide was a thin accent outline shown only after a tap, and each new spot needed another tap.</p>
+  <h3>Change</h3><ul><li>Shown right after the photo, with a white and a dark ring around the accent outline (visible on light and dark skin).</li><li>Press, hold and drag: the box follows the finger, stays inside the photo, and "Skin colour found" / "Closest tone" update while dragging (at most 20 readings a second, one more on release). The photo is copied once, so dragging does not lag.</li><li>The reading itself (<code>SkinToneMatch</code>) is unchanged.</li></ul>
+  <h3>Files</h3><p><code>Scripts/Onboarding/SkinToneSelfie.cs</code></p>
+  <div class="phone"><b>Needs a phone:</b> smoothness of the drag and how the rings look on real skin.</div>
+</section>
+
+<section class="card"><div class="card-head"><h2>Find My Tone: screen brightness and icon column</h2><span class="pill ok">Done</span></div>
+  <h3>Cause</h3><p>On the front camera the sun only laid a white veil over the preview (and showed a brightened photo copy), which can change the colours the tone is read from.</p>
+  <h3>Change</h3><ul><li>Front camera: the sun turns this app's window to full brightness, so the screen lights the face; no veil, no brightened copy. The phone's own brightness returns when the sun is off, on the back camera, after the photo, on closing Find My Tone or leaving the app. Where the screen cannot be set, the sun is hidden on the front camera.</li><li>All camera icons sit in one column at the top right, same size and spacing: sun, switch camera, flashlight, padlock (hidden ones leave no gap; the sun and switch stay in place on both cameras). Back camera: the veil works as before.</li></ul>
+  <h3>Files</h3><p><code>SkinToneSelfie.cs</code>, <code>AutoBrighten.cs</code>, <code>Common/ScreenBrightnessBoost.cs</code> (two helpers made public)</p>
+  <div class="phone"><b>Needs a phone:</b> the screen really brightens and returns to normal; icons do not cover the face on a small phone.</div>
+</section>
+
+<section class="card"><div class="card-head"><h2>Onboarding Step 4: allergen selection</h2><span class="pill ok">Done</span></div>
+  <h3>Cause</h3><p>A free text box accepted any word ("Hotdog"), and added items could not be edited or removed.</p>
+  <h3>Change</h3><ul><li>"Add allergen" opens a searchable sheet of the curated ingredient list (name, INCI name, other names), 0.2 s after the last key, best 30 shown, offline from the phone's copy. Only checked entries; "No matching ingredient found in our database." otherwise. Duplicates are ticked, not added again.</li><li>Every added item, also an old one such as "Hotdog", has Edit (opens the sheet to replace it) and X (removes it from the user's list only).</li><li>Adding an allergen unticks "No known allergens". The saved name works with the existing Smart Scan allergen check.</li></ul>
+  <h3>Files</h3><p><code>Onboarding/AllergenPicker.cs</code> (new), <code>ChecklistPanel.cs</code> (additions only; Step 2 unchanged), <code>OnboardingStep4FlowController.cs</code>, <code>OnboardingLeaveGuard.cs</code>, test <code>AllergenPickerTests.cs</code></p>
+  <div class="phone"><b>Needs a phone:</b> the sheet with the keyboard open; swipe down and Back close it.</div>
+</section>
+
+<section class="card"><div class="card-head"><h2>AI Smart Scan: bottom control icons</h2><span class="pill ok">Done</span></div>
+  <h3>Cause</h3><p>Three buttons (Start over, Type it in, Upload) shared the left half: about 132 units each for 120-unit buttons, and a hidden button still kept its slot.</p>
+  <h3>Change</h3><p>Upload moves to the right half next to Photo, and a slot exists only while its button shows, so the visible buttons share their half evenly and the row re-spreads when Start over or Finish appears. Sizes, icons and the large Tap to scan are unchanged.</p>
+  <h3>Files</h3><p><code>Scan/SmartScanFlowController.cs</code></p>
+  <div class="phone"><b>Needs a phone:</b> spacing on a small and a large screen, before and during a scan.</div>
+</section>
+
+<section class="card"><div class="card-head"><h2>User Dashboard: multi-select and drag removed</h2><span class="pill ok">Done</span></div>
+  <p>Press and hold no longer starts the selection mode: no ticks, no Done button, no "Drag here to try on" area, no dragging. The list keeps its full width. Tapping a recommendation, its Save / Try On / Result, the swipe actions and the bottom bar's Try On are unchanged.</p>
+  <h3>Files</h3><p><code>Dashboard/DashboardFlowController.cs</code></p>
+</section>
+
+<section class="card"><div class="card-head"><h2>AR Try-On: no bottom navigation bar</h2><span class="pill ok">Done</span></div>
+  <p>Only the AR screen's own copy of the bar is switched off; the controls move into its place and the camera view grows, so no gap is left. Back (top left) and Android Back still leave. Every other screen keeps its bar.</p>
+  <h3>Files</h3><p><code>AR/ArTryOnFlowController.cs</code></p>
+</section>
+
+<section class="card"><div class="card-head"><h2>Scan result: ingredient list and "More about this ingredient"</h2><span class="pill ok">Done</span></div>
+  <h3>Cause</h3><ul><li>While the details slid open or shut, their own layout squeezed every line into the shrinking height (lines overlapped, then jumped); the full height was measured before the texts updated.</li><li>Old rows stayed in the list for one frame after it was rebuilt, so rows looked doubled and the scroll position was wrong.</li></ul>
+  <h3>Change</h3><ul><li>The full height is measured first and the lines stay in place while the height moves (ease-out); a tap mid-way carries on smoothly; the arrow shows the state.</li><li>One ingredient open at a time; the one above the tapped card closes at once and the list moves so the tapped card stays under the finger.</li><li>Old rows leave at once. Every ingredient from the analysis is shown, also those with little information. Texts and the safety check are unchanged.</li></ul>
+  <h3>Files</h3><p><code>Views/ExpandableSection.cs</code>, <code>Views/IngredientSheet.cs</code></p>
+  <div class="phone"><b>Needs a phone:</b> a long list, rapid taps, scrolling while open.</div>
+</section>
+
+<section class="card"><div class="card-head"><h2>Scans no longer add products to the inventory</h2><span class="pill ok">Done</span></div>
+  <h3>Cause</h3><p><code>ScannedProductPublisher</code> created a Pending <code>products/scan_…</code> entry (and a Pending brand) for every make-up scan that matched nothing.</p>
+  <h3>Change</h3><ul><li>That creation is switched off. A scan of a listed product still adds 1 to its scans; scan history stays in the user's own records.</li><li>An unlisted product's result says "Product not found in GlowUp's catalogue. This result is based on the ingredients read from the pack."</li><li>Earlier scan-created records: <b>1 product</b> (Maybelline New York "Super Stay® Lumi-Matte", already Inactive and in the Recycle bin), <b>0 brands</b>. The only Pending product ("Fluffbalm") came from a document import and is kept. Nothing was deleted.</li></ul>
+  <h3>Files</h3><p><code>Scan/ScannedProductPublisher.cs</code>, <code>Result/ScanResultFlowController.cs</code></p>
+</section>
+</div>
+
+<!-- ============================ WEBSITE ============================ -->
+<div class="part rise" data-part="web" hidden>
+
+<section class="card"><div class="card-head"><h2>Ingredient Curator: Import from URL and INCI search</h2><span class="pill ok">Done</span></div>
+  <p>The Add / Edit window opens with three choices: <b>Manual</b>, <b>Search INCI</b>, <b>From URL</b>; an "Import from URL" button sits beside Add.</p>
+  <ul>
+    <li><b>Search INCI</b>: 28,280 official INCI names that ship with the site (with EU CosIng ids), instantly; then the EU CosIng index for common and other names ("Vitamin B3"). Each result: Add to Review/Edit, or Open to Review/Edit when the Curator has it.</li>
+    <li><b>From URL</b>: links from EU CosIng, CosIng Checker, PubChem and COSMILE Europe are read for which ingredient they name; other sites are refused with a reason.</li>
+    <li>Both fill the empty boxes from the CosIng index, PubChem and GlowUp's rules, keep the link under Reference links, and open the existing entry instead of making a duplicate. Nothing is saved before Save.</li>
+  </ul>
+  <h3>Sources and limits</h3>
+  <table>
+    <tr><th>Source</th><th>Used for</th><th>Limit</th></tr>
+    <tr><td>BEAUTEE INCI dataset (MIT), on the site</td><td>INCI names and CosIng ids</td><td>A snapshot: newer ingredients may be missing</td></tr>
+    <tr><td>CosIng Checker (CC BY 4.0, unofficial index of EU CosIng)</td><td>Official name, other names, functions → Purpose</td><td>Free, no key; sometimes slow; EU list only</td></tr>
+    <tr><td>PubChem PUG REST (NIH, public domain)</td><td>Other names, chemical description</td><td>Chemicals, not every cosmetic blend or extract</td></tr>
+    <tr><td>COSMILE Europe, EU CosIng pages</td><td>Only the address is read (no page scraping)</td><td>Page text is not imported: its terms were not checked</td></tr>
+  </table>
+  <p>No paid API and no AI-written data. No single source covers every cosmetic ingredient worldwide; local-only ingredients may need manual entry.</p>
+  <h3>Files</h3><p><code>_Admin_Ingredient_Curator/ingredientSources.js</code> (new), <code>adminIngredientCurator.js/.html/.css</code>, <code>docs/SOURCES_REGISTER.md</code>, tests <code>ingredientSources.test.mjs</code>, <code>ingredientSources.scenario.mjs</code></p>
+</section>
+
+<section class="card"><div class="card-head"><h2>Simpler Edit Ingredient panel; no Caution or %</h2><span class="pill ok">Done</span></div>
+  <p>Shown: INCI name, classification, User-Friendly Definition, Also Known As, Purpose with its Source link, Reference links (general source), and the judging fields. Hidden from the panel: What the chemical is, Allergen Family, Caution Note, Commonly Used In, Highlights, the per-field Source link boxes, and the help line under Purpose. The product form's per-ingredient note (Caution for this product and Percentage) is gone. Saved values are kept in the database and written back unchanged, so Smart Scan and allergen checks read what they read before.</p>
+  <h3>Files</h3><p><code>adminIngredientCurator.html</code>, <code>_Shared/fieldSources.js</code>, <code>_Shared/adminIngredientPicker.js</code></p>
+</section>
+
+<section class="card"><div class="card-head"><h2>"Search and import" panel removed</h2><span class="pill ok">Done</span></div>
+  <p>Gone from Brand &amp; Product Inventory and Ingredient Curator: title, menu, search box, Search button, text and the Pending reminder, with no empty space left. Kept: Import from URL, Add Product / Add Ingredient, the list search and filters, file import (its progress shows only while it runs), the Review queue and the shared API code.</p>
+  <h3>Files</h3><p><code>adminBrandInventory.html/.css</code>, <code>searchImport.js</code>, <code>adminIngredientCurator.html/.js</code></p>
+</section>
+
+<section class="card"><div class="card-head"><h2>Shade "Code" field removed</h2><span class="pill ok">Done</span></div>
+  <p>Shades are added and edited with colour and name only; nothing asks for a code. Codes saved before stay with their colour and are saved back, so AR Try-On and shade recognition keep them.</p>
+  <h3>Files</h3><p><code>_Admin_Brand_Inventory/adminBrandInventory.js</code></p>
+</section>
+
+<section class="card"><div class="card-head"><h2>Overlapping "Detected" checkmark</h2><span class="pill ok">Done</span></div>
+  <h3>Cause</h3><p>"Mark checked" inside the chip had no style of its own, so it got the browser's default button box, which cut into the pill's rounded end; the chip also sat on the box below it.</p>
+  <h3>Change</h3><p>CSS only: plain underlined link inside the pill, even padding, space above the box. Checked at 1280 and 390 px.</p>
+  <h3>Files</h3><p><code>_Shared/adminCommon.css</code></p>
+</section>
+
+<section class="card"><div class="card-head"><h2>Pasted ingredient lists and duplicates</h2><span class="pill ok">Done</span></div>
+  <ul>
+    <li>Parsing already handled commas, semicolons, lines, 1,2-Hexanediol, brackets, "May contain" and capitals, and checked each name against the INCI list.</li>
+    <li>New: the hint starts with the result as counts (detected, in the Curator, new, duplicates removed, to verify); after Save it says how many entries were made, marked Needs verification, already existed, or failed to look up.</li>
+    <li>Duplicate prevention: a new entry's id is made from its name and it is created in one transaction only if the id is free, so a repeat save or two admins at once cannot add the same ingredient twice. Matching never relies on similar spelling alone.</li>
+  </ul>
+  <h3>Files</h3><p><code>_Shared/adminStore.js</code>, <code>_Shared/draftIngredient.js</code>, <code>adminBrandInventory.js</code>, <code>FIRESTORE_SCHEMA.md</code></p>
+</section>
+
+<section class="card"><div class="card-head"><h2>Technical errors</h2><span class="pill ok">Done</span></div>
+  <ul>
+    <li>App: compiles with 0 errors; no raw error text shown to users was found.</li>
+    <li>Website: three messages showed raw Firebase text; they now use plain wording and keep the details in the browser console.</li>
+    <li>Unrelated items found and not changed (approval needed): older browser tests failing before this work (icon button size, product window section titles, blocked outside calls in the test rig).</li>
+  </ul>
+</section>
+</div>
+
+<!-- ============================ OPEN ============================ -->
+<div class="part rise" data-part="open" hidden>
+<section class="card"><div class="card-head"><h2>Waiting for a decision or a device</h2><span class="pill warn">Open</span></div>
+  <table>
+    <tr><th>Item</th><th>Why it waits</th></tr>
+    <tr><td>AR Try-On not applying</td><td>Needs the phone's log (see the Mobile app tab)</td></tr>
+    <tr><td>Complete existing ingredient records</td><td>Preview only, nothing written: 718 live entries; 231 without Purpose, 19 without classification (marked Needs verification), 322 without Also Known As, 38 possible duplicate names. Writing to the live database waits for approval; a backup was taken first.</td></tr>
+    <tr><td>Old scan-created product</td><td>"Super Stay® Lumi-Matte" is in the Recycle bin; delete it for good or keep it</td></tr>
+    <tr><td>Deploy</td><td>Website: push the commits. App: build the next APK.</td></tr>
+  </table>
+  <h3>Tests</h3>
+  <ul>
+    <li>Unity EditMode: 515 tests, 511 pass; the same 4 failed before this work.</li>
+    <li>Website unit tests: all pass. Browser scenarios touched: redesign 43/43, ingredientSources 28/28, ingredientPaste, inciParser, captureReview 38/38 pass.</li>
+  </ul>
+</section>
+</div>
+</div>
+<script>
+  document.querySelectorAll(".switch button").forEach((b) => b.addEventListener("click", () => {
+    document.querySelectorAll(".switch button").forEach((o) => o.setAttribute("aria-selected", o === b ? "true" : "false"));
+    document.querySelectorAll(".part").forEach((p) => { p.hidden = p.dataset.part !== b.dataset.part; });
+  }));
+</script>
+</body>
+</html>
