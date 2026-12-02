@@ -1,0 +1,225 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GlowUp 1.2.9: QA checklist</title>
+<style>
+  :root { --bg:#faf7f8; --surface:#fff; --surface-2:#f5eff1; --border:#eadfe3; --text:#2a2226; --text-2:#5d5157; --muted:#8b7f85;
+          --accent:#c94f74; --accent-soft:#fbe9ef; --ok:#2f7d5b; --ok-soft:#e7f4ee; --bad:#b5472f; --bad-soft:#fbeae6; --warn:#a8641a; --warn-soft:#fbf1e4;
+          --radius:14px; --radius-sm:10px; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:15px/1.5 "Segoe UI", system-ui, -apple-system, Roboto, sans-serif; }
+  .page { max-width:900px; margin:0 auto; padding:32px 20px 64px; }
+  @keyframes rise { from { opacity:0; transform:translateY(8px); } to { opacity:1; transform:none; } }
+  .rise { animation:rise .4s ease-out both; }
+  @media (prefers-reduced-motion: reduce) { .rise { animation:none; } }
+  .eyebrow { color:var(--accent); font-weight:700; font-size:12px; letter-spacing:.08em; text-transform:uppercase; }
+  h1 { margin:6px 0 4px; font-size:26px; line-height:1.2; }
+  .byline { color:var(--muted); font-size:14px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .setup { background:var(--surface); border:1px solid var(--border); border-radius:var(--radius); padding:16px 18px; margin:18px 0 0; }
+  .setup h2 { margin:0 0 8px; font-size:16px; }
+  .setup ul { margin:0; padding-left:18px; color:var(--text-2); font-size:14px; } .setup li { margin:3px 0; }
+  .fields { display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); gap:10px; margin-top:12px; }
+  .fields label { display:block; font-size:12px; color:var(--text-2); margin-bottom:4px; white-space:nowrap; }
+  input[type=text], textarea { width:100%; font:inherit; font-size:14px; color:var(--text); background:var(--surface); border:1px solid var(--border); border-radius:var(--radius-sm); padding:8px 10px; }
+  input[type=text]:focus, textarea:focus { outline:2px solid var(--accent); outline-offset:0; border-color:var(--accent); }
+  .tiles { display:grid; grid-template-columns:repeat(4, minmax(0,1fr)); gap:10px; margin:16px 0 0; }
+  .tile { background:var(--surface); border:1px solid var(--border); border-radius:var(--radius-sm); padding:10px 12px; min-width:0; }
+  .tile b { display:block; font-size:22px; line-height:1.2; } .tile span { display:block; color:var(--text-2); font-size:13px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .tile.pass b { color:var(--ok); } .tile.fail b { color:var(--bad); } .tile.skip b { color:var(--warn); }
+  .bar { position:sticky; top:0; z-index:5; background:var(--bg); padding:12px 0 10px; margin-top:8px; }
+  .switch { display:flex; width:100%; background:var(--surface-2); border:1px solid var(--border); border-radius:999px; padding:4px; gap:4px; }
+  .switch button { flex:1 1 0; border:0; background:transparent; color:var(--text-2); font:600 14px/1 inherit; font-family:inherit; padding:10px 6px; border-radius:999px; cursor:pointer; white-space:nowrap; min-width:0; }
+  .switch button[aria-selected="true"] { background:var(--accent); color:#fff; }
+  .switch button small { display:block; font-weight:500; font-size:11px; margin-top:3px; opacity:.85; }
+  .part[hidden] { display:none; }
+  .test { background:var(--surface); border:1px solid var(--border); border-radius:var(--radius); padding:14px 16px; margin-bottom:10px; }
+  .test.pass { border-color:color-mix(in srgb, var(--ok) 45%, var(--border)); } .test.fail { border-color:color-mix(in srgb, var(--bad) 55%, var(--border)); background:color-mix(in srgb, var(--bad-soft) 40%, var(--surface)); }
+  .test-head { display:flex; align-items:flex-start; gap:12px; justify-content:space-between; }
+  .test h3 { margin:0; font-size:15px; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .test p { margin:6px 0 0; color:var(--text-2); font-size:14px; }
+  .test ol { margin:6px 0 0; padding-left:18px; color:var(--text-2); font-size:14px; } .test li { margin:2px 0; overflow-wrap:anywhere; }
+  .expect { overflow-wrap:anywhere; }
+  .expect { margin-top:6px; font-size:14px; } .expect b { color:var(--ok); }
+  .verdict { display:inline-flex; flex:none; background:var(--surface-2); border:1px solid var(--border); border-radius:999px; padding:3px; gap:3px; }
+  .verdict button { border:0; background:transparent; color:var(--text-2); font:600 13px/1 inherit; font-family:inherit; padding:8px 12px; border-radius:999px; cursor:pointer; white-space:nowrap; min-height:34px; }
+  .verdict button[aria-pressed="true"][data-v="pass"] { background:var(--ok); color:#fff; }
+  .verdict button[aria-pressed="true"][data-v="fail"] { background:var(--bad); color:#fff; }
+  .verdict button[aria-pressed="true"][data-v="skip"] { background:var(--warn); color:#fff; }
+  .test textarea { margin-top:10px; min-height:40px; resize:vertical; }
+  .actions { display:flex; gap:10px; flex-wrap:wrap; margin:20px 0 0; }
+  .btn { border:1px solid var(--border); background:var(--surface); color:var(--text); font:600 14px/1 inherit; font-family:inherit; padding:12px 18px; border-radius:999px; cursor:pointer; white-space:nowrap; }
+  .btn.primary { background:var(--accent); border-color:var(--accent); color:#fff; }
+  .note { color:var(--muted); font-size:13px; margin-top:8px; }
+  .toast { position:fixed; left:50%; bottom:24px; transform:translateX(-50%) translateY(8px); opacity:0; background:var(--text); color:#fff; padding:10px 16px; border-radius:999px; font-size:14px; transition:opacity .25s ease-out, transform .25s ease-out; pointer-events:none; white-space:nowrap; }
+  .toast.show { opacity:1; transform:translateX(-50%); }
+  @media (max-width:640px) {
+    .fields { grid-template-columns:1fr; } .tiles { grid-template-columns:repeat(2, minmax(0,1fr)); }
+    .test-head { flex-direction:column; gap:8px; } .switch button { font-size:13px; padding:9px 2px; } .switch button small { display:none; }
+  }
+  @media print { .bar, .actions, .toast { display:none; } .part[hidden] { display:block; } .rise { animation:none; } .test { break-inside:avoid; } }
+</style>
+</head>
+<body>
+<div class="page">
+<header class="rise">
+  <div class="eyebrow">GlowUp QA · version 1.2.9</div>
+  <h1>Test checklist</h1>
+  <div class="byline">Christian Joshua Alamares · 2 Dec 2026</div>
+  <div class="setup">
+    <h2>Before you start</h2>
+    <ul>
+      <li>Uninstall the old GlowUp, then download 1.2.9 from glowupapp.xyz (the Download button).</li>
+      <li>If you can, use a phone that is not Christian's. Check Settings → Apps for "Google Play Services for AR" and write below if it is there.</li>
+      <li>For every Fail: what you did, what you expected, what happened. A screenshot or screen recording helps a lot.</li>
+      <li>Your answers are saved in this browser by themselves. When you are done, press Copy results and send the text to Christian.</li>
+    </ul>
+    <div class="fields">
+      <div><label for="tester">Tester</label><input type="text" id="tester" autocomplete="off" placeholder="Your name"></div>
+      <div><label for="phone">Phone model</label><input type="text" id="phone" autocomplete="off" placeholder="e.g. Samsung A15"></div>
+      <div><label for="arcore">Google Play Services for AR</label><input type="text" id="arcore" autocomplete="off" placeholder="Installed / not installed"></div>
+    </div>
+  </div>
+  <div class="tiles">
+    <div class="tile pass"><b id="nPass">0</b><span>Pass</span></div>
+    <div class="tile fail"><b id="nFail">0</b><span>Fail</span></div>
+    <div class="tile skip"><b id="nSkip">0</b><span>Skipped</span></div>
+    <div class="tile"><b id="nLeft">0</b><span>Not done yet</span></div>
+  </div>
+</header>
+
+<div class="bar">
+  <div class="switch" role="tablist" id="tabs"></div>
+</div>
+
+<main id="parts"></main>
+
+<div class="actions">
+  <button type="button" class="btn primary" id="copyBtn">Copy results</button>
+  <button type="button" class="btn" id="printBtn">Print or save as PDF</button>
+  <button type="button" class="btn" id="resetBtn">Clear all answers</button>
+</div>
+<p class="note">Copy results puts every answer and note on the clipboard as plain text, ready to paste into a chat or an email.</p>
+</div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+const SECTIONS = [
+  { id: "ar", title: "AR", time: "15 min", tests: [
+    { id: "ar-lip", name: "Lipstick or lip gloss shades", steps: ["Dashboard → open a lip product → Try On.", "Hold the phone at eye level, face in the camera box, good light.", "Tap 3 different shades, 5 seconds each."], expect: "The colour sits on both lips, follows your face and changes with each shade. Very pale shades (like ICING) look faint: that is normal." },
+    { id: "ar-blush", name: "Blush", steps: ["Open a blush product → Try On.", "Tap 2 shades."], expect: "Colour on the cheeks only, not on the nose or eyes." },
+    { id: "ar-face", name: "Foundation or concealer", steps: ["Open a foundation, skin tint or concealer → Try On.", "Tap 2 shades."], expect: "A light tint over the face skin, not over the eyes, lips or hair." },
+    { id: "ar-eyes", name: "Eyeshadow", steps: ["Open an eyeshadow or palette → Try On.", "Tap 2 shades."], expect: "Colour on the eyelids only." },
+    { id: "ar-brows", name: "Brows", steps: ["Open a brow product → Try On (if there is one).", "Tap a shade."], expect: "Colour on the eyebrows. Write Skip if there is no brow product." },
+    { id: "ar-head", name: "Turning the head", steps: ["With a colour on, turn your head slowly left and right, then nod."], expect: "The colour stays on the right place, no flicker, no jumping." },
+    { id: "ar-rec", name: "Recommended for you", steps: ["Tap the Recommended for you tab.", "Tap Try On on 2 cards."], expect: "Cards load; the shade on your face and the label change to the card's product." },
+    { id: "ar-bar", name: "No bottom bar in AR Try-On", steps: ["Look at the bottom of the AR Try-On screen.", "Press Back (top left) to the dashboard."], expect: "No Recent / Start Scan / Try On bar in AR Try-On; all controls visible. The bar is back on the dashboard." }
+  ]},
+  { id: "tone", title: "Tone", time: "10 min", tests: [
+    { id: "tone-open", name: "Open Find My Tone", steps: ["Settings → retake the skin quiz → go to Step 3 (skin tone).", "Open the selfie / Find my tone camera."], expect: "The live camera opens." },
+    { id: "tone-icons", name: "Icons in one column", steps: ["Look at the icons on the camera.", "Switch to the back camera with the switch icon, then back."], expect: "All icons in one column on the right, same size, even spacing, not covering the face." },
+    { id: "tone-sun", name: "Sun button brightens the screen", steps: ["Front camera: tap the sun icon.", "Tap it again, then leave Find My Tone."], expect: "The whole phone screen gets brighter (not just a white layer on the picture) and goes back to normal after." },
+    { id: "tone-capture", name: "Taking the photo", steps: ["Tap Take photo."], expect: "Photo taken at once, no animation. The camera icons disappear." },
+    { id: "tone-guide", name: "Drag the sampling box", steps: ["After the photo, press and drag the box to your cheek, then your forehead."], expect: "A thick box that is easy to see; Skin colour found and Closest tone change while dragging; the box stays inside the photo." },
+    { id: "tone-retake", name: "Retake, Use tone, Delete my selfie", steps: ["Tap Retake, take another photo.", "Tap Use tone.", "Use Delete my selfie if shown."], expect: "Retake brings the camera and icons back; Use tone picks the tone; delete works." }
+  ]},
+  { id: "allergen", title: "Allergens", time: "5 min", tests: [
+    { id: "al-add", name: "Add an allergen from the list", steps: ["Step 4 → Add allergen.", "Search \"paraben\" or \"fragrance\" and pick one."], expect: "A search sheet opens; results appear as you type; the picked one is added and ticked." },
+    { id: "al-invalid", name: "Random words are refused", steps: ["Add allergen → type \"Hotdog\"."], expect: "\"No matching ingredient found in our database.\" Nothing is added." },
+    { id: "al-edit", name: "Edit and remove", steps: ["On an added allergen, tap Edit and pick another one.", "Tap X on an added allergen."], expect: "Edit replaces it; X removes it from the list." },
+    { id: "al-none", name: "No known allergens", steps: ["Tick No known allergens, then add an allergen."], expect: "No known allergens is unticked by itself." }
+  ]},
+  { id: "scan", title: "Scan", time: "10 min", tests: [
+    { id: "sc-buttons", name: "Bottom buttons", steps: ["Open Start Scan.", "Start scanning a product until Start over appears."], expect: "Buttons evenly spaced, names readable, nothing touching, before and during the scan." },
+    { id: "sc-notfound", name: "Product not in GlowUp", steps: ["Scan or photograph a make-up product that GlowUp does not have."], expect: "The result says \"Product not found in GlowUp's catalogue\". (Christian checks that nothing new appeared on the admin site.)" },
+    { id: "sc-ingredients", name: "Ingredient details", steps: ["On a result, open the ingredient list.", "Tap More about this ingredient on one, then on another. Tap quickly a few times."], expect: "Opens smoothly; only one open at a time; no overlapping text; the list scrolls to the end." }
+  ]},
+  { id: "admin", title: "Admin", time: "10 min", tests: [
+    { id: "ad-url", name: "Import from URL", steps: ["glowupapp.xyz → Ingredient Curator → Import from URL.", "Paste https://cosmileeurope.eu/inci/detail/9443/niacinamide/ → Import.", "Do NOT press Save unless you want a real entry."], expect: "It opens the Niacinamide entry (already in GlowUp) or fills the boxes, and keeps the link under Reference links." },
+    { id: "ad-search", name: "Search INCI", steps: ["Add → Search INCI → type \"Vitamin B3\".", "Press Add to Review/Edit on a result, then Cancel."], expect: "Results appear; the form fills. Nothing saved after Cancel." },
+    { id: "ad-panel", name: "Search and import panel removed", steps: ["Open Brand & Product Inventory and Ingredient Curator."], expect: "No \"Search and import\" panel on either page; no empty gap." },
+    { id: "ad-fields", name: "Simpler ingredient form", steps: ["Open any ingredient's Edit window."], expect: "No What the chemical is, Allergen Family, Caution Note, Commonly Used In or Highlights; one source link box (Purpose)." },
+    { id: "ad-shade", name: "Shades without a Code box", steps: ["Add Product → + Shade."], expect: "Only colour and name; no Code box." },
+    { id: "ad-detected", name: "Detected label", steps: ["Add Product → Quick fill with a barcode or name."], expect: "\"Detected · source · Mark checked\" sits neatly above each filled box, nothing overlapping." }
+  ]}
+];
+
+const KEY = "glowup-qa-1.2.9";
+const state = JSON.parse(localStorage.getItem(KEY) || "{}");
+state.answers = state.answers || {};
+const save = () => localStorage.setItem(KEY, JSON.stringify(state));
+const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+const tabs = document.getElementById("tabs"), parts = document.getElementById("parts");
+SECTIONS.forEach((s, i) => {
+  tabs.insertAdjacentHTML("beforeend", `<button type="button" role="tab" data-part="${s.id}" aria-selected="${i === 0}">${esc(s.title)}<small>${esc(s.time)}</small></button>`);
+  parts.insertAdjacentHTML("beforeend", `<section class="part rise" data-part="${s.id}"${i === 0 ? "" : " hidden"}>${s.tests.map((t) => `
+    <div class="test" data-test="${t.id}">
+      <div class="test-head"><h3>${esc(t.name)}</h3>
+        <div class="verdict" role="group" aria-label="Result of ${esc(t.name)}">
+          <button type="button" data-v="pass" aria-pressed="false">Pass</button><button type="button" data-v="fail" aria-pressed="false">Fail</button><button type="button" data-v="skip" aria-pressed="false">Skip</button>
+        </div></div>
+      <ol>${t.steps.map((x) => `<li>${esc(x)}</li>`).join("")}</ol>
+      <div class="expect"><b>Expected:</b> ${esc(t.expect)}</div>
+      <textarea rows="1" placeholder="Notes (what happened, if it failed)" aria-label="Notes for ${esc(t.name)}"></textarea>
+    </div>`).join("")}</section>`);
+});
+
+function paint() {
+  let pass = 0, fail = 0, skip = 0, total = 0;
+  document.querySelectorAll(".test").forEach((box) => {
+    const a = state.answers[box.dataset.test] || {};
+    total++; if (a.v === "pass") pass++; else if (a.v === "fail") fail++; else if (a.v === "skip") skip++;
+    box.classList.toggle("pass", a.v === "pass"); box.classList.toggle("fail", a.v === "fail");
+    box.querySelectorAll(".verdict button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.v === a.v)));
+  });
+  nPass.textContent = pass; nFail.textContent = fail; nSkip.textContent = skip; nLeft.textContent = total - pass - fail - skip;
+}
+
+document.querySelectorAll(".test").forEach((box) => {
+  const id = box.dataset.test, notes = box.querySelector("textarea");
+  notes.value = (state.answers[id] || {}).notes || "";
+  box.querySelectorAll(".verdict button").forEach((b) => b.addEventListener("click", () => {
+    const a = state.answers[id] = state.answers[id] || {};
+    a.v = a.v === b.dataset.v ? "" : b.dataset.v;          // a second tap clears it
+    save(); paint();
+  }));
+  notes.addEventListener("input", () => { (state.answers[id] = state.answers[id] || {}).notes = notes.value; save(); });
+});
+["tester", "phone", "arcore"].forEach((f) => { const el = document.getElementById(f); el.value = state[f] || ""; el.addEventListener("input", () => { state[f] = el.value; save(); }); });
+
+tabs.addEventListener("click", (e) => {
+  const b = e.target.closest("button[data-part]"); if (!b) return;
+  tabs.querySelectorAll("button").forEach((o) => o.setAttribute("aria-selected", String(o === b)));
+  document.querySelectorAll(".part").forEach((p) => { p.hidden = p.dataset.part !== b.dataset.part; });
+  window.scrollTo({ top: document.querySelector(".bar").offsetTop - 4, behavior: "smooth" });
+});
+
+const toast = (t) => { const el = document.getElementById("toast"); el.textContent = t; el.classList.add("show"); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove("show"), 2200); };
+
+function resultsText() {
+  const words = { pass: "PASS", fail: "FAIL", skip: "SKIP" };
+  const lines = [`GlowUp 1.2.9 QA results`, `Tester: ${state.tester || "-"} | Phone: ${state.phone || "-"} | AR services: ${state.arcore || "-"}`,
+    `Pass ${nPass.textContent}, Fail ${nFail.textContent}, Skipped ${nSkip.textContent}, Not done ${nLeft.textContent}`, ""];
+  SECTIONS.forEach((s) => {
+    lines.push(`== ${s.title} ==`);
+    s.tests.forEach((t) => { const a = state.answers[t.id] || {}; lines.push(`[${words[a.v] || "----"}] ${t.name}${a.notes ? " | " + a.notes.trim().replace(/\s+/g, " ") : ""}`); });
+    lines.push("");
+  });
+  return lines.join("\n");
+}
+document.getElementById("copyBtn").addEventListener("click", async () => {
+  const text = resultsText();
+  try { await navigator.clipboard.writeText(text); toast("Results copied. Paste them in a chat or email."); }
+  catch (e) { const t = document.createElement("textarea"); t.value = text; document.body.appendChild(t); t.select(); document.execCommand("copy"); t.remove(); toast("Results copied."); }
+});
+document.getElementById("printBtn").addEventListener("click", () => window.print());
+document.getElementById("resetBtn").addEventListener("click", () => {
+  if (!confirm("Clear every answer and note on this checklist?")) return;
+  localStorage.removeItem(KEY); location.reload();
+});
+paint();
+</script>
+</body>
+</html>
