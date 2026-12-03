@@ -159,6 +159,15 @@ export function mountSearchImport(deps) {
         siteRun = true; lock(true);
         site.start(url.href).catch((error) => { siteRun = false; lock(false); note("The website could not be read. " + describeError(error)); });
     }
+    // Stop (3 Dec 2026, owner) takes the scan block away; products already read stay as results. This listener comes after the
+    // scan's own, so the scan has stopped by now.
+    el("siSite").addEventListener("click", (event) => {
+        if (!event.target.closest('[data-site="stop"]')) return;
+        showSite();
+        if (el("siSite").hidden) return;           // showSite listed what was read and removed the block
+        site.reset();
+        note("Stopped. No product was read.");
+    });
     // Stop, or a scan that failed, ends the wait: whatever was read is shown
     new MutationObserver(() => {
         const stop = el("siSite").querySelector('[data-site="stop"]');

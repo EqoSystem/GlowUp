@@ -94,6 +94,27 @@ try {
         await shot(page, "#siPanel .si-row", `modes-${width}`);
         await page.fill("#siQuery", "4800000000000"); await page.click("#siRun"); await page.waitForTimeout(200);
         ok(/Barcodes are not searched here/.test(await page.textContent("#siNote")), `${w}: a barcode is turned away`);
+        // Stop takes the scan block away (nothing read yet, and with products already read)
+        await page.unroute("**/api/official-page");
+        let answered = 0;
+        await page.route("**/api/official-page", (route) => {
+            const body = route.request().postDataJSON(), urls = Array.from({ length: 12 }, (_, i) => `https://www.testbrandco.com/products/p${i}`);
+            if (body.mode === "discover") return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true, host: "www.testbrandco.com", products: urls, sitemaps: 1, listingPages: 0, robotsBlocked: 0 }) });
+            if (answered-- > 0) return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ results: body.urls.map((u, i) => ({ ok: true, url: u, name: `Stop Test ${i}`, brand: "TestBrandCo", category: "Lipstick", ingredientsText: "Mica", imageUrl: "", shades: [] })) }) });
+            // otherwise never answered: the scan waits until Stop
+        });
+        await page.click('[data-si-mode="all"]');
+        for (const read of [0, 1]) {
+            answered = read;
+            await page.fill("#siQuery", "https://www.testbrandco.com/"); await page.click("#siRun");
+            await page.waitForSelector('#siSite [data-site="stop"]', { state: "visible", timeout: 8000 });
+            if (read) await page.waitForSelector('#siSite [data-stat="read"]:text-is("6")', { timeout: 8000 });
+            else await page.waitForTimeout(500);
+            await page.click('#siSite [data-site="stop"]'); await page.waitForTimeout(400);
+            ok(await page.isHidden("#siSite") && !(await page.isDisabled("#siRun")), `${w}: Stop hides the scan block (${read ? "6 read" : "none read"})`);
+            if (read) ok(await page.locator('#siBody tr:has-text("Stop Test")').count() === 6, `${w}: what was read before Stop stays listed`);
+            else ok(/Stopped\. No product was read\./.test(await page.textContent("#siNote")), `${w}: Stop with nothing read says so`);
+        }
         const bad = errors.filter((e) => !/Failed to load resource/.test(e));
         ok(bad.length === 0, `${w}: no page errors (${bad.join(" | ")})`);
         await page.close();
@@ -114,6 +135,19 @@ try {
         await shot(cur.page, "#curSiPanel", `cur-${width}`);
         const curBad = cur.errors.filter((e) => !/Failed to load resource/.test(e));
         ok(curBad.length === 0, `${w}: curator no page errors (${curBad.join(" | ")})`);
+        // the ingredient form: long help lines sit behind an i
+        await cur.page.setViewportSize({ width, height });
+        await cur.page.click("#addIngredientBtn");
+        await cur.page.waitForSelector("#addIngredientModal #ingredientNameInput", { state: "visible", timeout: 4000 });
+        await cur.page.waitForTimeout(600);
+        ok(await cur.page.evaluate(() => ["ingredientNameHint", "ingredientQuickHint", "ingredientClassHint", "ingredientAliasesHint", "ingredientSourcesHint"].every((id) => document.getElementById(id).getBoundingClientRect().width <= 1)), `${w}: the long help lines are not on screen`);
+        ok(await cur.page.locator('#secUsers .info-badge').count() === 3, `${w}: INCI name, Fill from the name and classification have an i`);
+        await cur.page.click('[aria-label="About Fill from the name"]');
+        ok(await cur.page.getByText("Nothing is saved until you press Save.").last().isVisible(), `${w}: the i shows the words`);
+        const near = await cur.page.evaluate(() => { const l = document.querySelector('label[for="ingredientNameInput"]').getBoundingClientRect(), b = document.querySelector('[aria-label="About INCI name"]').getBoundingClientRect(); return b.left - l.right; });
+        ok(near >= 0 && near < 24, `${w}: the i is beside its label (${near}px)`);
+        await cur.page.keyboard.press("Escape");
+        if (process.env.SHOTS) await cur.page.screenshot({ path: `${process.env.SHOTS}/form-${width}.png` });
         await cur.page.close();
     }
 } finally { await browser.close(); }

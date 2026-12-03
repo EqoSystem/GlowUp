@@ -2822,3 +2822,7 @@ body:not(.layout-editing) .board.two-sides > .panel[data-side="side"] { grid-col
 /* a website being read: only its progress shows here; the products go into the results table */
 .si-site { margin-top: calc(10 * var(--u)); display: grid; gap: calc(8 * var(--u)); }
 .si-site[hidden], .si-site .qf-site-tools, .si-site .qf-site-list { display: none; }
+
+/* 3 Dec 2026 (owner): the long help lines of the ingredient form sit behind an i beside their label or button */
+.label-row > .label-info { margin-right: auto; }
+.ing-modal .qf-tools { align-items: center; }

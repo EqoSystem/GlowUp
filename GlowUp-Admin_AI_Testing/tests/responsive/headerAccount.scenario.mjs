@@ -157,7 +157,7 @@ try {
         });
         await page.click(".ap-pop .menu-item:nth-of-type(2)"); await settle(400);
         const log = await page.evaluate(() => { const box = [...document.querySelectorAll(".modal-content")].pop(); return { title: box.querySelector("h3").textContent, text: box.textContent }; });
-        ok(log.title === "My activity log" && /admin@example\.test/.test(log.text) && !/other@example\.test/.test(log.text), `${tag}: My activity log shows only my own records ${log.title}`);
+        ok(log.title === "My activity log" && /Mine/.test(log.text) && !/Theirs/.test(log.text) && !/p1|\.html/.test(log.text), `${tag}: My activity log shows only my own records ${log.title}`);
         await page.keyboard.press("Escape"); await settle(200);
 
         // ---- Edit Profile: wrong current password, then a good change; Discard asks first ----

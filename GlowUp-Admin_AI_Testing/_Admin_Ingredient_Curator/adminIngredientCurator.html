@@ -247,21 +247,20 @@
                         <h4 class="ing-section-title" id="secUsersTitle">What app users read</h4>
                         <div class="ing-grid">
                             <div class="field half">
-                                <div class="label-row"><label for="ingredientNameInput">INCI name <span class="required" aria-hidden="true">*</span></label></div>
+                                <div class="label-row"><label for="ingredientNameInput">INCI name <span class="required" aria-hidden="true">*</span></label><span class="label-actions label-info"><span class="info-slot" data-info="Only the one official name printed on labels, for example Aqua. Do not add other names here (not &quot;Aqua / Water&quot;): put Water, Eau under Also known as." data-info-label="About INCI name"></span></span></div>
                                 <input type="text" id="ingredientNameInput" maxlength="80" placeholder="e.g., Aqua" autocomplete="off" aria-required="true" aria-describedby="ingredientNameHint">
-                                <div class="hint-row"><p class="field-hint" id="ingredientNameHint">Only the one official name printed on labels, for example Aqua. Do not add other names here (not "Aqua / Water"): put Water, Eau under Also known as.</p></div>
-                                <div class="qf-tools"><button type="button" class="btn primary" id="ingredientQuickBtn" aria-describedby="ingredientQuickHint"><i data-icon="sparkle"></i>Fill from the name</button></div>
+                                <p class="sr-only" id="ingredientNameHint">Only the one official name printed on labels, for example Aqua. Do not add other names here (not "Aqua / Water"): put Water, Eau under Also known as.</p>
+                                <div class="qf-tools"><button type="button" class="btn primary" id="ingredientQuickBtn" aria-describedby="ingredientQuickHint"><i data-icon="sparkle"></i>Fill from the name</button><span class="label-actions"><span class="info-slot" data-info="An entry with empty boxes fills them by itself when it opens, from PubChem and GlowUp's rules, with the reason under each group. After you change the name, press the button or Enter. Nothing is saved until you press Save." data-info-label="About Fill from the name"></span></span><p class="sr-only" id="ingredientQuickHint">An entry with empty boxes fills them by itself when it opens, from PubChem and GlowUp's rules, with the reason under each group. After you change the name, press the button or Enter. Nothing is saved until you press Save.</p></div>
                                 <p class="field-hint qf-full" id="ingredientQuickFull" hidden>All boxes are filled.</p>
-                                <p class="field-hint" id="ingredientQuickHint">An entry with empty boxes fills them by itself when it opens, from PubChem and GlowUp's rules, with the reason under each group. After you change the name, press the button or Enter. Nothing is saved until you press Save.</p>
                                 <p class="field-hint qf-status" id="ingredientQuickStatus" role="status" aria-live="polite"></p>
                             </div>
                             <div class="field half">
                                 <div class="label-row">
-                                    <label for="ingredientClassInput">Ingredient classification <span class="required" aria-hidden="true">*</span></label>
+                                    <label for="ingredientClassInput">Ingredient classification <span class="required" aria-hidden="true">*</span></label><span class="label-actions label-info"><span class="info-slot" data-info="Choose from the list. Do not paste." data-info-label="About Ingredient classification"></span></span>
                                     <span class="label-actions"><button type="button" class="icon-btn small list-edit" data-list-edit="classifications" aria-label="Manage classifications"><i data-icon="edit"></i></button></span>
                                 </div>
                                 <select id="ingredientClassInput" aria-required="true"></select>
-                                <div class="hint-row"><p class="field-hint" id="ingredientClassHint">Choose from the list. Do not paste.</p></div>
+                                <p class="sr-only" id="ingredientClassHint">Choose from the list. Do not paste.</p>
                             </div>
                             <div class="name-clash full" id="ingredientNameClash" hidden></div>
 
@@ -290,15 +289,15 @@
                         <h4 class="ing-section-title" id="secNamesTitle">Other names and sources</h4>
                         <div class="ing-grid">
                             <div class="field full">
-                                <div class="label-row"><label for="ingredientAliasesInput">Also Known As</label></div>
+                                <div class="label-row"><label for="ingredientAliasesInput">Also Known As</label><span class="label-actions label-info"><span class="info-slot" data-info="Other spellings found on labels, separated by commas. A scan of any of them finds this ingredient. The first one is shown as the common name." data-info-label="About Also Known As"></span></span></div>
                                 <textarea id="ingredientAliasesInput" rows="1" class="limited one-line" spellcheck="true" maxlength="300" placeholder="e.g., Water, Eau" aria-describedby="ingredientAliasesHint"></textarea>
-                                <div class="hint-row"><p class="field-hint" id="ingredientAliasesHint">Other spellings found on labels, separated by commas. A scan of any of them finds this ingredient. The first one is shown as the common name.</p></div>
+                                <p class="sr-only" id="ingredientAliasesHint">Other spellings found on labels, separated by commas. A scan of any of them finds this ingredient. The first one is shown as the common name.</p>
                                 <div class="field-sources" data-field-sources="aliases" hidden></div>
                             </div>
                             <div class="field full">
-                                <div class="label-row"><label for="ingredientSourcesInput">Reference links <span class="optional">(optional)</span></label></div>
+                                <div class="label-row"><label for="ingredientSourcesInput">Reference links <span class="optional">(optional)</span></label><span class="label-actions label-info"><span class="info-slot" data-info="Where this ingredient's safety information came from. Only https addresses are kept." data-info-label="About Reference links"></span></span></div>
                                 <textarea id="ingredientSourcesInput" rows="3" maxlength="900" placeholder="One per line, for example: CIR safety report | https://www.cir-safety.org/..." aria-describedby="ingredientSourcesHint"></textarea>
-                                <div class="hint-row"><p class="field-hint" id="ingredientSourcesHint">Where this ingredient's safety information came from. Only https addresses are kept.</p></div>
+                                <p class="sr-only" id="ingredientSourcesHint">Where this ingredient's safety information came from. Only https addresses are kept.</p>
                                 <div class="field-sources" data-field-sources="sources" hidden></div>
                             </div>
                         </div>
@@ -340,9 +339,9 @@
                                 <div class="fit-list chips" id="skinTypesFitGood"></div>
                             </details>
                             <div class="field full" hidden>
-                                <div class="label-row"><label for="ingredientCautionInput">Caution Note</label></div>
+                                <div class="label-row"><label for="ingredientCautionInput">Caution Note</label><span class="label-actions label-info"><span class="info-slot" data-info="Finish the sentence &quot;It ...&quot;. The app shows it when the ingredient is flagged, for example: &quot;May not suit Oily skin: it can clog pores.&quot;" data-info-label="About Caution Note"></span></span></div>
                                 <textarea id="ingredientCautionInput" rows="1" class="limited one-line" spellcheck="true" maxlength="160" placeholder="e.g., can clog pores" aria-describedby="ingredientCautionHint"></textarea>
-                                <div class="hint-row"><p class="field-hint" id="ingredientCautionHint">Finish the sentence "It ...". The app shows it when the ingredient is flagged, for example: "May not suit Oily skin: it can clog pores."</p></div>
+                                <p class="sr-only" id="ingredientCautionHint">Finish the sentence "It ...". The app shows it when the ingredient is flagged, for example: "May not suit Oily skin: it can clog pores."</p>
                                 <div class="field-sources" data-field-sources="cautionNote" hidden></div>
                             </div>
                             <div class="field full" hidden>

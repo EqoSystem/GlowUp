@@ -4,11 +4,9 @@ import { db } from "../_Database/firebase-console.js";
 import { collection, query, orderBy, limit, where } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
 import { getDocs, AUDIT_COLLECTION } from "./adminStore.js";
 import { dialogFrame } from "./adminShell.js";
+import { headline, lines } from "./activityWords.js";
 
 const SHOW = 60;
-const ACTION_WORDS = { set: "saved", update: "changed", delete: "deleted for good" };
-const COLLECTION_WORDS = { brands: "brand", products: "product", ingredients: "ingredient", ingredientClassifications: "classification", archive: "archive entry", lists: "list", pending_products: "photo review" };
-
 function make(tag, className, text) {
     const node = document.createElement(tag);
     if (className) node.className = className;
@@ -18,16 +16,8 @@ function make(tag, className, text) {
 
 function whenOf(record) {
     const seconds = record.at && typeof record.at.toDate === "function" ? record.at.toDate().getTime() / 1000 : Number(record.atUnix) || 0;
-    return seconds ? new Date(seconds * 1000).toLocaleString() : "";
+    return seconds ? new Date(seconds * 1000).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) : "";
 }
-
-function lineOf(item) {
-    const kind = COLLECTION_WORDS[item.collection] || item.collection || "entry";
-    const binned = Array.isArray(item.fields) && item.fields.includes("binned") ? " (Recycle bin)" : "";
-    return `${kind} ${item.name ? `"${item.name}"` : item.docId}: ${ACTION_WORDS[item.action] || item.action}${binned}`
-        + (Array.isArray(item.fields) && item.fields.length > 0 && item.action !== "delete" ? ` (${item.fields.slice(0, 6).join(", ")}${item.fields.length > 6 ? ", ..." : ""})` : "");
-}
-
 
 /** The activity log. With { uid } it shows that admin's own records only (the profile menu's "My activity log"). */
 export async function openAuditLog(options) {
@@ -54,11 +44,12 @@ export async function openAuditLog(options) {
         records.forEach((record) => {
             const row = make("details", "audit-row");
             const summary = make("summary", "");
-            summary.append(make("b", "", whenOf(record)), document.createTextNode(` · ${record.email || record.uid || "unknown admin"} · ${record.count || 0} ${record.count === 1 ? "change" : "changes"}${record.page ? " · " + record.page.replace(/\.html$/, "") : ""}`));
+            // the admin's own log does not repeat their address on every row
+            const who = mine ? "" : ` · ${record.email || "unknown admin"}`;
+            summary.append(make("b", "", whenOf(record)), document.createTextNode(`${who} · ${headline(record)}`));
             row.append(summary);
             const items = make("ul", "confirm-list");
-            (Array.isArray(record.items) ? record.items : []).slice(0, 40).forEach((item) => items.append(make("li", "", lineOf(item))));
-            if ((record.items || []).length > 40) items.append(make("li", "muted", `and ${(record.items || []).length - 40} more`));
+            lines(record).forEach((text) => items.append(make("li", "", text)));
             row.append(items);
             list.append(row);
         });
