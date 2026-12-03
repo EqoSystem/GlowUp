@@ -1,6 +1,7 @@
 import { attentionLabel, popWindow } from "../_Shared/planViews.js";
 import { mountHints } from "../_Shared/buttonHints.js";
-import { draftIngredient, ingredientRecord, parseNames } from "../_Shared/draftIngredient.js";
+import { draftIngredient, ingredientRecord, parseNames, stableIngredientId } from "../_Shared/draftIngredient.js";
+import { byIngredient, findProducts, findIngredients, emptyBoxes, emptyPatch } from "./queuePlan.js";
 
 
 
@@ -30,7 +31,7 @@ import { collection, doc, serverTimestamp, deleteField } from "https://www.gstat
 import { refreshRecommendabilityFlags } from "../_Shared/recommendabilityAdmin.js";
 // reading and writing go through the site's own copy of its lists: a list is downloaded once and kept between pages,
 // and after a change only the documents that were written are read again (see adminStore.js)
-import { getDocs, addDoc, updateDoc, writeBatch, onListsRefreshed, watchChanges } from "../_Shared/adminStore.js";
+import { getDocs, addDoc, createOnce, updateDoc, writeBatch, onListsRefreshed, watchChanges } from "../_Shared/adminStore.js";
 import {
     requireAdmin, wireSignOut, setupNavigationGuard, setupModal, escapeHtml, sameKey, toList, asArray, toWholeNumber, toDate, timeAgo,
     notify, describeError, setBusy, setFormError, renderChecks, readChecks, writeChecks, originLabel, sourceLinks, sourceGuideHtml, wireSearch,
@@ -110,6 +111,23 @@ async function loadRefs() {
 // set here (only an admin sets it from a source). An entry is approved by itself only when PubChem, the reference table AND the classification all
 // found something; otherwise it waits in "needs review" with the missing boxes empty: that is the only case the admin has to look at.
 const AUTO_DETAILS_PER_LOAD = 8;
+// what PubChem, the EU CosIng index, the reference table and the word rules know about one name
+function makeKnowledge(refs, classes) {
+    return async (name, known) => {
+        const found = await lookupIngredient(name).catch(() => null);
+        const aliasList = Array.from(new Set((found ? found.aliases : []).concat(known || []))).filter((a) => sameKey(a) !== sameKey(name)).slice(0, 6);
+        const names = [name].concat(aliasList);
+        const job = refFunction(names, refs).split("/")[0].trim().slice(0, MAX_PURPOSE);
+        const chemical = found ? String(found.chemical || "").slice(0, 600) : "";
+        // 30 Nov 2026: the official CosIng functions decide first (_Shared/cosingClassMap.js); the word guess only when CosIng has no exact entry
+        const cos = await cosingFor(name, aliasList).catch(() => ({ hit: null }));
+        const officialId = cos.hit ? classForFunctions(cos.hit.functions, classes.map((c) => c.id), cos.hit.inci) : "";
+        const guess = (officialId && classes.find((c) => c.id === officialId)) || suggestClassification(name, chemical + " " + job, classes);
+        const page = found && found.cid ? pubchemCompoundPage(found.cid) : "";
+        return { found, aliasList, job, chemical, guess, page, names };
+    };
+}
+
 // PERFORMANCE (30 Nov 2026): "at most 8" now holds per page VISIT. Before, each batch of 8 reloaded the page, which started the
 // next 8, so the page kept reloading itself and writing in the background while the admin worked. One run at a time.
 let autoDetailsLeft = AUTO_DETAILS_PER_LOAD, autoDetailsRunning = false;
@@ -123,19 +141,7 @@ async function autoDetailsOnce() {
     const refs = await loadRefs();
     const conditionIds = allOptions("conditions").map((o) => o.value), allergenIds = allOptions("allergens").map((o) => o.value);
     const classes = classifications();
-    const knowledge = async (name, known) => {
-        const found = await lookupIngredient(name).catch(() => null);
-        const aliasList = Array.from(new Set((found ? found.aliases : []).concat(known || []))).filter((a) => sameKey(a) !== sameKey(name)).slice(0, 6);
-        const names = [name].concat(aliasList);
-        const job = refFunction(names, refs).split("/")[0].trim().slice(0, MAX_PURPOSE);
-        const chemical = found ? String(found.chemical || "").slice(0, 600) : "";
-        // 30 Nov 2026: the official CosIng functions decide first (_Shared/cosingClassMap.js); the word guess only when CosIng has no exact entry
-        const cos = await cosingFor(name, aliasList).catch(() => ({ hit: null }));
-        const officialId = cos.hit ? classForFunctions(cos.hit.functions, classes.map((c) => c.id), cos.hit.inci) : "";
-        const guess = (officialId && classes.find((c) => c.id === officialId)) || suggestClassification(name, chemical + " " + job, classes);
-        const page = found && found.cid ? pubchemCompoundPage(found.cid) : "";
-        return { found, aliasList, job, chemical, guess, page, names };
-    };
+    const knowledge = makeKnowledge(refs, classes);
     let made = 0, filled = 0, left = autoDetailsLeft;
     for (const x of fromProducts) {
         if (left <= 0) break;
@@ -171,13 +177,7 @@ async function autoDetailsOnce() {
         left--;
         try {
             const k = await knowledge(item.name, item.aliases);
-            const patch = { detailsAutoChecked: true };
-            if (item.aliases.length <= 1 && k.aliasList.length > 0) { patch.aliases = aliasesWithInci(item.name, item.techName, k.aliasList); if (k.page && !item.sourceLinks.aliases) patch.aliasesSourceUrl = k.page; }
-            if (!item.chemicalDescription && k.chemical) { patch.chemicalDescription = k.chemical; if (k.page && !item.sourceLinks.chemicalDescription) patch.chemicalSourceUrl = k.page; }
-            if (!item.classificationId && k.guess) patch.classificationId = k.guess.id;
-            if (!item.purpose && k.job) patch.purpose = k.job;
-            if (!item.description && k.guess) { const text = friendlyStarter(item.name, k.guess.name.split("/")[0].trim()); if (text) patch.description = text; }
-            if (k.page && !item.sources.some((s) => /pubchem/i.test(s))) patch.sources = item.sources.concat("PubChem | " + k.page).slice(0, 10);
+            const patch = { detailsAutoChecked: true, ...emptyPatch(item, k, FILL_TOOLS) };
             patch.updatedAt = serverTimestamp();
             await updateDoc(doc(db, "ingredients", item.id), patch);
             Object.assign(item, patch, { aliases: patch.aliases || item.aliases });
@@ -197,7 +197,8 @@ let binIngredients = [];
 let productUse = new Map();
 let productUseKnown = false;
 let queueProducts = [];            // every product (not binned): the Review queue table reads their lists
-const queueView = { show: "all", page: 1, size: 8 };
+const queueView = { show: "all", by: "product", find: "", page: 1, size: 8 };
+let filling = null;                 // "Fill missing details" while it runs: { stop }
 let editingIngredientId = null;
 let modal = null;
 let sourceUi = null;
@@ -363,6 +364,10 @@ document.addEventListener("DOMContentLoaded", async () => {
     document.querySelectorAll("[data-cq]").forEach((b) => b.addEventListener("click", () => { queueView.show = b.dataset.cq; queueView.page = 1; paintQueueTable(); }));
     mountHints(el("curQueuePanel"));
     el("cqBody").addEventListener("click", onQueueClick);
+    document.querySelectorAll("[data-cq-by]").forEach((b) => b.addEventListener("click", () => { queueView.by = b.dataset.cqBy; queueView.page = 1; paintQueueTable(); }));
+    el("cqSearch").addEventListener("input", () => { queueView.find = el("cqSearch").value.trim(); queueView.page = 1; paintQueueTable(); });
+    el("cqFill").addEventListener("click", fillMissing);
+    el("cqFillCancel").addEventListener("click", () => { if (filling) filling.stop = true; el("cqFillSay").textContent = "Stopping..."; });
     attentionLabel(document.querySelector(".cur-toolrow > .spacer"), el("notesList"));
     el("ingredientClassFilter").addEventListener("change", fromFirstPage);
     el("manageClassBtn").addEventListener("click", manageClassifications);
@@ -1367,27 +1372,139 @@ function buildQueueRows() {
     }).filter((r) => r.missing || r.waiting || r.unknown)
         .sort((a, b) => Number(b.p.pending) - Number(a.p.pending) || a.p.name.localeCompare(b.p.name));
 }
+const CQ_WORD = { missing: "not in the Curator", waiting: "waiting for review", unknown: "not identified", ok: "checked" };
+const CQ_WHY = { missing: "Not in the Curator", waiting: "Waiting for review", unknown: "Not identified" };
+const cqChip = (name, state) => `<button type="button" class="cq-ing ${state}" data-cq-ing="${escapeHtml(name)}" aria-label="${escapeHtml(name)}: ${CQ_WORD[state]}">${escapeHtml(name)}</button>`;
+
+// every name "Fill missing details" would look up: not in the Curator, or an unchecked entry with an empty box
+function fillTargets() {
+    return byIngredient(queueRows(), sameKey).filter((r) => r.state === "missing" || (r.entry && !r.entry.reviewed && emptyBoxes(r.entry).length > 0));
+}
+
 function paintQueueTable() {
     const body = el("cqBody");
     if (!body) return;
     if (!productUseKnown) return;
     const all = queueRows();
-    const counts = { cqAll: all.length, cqMissing: all.filter((r) => r.missing).length, cqWaiting: all.filter((r) => r.waiting).length, cqUnknown: all.filter((r) => r.unknown).length };
-    Object.entries(counts).forEach(([id, n]) => { if (el(id)) el(id).textContent = String(n); });
+    const perName = queueView.by === "ingredient";
+    const base = perName ? findIngredients(byIngredient(all, sameKey), queueView.find) : findProducts(all, queueView.find);
+    const inGroup = (r, group) => group === "all" || (perName ? r.state === group : r[group]);
+    ["all", "missing", "waiting", "unknown"].forEach((group) => {
+        const cell = el("cq" + group[0].toUpperCase() + group.slice(1));
+        if (cell) cell.textContent = String(base.filter((r) => inGroup(r, group)).length);
+    });
     el("cqCount").textContent = all.length ? String(all.length) : "";
     document.querySelectorAll("[data-cq]").forEach((b) => { const on = b.dataset.cq === queueView.show; b.setAttribute("aria-pressed", String(on)); b.classList.toggle("on", on); });
-    const rows = queueView.show === "all" ? all : all.filter((r) => r[queueView.show]);
-    if (!rows.length) { body.innerHTML = `<tr><td colspan="3" class="table-message">${all.length ? "Nothing in this group." : "No product has an ingredient that needs you."}</td></tr>`; renderPager(el("cqPager"), queueView, 0, paintQueueTable, "products"); return; }
-    const WORD = { missing: "not in the Curator", waiting: "waiting for review", unknown: "not identified", ok: "checked" };
-    body.innerHTML = paginate(rows, queueView).map((r) => {
-        const link = r.p.sources.map((line) => line.slice(line.lastIndexOf("|") + 1).trim()).find((u) => /^https:\/\//i.test(u)) || "";
-        const host = link ? link.replace(/^https:\/\/(www\.)?/i, "").split("/")[0] : "";
-        const chips = r.parts.map((x) => `<button type="button" class="cq-ing ${x.state}" data-cq-ing="${escapeHtml(x.name)}" aria-label="${escapeHtml(x.name)}: ${WORD[x.state]}">${escapeHtml(x.name)}</button>`).join("");
-        return `<tr><td><strong>${escapeHtml(r.p.name || "Unnamed product")}</strong><div class="small muted">${escapeHtml(r.p.brand)}${r.p.pending ? " · Pending" : ""}</div></td>
-            <td><div class="cq-list">${chips}</div></td>
-            <td>${link ? `<a class="source-link" href="${escapeHtml(link)}" target="_blank" rel="noopener noreferrer">${escapeHtml(host)}</a>` : `<span class="muted">none saved</span>`}</td></tr>`;
-    }).join("");
-    renderPager(el("cqPager"), queueView, rows.length, paintQueueTable, "products");
+    document.querySelectorAll("[data-cq-by]").forEach((b) => { const on = b.dataset.cqBy === queueView.by; b.setAttribute("aria-pressed", String(on)); b.classList.toggle("on", on); });
+    if (!filling) {
+        const n = fillTargets().length;
+        el("cqFill").disabled = n === 0;
+        el("cqFill").textContent = n ? `Fill missing details (${n})` : "Fill missing details";
+    }
+    el("cqHead").innerHTML = perName ? "<th>Ingredient</th><th>Why it needs you</th><th>Used in</th>" : "<th>Product</th><th>Ingredient list</th><th>Source</th>";
+    const rows = base.filter((r) => inGroup(r, queueView.show));
+    const unit = perName ? "ingredients" : "products";
+    if (!rows.length) {
+        const empty = !all.length ? "No product has an ingredient that needs you." : queueView.find ? "Nothing matches this search." : "Nothing in this group.";
+        body.innerHTML = `<tr><td colspan="3" class="table-message">${empty}</td></tr>`;
+        renderPager(el("cqPager"), queueView, 0, paintQueueTable, unit);
+        return;
+    }
+    body.innerHTML = paginate(rows, queueView).map(perName ? cqNameRow : cqProductRow).join("");
+    renderPager(el("cqPager"), queueView, rows.length, paintQueueTable, unit);
+}
+function cqNameRow(r) {
+    const empty = r.entry ? emptyBoxes(r.entry) : [];
+    const names = r.products.slice(0, 3).map((p) => p.name || "Unnamed product").join(", ");
+    return `<tr><td><div class="cq-list">${cqChip(r.name, r.state)}</div></td>
+        <td>${CQ_WHY[r.state]}${empty.length ? `<div class="small muted">Empty: ${escapeHtml(empty.join(", "))}</div>` : ""}</td>
+        <td><strong>${many(r.products.length, "product", "products")}</strong><div class="small muted">${escapeHtml(names)}${r.products.length > 3 ? ` and ${r.products.length - 3} more` : ""}</div></td></tr>`;
+}
+function cqProductRow(r) {
+    const link = r.p.sources.map((line) => line.slice(line.lastIndexOf("|") + 1).trim()).find((u) => /^https:\/\//i.test(u)) || "";
+    const host = link ? link.replace(/^https:\/\/(www\.)?/i, "").split("/")[0] : "";
+    return `<tr><td><strong>${escapeHtml(r.p.name || "Unnamed product")}</strong><div class="small muted">${escapeHtml(r.p.brand)}${r.p.pending ? " · Pending" : ""}</div></td>
+        <td><div class="cq-list">${r.parts.map((x) => cqChip(x.name, x.state)).join("")}</div></td>
+        <td>${link ? `<a class="source-link" href="${escapeHtml(link)}" target="_blank" rel="noopener noreferrer">${escapeHtml(host)}</a>` : `<span class="muted">none saved</span>`}</td></tr>`;
+}
+
+// ---------- Fill missing details (3 Dec 2026): one name at a time, empty boxes only, everything stays waiting for review ----------
+const FILL_TOOLS = { aliases: aliasesWithInci, definition: friendlyStarter };
+
+async function fillOne(target, knowledge, conditionIds, allergenIds, refs) {
+    const key = sameKey(target.name);
+    const entry = everyIngredient.find((item) => keysOf(item).includes(key)) || null;
+    if (entry) {
+        if (entry.reviewed) return "";
+        const patch = emptyPatch(entry, await knowledge(entry.name, entry.aliases), FILL_TOOLS);
+        if (Object.keys(patch).length) {
+            await updateDoc(doc(db, "ingredients", entry.id), { ...patch, detailsAutoChecked: true, updatedAt: serverTimestamp() });
+            Object.assign(entry, patch);
+        }
+        const left = emptyBoxes(entry);
+        return left.length ? `${entry.name}: still empty: ${left.join(", ")}` : "";
+    }
+    const name = String(target.name).replace(/\s+/g, " ").trim().slice(0, 80);
+    const id = stableIngredientId(name);
+    const k = await knowledge(name, []);
+    if (!id || (!k.page && !k.guess && !k.job)) return `${name}: no source knows this name, so nothing was added`;
+    const base = { name, techName: "", aliases: k.aliasList, fitAuto: false, allergenTags: [], avoidForSkinTypes: [], avoidForConditions: [], goodForSkinTypes: [], goodForConditions: [], sources: [] };
+    const fit = autoFitPatch(base, conditionIds, allergenIds, refs) || {};
+    const kind = k.guess ? k.guess.name.split("/")[0].trim() : "";
+    const data = Object.assign({
+        name, aliases: aliasesWithInci(name, "", k.aliasList), classificationId: k.guess ? k.guess.id : "", purpose: k.job,
+        description: friendlyStarter(name, kind), chemicalDescription: k.chemical, riskLevel: "", cautionNote: "", commonUses: "", minAge: 0,
+        sources: Array.from(new Set([k.page ? "PubChem | " + k.page : "", fit.sources ? REF_CREDIT : "", k.job ? REF_CREDIT : ""].filter(Boolean))).slice(0, 10),
+        folder: "", source: "ai", via: "product-auto", reviewed: false, webSearched: false,
+        createdAt: serverTimestamp(), updatedAt: serverTimestamp(), detailsAutoChecked: true
+    }, fit);
+    if (k.page) { data.aliasesSourceUrl = k.page; if (k.chemical) data.chemicalSourceUrl = k.page; }
+    if (!(await createOnce(doc(db, "ingredients", id), data))) return `${name}: an entry with this name is already saved`;
+    const left = emptyBoxes(data);
+    return left.length ? `${name}: still empty: ${left.join(", ")}` : "";
+}
+
+async function fillMissing() {
+    if (filling) return;
+    if (TEST_MODE) { notify("This is the test copy of the site: saving is switched off here.", "info"); return; }
+    if (autoDetailsRunning) { notify("The page is still filling some entries by itself. Try again in a moment.", "info"); return; }
+    const targets = fillTargets();
+    if (!targets.length) return;
+    filling = { stop: false };
+    autoDetailsRunning = true;                      // keeps the page's own background filling away while this runs
+    const say = el("cqFillSay"), report = el("cqFillReport"), button = el("cqFill"), cancel = el("cqFillCancel");
+    button.disabled = true; cancel.hidden = false; report.hidden = true; el("cqFillRun").hidden = false;
+    const left = [];
+    let done = 0, failed = 0;
+    try {
+        const refs = await loadRefs();
+        const knowledge = makeKnowledge(refs, classifications());
+        const conditionIds = allOptions("conditions").map((o) => o.value), allergenIds = allOptions("allergens").map((o) => o.value);
+        for (const target of targets) {
+            if (filling.stop) break;
+            say.textContent = `Filling ${done + 1} of ${targets.length}: ${target.name}`;
+            try {
+                const line = await fillOne(target, knowledge, conditionIds, allergenIds, refs);
+                if (line) left.push(line);
+            } catch (error) {
+                console.warn("Fill missing details:", target.name, error);
+                failed++;
+                left.push(`${target.name}: could not be saved or looked up. Try again later.`);
+            }
+            done++;
+        }
+    } catch (error) {
+        left.push("The reference lists could not be read. " + describeError(error));
+    }
+    say.textContent = `${filling.stop ? "Stopped. " : ""}${done} of ${targets.length} looked up${failed ? `, ${failed} failed` : ""}. Nothing is approved: check each entry and save it.`;
+    cancel.hidden = true;
+    filling = null;
+    autoDetailsRunning = false;
+    report.hidden = left.length === 0;
+    report.querySelector("summary").textContent = `Still needs you (${left.length})`;
+    report.querySelector("ul").innerHTML = left.map((line) => `<li>${escapeHtml(line)}</li>`).join("");
+    await loadIngredients();
+    paintQueueTable();
 }
 function onQueueClick(event) {
     const chip = event.target.closest("[data-cq-ing]");
