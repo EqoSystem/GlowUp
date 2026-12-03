@@ -493,7 +493,7 @@ function fitOn() {
     return !page || page.fit !== false;
 }
 
-let fitWatcher = null, fitQueued = 0;
+let fitWatcher = null, fitQueued = 0, sizeWatcher = null;
 
 
 // Two sides. On a wide board a wide panel (7 to 12 columns) belongs to the left side and a narrow one (5 or
@@ -535,6 +535,8 @@ function fitNow() {
             if (panel.style.getPropertyValue("--rows") !== rows) panel.style.setProperty("--rows", rows);
         });
     } else panels.forEach((panel) => panel.style.removeProperty("--rows"));
+    // content can change height with no DOM change: refit then too, or it spills over the panel below
+    if (sizeWatcher) b.querySelectorAll(":scope > .panel > .panel-inner > *").forEach((part) => sizeWatcher.observe(part, { box: "border-box" }));
     if (fitWatcher) fitWatcher.takeRecords();
 }
 
@@ -553,6 +555,7 @@ function watchForFit() {
     });
     fitWatcher.observe(b, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ["class", "style", "hidden"] });
     window.addEventListener("resize", queueFit, { passive: true });
+    if (window.ResizeObserver) sizeWatcher = new ResizeObserver(queueFit);
 
 
     if (window.ResizeObserver) {
