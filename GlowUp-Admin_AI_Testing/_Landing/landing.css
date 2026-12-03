@@ -207,17 +207,17 @@ body.landing::before {
 
 /* ---------- Closing call to action ---------- */
 .lp-end {
-    margin-top: calc(72 * var(--u)); padding: calc(44 * var(--u)) calc(24 * var(--u)); text-align: center;
+    width: min(calc(560 * var(--u)), 100% - 2 * var(--gutter)); margin: calc(72 * var(--u)) auto 0; padding: calc(40 * var(--u)) calc(24 * var(--u)); text-align: center;
     border-radius: calc(var(--radius) * 2);
     background: linear-gradient(140deg, color-mix(in srgb, var(--accent) 18%, var(--surface)), var(--surface));
     border: 1px solid color-mix(in srgb, var(--accent) 30%, var(--border));
 }
 .lp-end h2 { font-size: clamp(calc(22 * var(--u)), 2vw + calc(10 * var(--u)), calc(30 * var(--u))); }
 .lp-end > p:not(.lp-note) { margin: calc(8 * var(--u)) 0 calc(20 * var(--u)); }
-/* button and QR side by side; the QR card only on wide screens (on a phone the button is right there) */
-.lp-get { display: flex; align-items: flex-end; justify-content: center; gap: calc(28 * var(--u)); }   /* hint and QR caption on one line */
+/* one centred column: button, its hint, then the QR card (wide screens only; on a phone the button is right there) */
+.lp-get { display: flex; flex-direction: column; align-items: center; gap: calc(24 * var(--u)); }
 .lp-get-main { display: flex; flex-direction: column; align-items: center; }
-.lp-install { white-space: nowrap; }
+.lp-end .lp-note { max-width: 34ch; color: var(--text-2) !important; line-height: 1.5; text-wrap: balance; }
 .lp-qr { margin: 0; display: flex; flex-direction: column; align-items: center; gap: calc(8 * var(--u)); }
 .lp-qr[hidden] { display: none; }
 .lp-qr-code {
@@ -227,7 +227,7 @@ body.landing::before {
 .lp-qr-code svg { display: block; width: 100%; height: 100%; }
 .lp-qr .lp-qr-code svg, .lp-qr figcaption { opacity: 0; transition: opacity .4s ease-out; }   /* box reserved, content fades in */
 .lp-qr.ready .lp-qr-code svg, .lp-qr.ready figcaption { opacity: 1; }
-.lp-qr figcaption { font-size: var(--fs-sm); color: var(--muted); white-space: nowrap; }
+.lp-qr figcaption { font-size: var(--fs-sm); line-height: 1.5; color: var(--text-2); }
 
 /* ---------- Footer ---------- */
 .lp-foot {
