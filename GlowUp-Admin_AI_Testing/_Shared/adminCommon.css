@@ -2771,8 +2771,17 @@ body:not(.layout-editing) .board.two-sides > .panel[data-side="side"] { grid-col
 .si-run-head [hidden], .si-batch[hidden], .si-results[hidden] { display: none; }
 @media (max-width: 767px) { .si-row > .save-btn { flex: 1 1 100%; } }
 /* 3 Dec 2026 (owner): Search and import is back: mode buttons beside the box, brand rows, content under its row. */
-.si-modes { display: inline-flex; flex: 0 0 auto; gap: calc(4 * var(--u)); padding: calc(3 * var(--u)); border: 1px solid var(--border); border-radius: 999px; }
+.si-modes { display: inline-flex; flex: 0 0 auto; gap: calc(4 * var(--u)); padding: calc(3 * var(--u)); border: 0; border-radius: 999px; background: var(--surface-2); }
 .si-modes .seg { min-height: calc(36 * var(--u)); padding-inline: calc(14 * var(--u)); }
+/* owner, 3 Dec 2026: the chosen mode is a filled pill; no second outline over the group's own */
+.search-import .si-modes .seg { border: 0; outline: 0; box-shadow: none; border-radius: 999px; justify-content: center; }
+.search-import .si-modes .seg.fx { animation: none; box-shadow: none; }
+/* the page-wide hover ring (.fx) was the second outline: not on these three */
+.search-import .si-modes button.seg.seg:is(.fx, :hover):is(button):not(.kpi):not(.stat) { box-shadow: none; transform: none; }
+.search-import .si-modes .seg.fx::after { content: none; }
+.search-import .si-modes .seg[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); }
+.search-import .si-modes .seg:focus-visible { outline: 2px solid var(--accent-text); outline-offset: -4px; }
+.search-import .si-modes .seg[aria-pressed="true"]:focus-visible { outline-color: var(--accent-ink); }
 .si-note { margin-top: calc(8 * var(--u)); }
 .si-note[hidden] { display: none; }
 .si-scroll { max-height: min(60vh, calc(560 * var(--u))); overflow: auto; }

@@ -127,7 +127,7 @@ export function mountSearchImport(deps) {
     // ---------- a pasted website (3 Dec 2026): the brand website scan reads it; its products show in the same results ----------
     let siteRun = false;
     const site = mountSiteScan({
-        host: el("siSite"), token: deps.token, brands: deps.brands, products: deps.products, pick: true,
+        host: el("siSite"), token: deps.token, brands: deps.brands, products: deps.products, pick: true, single: true,
         review: () => {}, importRecords: () => Promise.reject(new Error("Products are imported with Import batch.")),
         onDone: () => showSite()
     });

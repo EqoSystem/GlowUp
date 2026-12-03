@@ -35,7 +35,13 @@ const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
  *  inventory or waiting in the Review queue is marked and cannot be ticked. chosen() gives the ticked products; show(list)
  *  lists products found by a brand name (no website scan); onDone(items, site) runs when a scan ends. Off by default, so
  *  the Add Product window works exactly as before. */
-export function mountSiteScan({ host, token, brands, products, review, importRecords, pick = false, onDone = null }) {
+const WHY_ONE = {
+    robots: "This website asks robots not to read that page (robots.txt), so it was not opened.",
+    blocked: "The website refused automatic reading.",
+    slow: "The page did not answer in time. Press Retry."
+};
+
+export function mountSiteScan({ host, token, brands, products, review, importRecords, pick = false, single = false, onDone = null }) {
     let run = 0, items = [], failures = [], site = null, selected = new Set(), lastUrl = "", stage = -1, scanning = false;
     const view = { text: "", category: "" };
 
@@ -220,6 +226,25 @@ export function mountSiteScan({ host, token, brands, products, review, importRec
         steps(0);
         meter(0.02, "Discovering product pages: reading the site's robots.txt, sitemap and shop pages...");
         paintAll();
+
+        // single (Search and import): one product's own page gives that product alone; any other page is scanned as a site
+        if (single && new URL(url).pathname !== "/") {
+            meter(0.3, "Reading that page...");
+            const one = await post({ mode: "pages", urls: [url] });
+            if (mine !== run) return;
+            if (one.status !== 200) { stop(`${failText(one.status)} Nothing was read.`, true); return; }
+            const r = (one.data.results || [])[0];
+            if (r && r.ok && r.name) {
+                const host = new URL(url).hostname.replace(/^www\./, "");
+                site = { host, products: [url], brandGuess: host.split(".")[0] };
+                items = [toItem(r)];
+                scanning = false; paintAll();
+                if (onDone) onDone(items, site);
+                return;
+            }
+            if (r && r.why !== "not-product") { stop(WHY_ONE[r.why] || "That page could not be read. Check the link.", true); return; }
+            meter(0.02, "Discovering product pages: reading the site's robots.txt, sitemap and shop pages...");
+        }
 
         const found = await post({ mode: "discover", url });
         if (mine !== run) return;

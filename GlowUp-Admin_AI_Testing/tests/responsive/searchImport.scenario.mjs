@@ -70,8 +70,10 @@ try {
         await page.waitForTimeout(500);
         ok(/Too many searches\. Wait \d+ second/.test(await page.textContent("#siNote")), `${w}: the rate limit says how long to wait`);
         // a pasted website (its reader answered here, no internet)
+        const asked = [];
         await page.route("**/api/official-page", (route) => {
             const body = route.request().postDataJSON(), u = "https://www.testbrandco.com/products/velvet-lip";
+            asked.push(body.mode);
             if (body.mode === "discover") return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true, host: "www.testbrandco.com", products: [u], sitemaps: 1, listingPages: 0, robotsBlocked: 0 }) });
             return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ results: [{ ok: true, url: u, name: "Velvet Lip Cream", brand: "TestBrandCo", category: "Lipstick", ingredientsText: "Mica, Cera Alba", imageUrl: "", shades: [] }] }) });
         });
@@ -83,6 +85,13 @@ try {
         ok(await page.isHidden("#siSite") && !(await page.isDisabled("#siRun")), `${w}: a website's products land in the results and the box is free again`);
         await page.locator('#siBody tr:has-text("Velvet Lip Cream") [data-si-pick]').check();
         ok(/Batch: \d+ product/.test(await page.textContent("#siBatchWords")), `${w}: a website product can be ticked`);
+        asked.length = 0;
+        await page.fill("#siQuery", "https://www.testbrandco.com/products/velvet-lip?variant=110"); await page.click("#siRun");
+        await page.waitForSelector('#siResultsTitle:has-text("read from the website")', { timeout: 10000 });
+        ok(asked.join() === "pages" && await page.locator("#siBody tr.si-product").count() === 1, `${w}: one product's page reads that product only (${asked})`);
+        await page.click('[data-si-mode="product"]'); await page.waitForTimeout(700);
+        ok(await page.evaluate(() => { const n = document.querySelector('[data-si-mode="product"]'), s = getComputedStyle(n); return s.borderTopWidth === "0px" && s.boxShadow === "none" && getComputedStyle(n.parentElement).borderTopWidth === "0px"; }), `${w}: the chosen mode has no outline of its own`);
+        await shot(page, "#siPanel .si-row", `modes-${width}`);
         await page.fill("#siQuery", "4800000000000"); await page.click("#siRun"); await page.waitForTimeout(200);
         ok(/Barcodes are not searched here/.test(await page.textContent("#siNote")), `${w}: a barcode is turned away`);
         const bad = errors.filter((e) => !/Failed to load resource/.test(e));
