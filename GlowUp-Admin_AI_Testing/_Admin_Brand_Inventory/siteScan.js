@@ -29,9 +29,14 @@ const WHY = {
 const many = (n, one, more) => `${n} ${n === 1 ? one : more}`;
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-/** host: the element the scan paints into. review(item) fills the form; importRecords(records, host) saves and returns a summary. */
-export function mountSiteScan({ host, token, brands, products, review, importRecords }) {
-    let run = 0, items = [], failures = [], site = null, selected = new Set(), lastUrl = "", stage = -1;
+/** host: the element the scan paints into. review(item) fills the form; importRecords(records, host) saves and returns a summary.
+ *  pick (3 Dec 2026, Add New Brand): the list only collects ticks for the window's own Save button. No Review & Edit, no
+ *  Import selected; each row says "No list found" or lets the admin read its ingredient list, and a product already in the
+ *  inventory or waiting in the Review queue is marked and cannot be ticked. chosen() gives the ticked products; show(list)
+ *  lists products found by a brand name (no website scan); onDone(items, site) runs when a scan ends. Off by default, so
+ *  the Add Product window works exactly as before. */
+export function mountSiteScan({ host, token, brands, products, review, importRecords, pick = false, onDone = null }) {
+    let run = 0, items = [], failures = [], site = null, selected = new Set(), lastUrl = "", stage = -1, scanning = false;
     const view = { text: "", category: "" };
 
     // the panel is built when a scan starts and removed on reset, so a form that never scans carries no hidden controls
@@ -107,6 +112,7 @@ export function mountSiteScan({ host, token, brands, products, review, importRec
         all.indeterminate = !all.checked && pickable.some((it) => selected.has(it.url));
         all.disabled = pickable.length === 0;
         const button = q('[data-site="import"]');
+        button.hidden = pick;
         button.disabled = selected.size === 0;
         button.textContent = selected.size ? `Import selected (${selected.size})` : "Import selected";
     }
@@ -122,8 +128,12 @@ export function mountSiteScan({ host, token, brands, products, review, importRec
         if (!list.length) { box.innerHTML = `<p class="field-hint qf-site-empty">No found product matches this search.</p>`; return; }
         box.innerHTML = list.map((it) => {
             const picture = /^https:\/\//i.test(it.imageUrl) ? it.imageUrl : "";
-            const facts = [it.category, it.shades.length ? many(it.shades.length, "shade", "shades") : "no shades listed", it.ingredients.length ? many(it.ingredients.length, "ingredient", "ingredients") : "no ingredient list on the page"];
-            const note = it.imported ? `<small class="qf-site-ok">Imported as Pending</small>`
+            const facts = [it.category, it.shades.length ? many(it.shades.length, "shade", "shades") : "no shades listed", it.ingredients.length ? many(it.ingredients.length, "ingredient", "ingredients") : pick ? "No list found" : "no ingredient list on the page"];
+            if (pick) facts.splice(1, 1);                                  // the brand window shows type and ingredients only
+            const note = pick && it.existing ? `<small class="qf-warn">${it.existing.needsReview ? "Already pending" : "Already in inventory"}: "${escapeHtml(it.existing.name)}"</small>`
+                : pick && it.out ? `<small class="qf-warn">Not make-up: GlowUp cannot list it</small>`
+                : pick ? ""
+                : it.imported ? `<small class="qf-site-ok">Imported as Pending</small>`
                 : it.existing ? `<small class="qf-warn">Already in the inventory as "${escapeHtml(it.existing.name)}"</small>`
                 : it.out ? `<small class="qf-warn">Not make-up: GlowUp cannot list it</small>`
                 : !it.brandKnown ? `<small class="qf-site-new">New brand "${escapeHtml(it.brand)}": added as Pending on import</small>` : "";
@@ -134,14 +144,21 @@ export function mountSiteScan({ host, token, brands, products, review, importRec
                     <strong class="qf-site-name">${escapeHtml(it.name)}</strong>
                     <small class="qf-site-facts">${escapeHtml(facts.join(" · "))}</small>
                     ${it.shades.length ? `<span class="qf-site-dots">${dots(it.shades)}</span>` : ""}
-                    ${note}</div>
-                <div class="qf-hit-actions">
+                    ${note}${pick ? pickList(it) : ""}</div>
+                ${pick ? pickActions(it) : `<div class="qf-hit-actions">
                     <a class="btn" href="${escapeHtml(it.url)}" target="_blank" rel="noopener noreferrer">${icon("eye")}View Official Source</a>
                     <button type="button" class="btn primary" data-review="${escapeHtml(it.url)}"${it.out ? " disabled" : ""}>${icon("edit")}Review &amp; Edit</button>
-                </div>
+                </div>`}
             </div>`;
         }).join("");
     }
+    // pick mode: the source link, and the ingredient list to read before ticking (never made up: "No list found" otherwise)
+    function pickActions(it) {
+        const link = /^https:\/\//i.test(it.link || "") ? `<a class="btn" href="${escapeHtml(it.link)}" target="_blank" rel="noopener noreferrer">${icon("eye")}View Source</a>` : "";
+        return `<div class="qf-hit-actions">${link}</div>`;
+    }
+    const pickList = (it) => (it.ingredients.length
+        ? `<details class="qf-site-ings"><summary>See the list</summary><p>${escapeHtml(it.ingredients.join(", "))}</p></details>` : "");
     function paintFailures() {
         const box = q(".qf-site-failed");
         const real = failures.filter((f) => f.why !== "not-product"), skipped = failures.length - real.length;
@@ -174,14 +191,28 @@ export function mountSiteScan({ host, token, brands, products, review, importRec
         const ingredients = splitIngredientList(r.ingredientsText || "").names;
         const kind = productScope(cosmeticType || r.category, r.name);
         const existing = existingProduct({ name: r.name, brand, barcode: "" }, products(), brands());
-        return { url: r.url, name: r.name, brand, brandKnown: !!known, category: r.category || "Other", path: r.path || "", cosmeticType, imageUrl: r.imageUrl || "",
+        return { url: r.url, link: r.url, name: r.name, brand, brandKnown: !!known, category: r.category || "Other", path: r.path || "", cosmeticType, imageUrl: r.imageUrl || "",
             description: r.description || "", ingredientsText: r.ingredientsText || "", ingredients, shades: r.shades || [],
             out: kind === "out" || kind === "skincare", existing: existing || null, imported: false };
+    }
+
+    // a product found by the brand look-up (FDA Philippines list, Open Beauty Facts) as a row of the same list
+    function fromCandidate(c, at) {
+        const link = (c.sources || []).map((s) => String(s).slice(String(s).lastIndexOf("|") + 1).trim()).find((u) => /^https:\/\//i.test(u)) || "";
+        const known = brandFor(c.brand, brands());
+        const brand = known ? known.name : c.brand;
+        const existing = existingProduct({ name: c.name, brand, barcode: c.barcode || "" }, products(), brands());
+        const kind = productScope(c.cosmeticType, c.name);
+        return { url: `found:${at}`, link, name: c.name, brand, brandKnown: !!known, category: c.cosmeticType || "Other", path: "", cosmeticType: c.cosmeticType || "",
+            imageUrl: c.imageUrl || "", description: c.note || "", ingredientsText: c.ingredientsText || "", ingredients: Array.isArray(c.ingredients) ? c.ingredients.slice() : [],
+            shades: [], out: kind === "out" || kind === "skincare", existing: existing || null, imported: false, candidate: c };
     }
 
     async function start(url) {
         const mine = ++run;
         build();
+        q(".qf-site-steps").hidden = false;
+        scanning = true;
         lastUrl = url;
         items = []; failures = []; site = null; selected = new Set(); view.text = ""; view.category = "";
         q('[data-site="find"]').value = "";
@@ -194,10 +225,12 @@ export function mountSiteScan({ host, token, brands, products, review, importRec
         if (mine !== run) return;
         if (found.status !== 200) { stop(`${failText(found.status)} Nothing was scanned.`, true); return; }
         if (!found.data.ok) { stop(found.data.message || "The site could not be scanned.", true); return; }
+        const done = () => { scanning = false; if (onDone) onDone(items, site); };
         site = found.data;
         site.brandGuess = (site.host || "").split(".")[0];
         if (!site.products.length) {
-            stop(`No product pages were found on ${site.host} (${site.sitemaps ? "its sitemap" : "no sitemap"}${site.listingPages ? ` and ${many(site.listingPages, "shop page", "shop pages")}` : ""} checked${site.robotsBlocked ? `; ${site.robotsBlocked} closed by robots.txt` : ""}). Paste one product's own page instead.`, true);
+            stop(`No product pages were found on ${site.host} (${site.sitemaps ? "its sitemap" : "no sitemap"}${site.listingPages ? ` and ${many(site.listingPages, "shop page", "shop pages")}` : ""} checked${site.robotsBlocked ? `; ${site.robotsBlocked} closed by robots.txt` : ""}). ${pick ? "Type the brand name instead, or fill the boxes by hand." : "Paste one product's own page instead."}`, true);
+            done();
             return;
         }
         stats();
@@ -224,12 +257,14 @@ export function mountSiteScan({ host, token, brands, products, review, importRec
         steps(3, true);
         const real = failures.filter((f) => f.why !== "not-product").length;
         meter(1, `${many(total, "product page", "product pages")} found on ${site.host}: ${items.length} retrieved, ${real} failed`
-            + `${site.robotsBlocked ? `, ${site.robotsBlocked} skipped (robots.txt)` : ""}. Tick products to import them as Pending, or press Review & Edit on one.`, real ? "warn" : "ok");
+            + `${site.robotsBlocked ? `, ${site.robotsBlocked} skipped (robots.txt)` : ""}. ${pick ? "Tick the products to import, then press Save Brand: they are saved as Pending." : "Tick products to import them as Pending, or press Review & Edit on one."}`, real ? "warn" : "ok");
+        done();
     }
 
     // a stopped or failed scan keeps what it already found; Retry starts again
     function stop(text, failed = false) {
         run++;
+        scanning = false;
         // the steps that really finished stay ticked; the one it stopped in is marked stopped
         const at = stage < 0 ? 0 : stage;
         host.querySelectorAll("[data-step]").forEach((li) => { const i = Number(li.dataset.step); li.className = i < at ? "done" : i === at ? "stopped" : ""; li.removeAttribute("aria-current"); });
@@ -288,8 +323,31 @@ export function mountSiteScan({ host, token, brands, products, review, importRec
         };
     }
 
+    // pick mode: one product found by the brand look-up as an import candidate (the batch import's own shape)
+    function candidateOf(it) {
+        if (it.candidate) return { ...it.candidate, brand: it.brand };
+        const r = recordOf(it);
+        return { name: it.name, brand: it.brand, cosmeticType: it.cosmeticType, ingredients: it.ingredients.slice(), ingredientsText: it.ingredientsText, barcode: "", fdaNumber: "",
+            imageUrl: it.imageUrl, sources: r.sources, note: it.description, origin: "brand-site", originLabel: `Brand website: ${site ? site.host : ""}`.trim() };
+    }
+
     return {
         start,
-        reset: () => { run++; clearTimeout(typing); items = []; failures = []; site = null; selected = new Set(); lastUrl = ""; stage = -1; view.text = ""; view.category = ""; host.hidden = true; host.innerHTML = ""; }
+        // a brand name's products from the look-up sources, shown in the same list (no scan steps)
+        show(candidates, text, tone) {
+            run++; scanning = false; build();
+            items = candidates.map(fromCandidate); failures = []; site = null; selected = new Set(); lastUrl = ""; view.text = ""; view.category = "";
+            q('[data-site="find"]').value = "";
+            q(".qf-site-steps").hidden = true; q('[data-site="stop"]').hidden = true;
+            host.hidden = false;
+            items.sort((a, b) => Number(!!a.existing || a.out) - Number(!!b.existing || b.out) || a.category.localeCompare(b.category) || a.name.localeCompare(b.name));
+            meter(1, text, tone);
+            paintAll();
+        },
+        chosen: () => items.filter((it) => selected.has(it.url) && canImport(it)).map(candidateOf),
+        refresh: () => { if (host.firstElementChild) paintAll(); },
+        found: () => items.slice(),
+        running: () => scanning,
+        reset: () => { run++; scanning = false; clearTimeout(typing); items = []; failures = []; site = null; selected = new Set(); lastUrl = ""; stage = -1; view.text = ""; view.category = ""; host.hidden = true; host.innerHTML = ""; }
     };
 }

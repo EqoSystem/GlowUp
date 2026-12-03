@@ -75,6 +75,7 @@ import { loadCatalogue, lookupProduct, lookupBrand } from "../_Shared/quickFill.
 import { waitingForList, suggestionFrom, LISTS_PER_LOAD } from "../_Shared/productListFill.js";
 import { parseBarcodes, lookupBatch, batchSummary } from "../_Shared/batchBarcodes.js";
 import { mountSearchImport } from "./searchImport.js";
+import { mountBrandFind } from "./brandFind.js";
 import { splitIngredientList, joinIngredientList, isKnownName } from "../_Shared/ingredientPaste.js";
 import { identify as identifyInci, loadInciIndex } from "../_Shared/inciNames.js";
 import { canPickFromScreen, pickFromScreen } from "../_Shared/swatchColour.js";
@@ -88,6 +89,7 @@ const NEW_BRAND = "__newbrand__";          // Quick fill found a brand that is n
 let pendingBrandName = "";
 let quickFill = { reset() {} };
 let searchImport = { refresh() {} };
+let brandFind = { reset() {}, refresh() {}, typed: () => "", chosen: () => [], running: () => false };
 // where each value of the open product form came from, and whether a person has checked it (capture.js); saved as fieldOrigins
 let fieldOrigins = {};
 // the ingredient statement exactly as the source or the photo gave it (kept as evidence; the list itself is what the app uses)
@@ -231,6 +233,13 @@ document.addEventListener("DOMContentLoaded", async () => {
     brandModal = setupModal(el("addBrandModal"), () => { editingBrandId = null; });
     productModal = setupModal(el("productModal"), () => { editingProductId = null; quickFill.reset(); });
     brandWindow = wireWindow(el("addBrandModal"));
+    // 3 Dec 2026 (owner): Find and import brand details in the Add New Brand window
+    brandFind = mountBrandFind({
+        token: () => (auth.currentUser ? auth.currentUser.getIdToken() : ""),
+        brands: () => everyBrand, products: () => everyProduct,
+        lookupBrand: (text) => lookupBrand(text),
+        onFound: useFoundBrand
+    });
     productWindow = wireWindow(el("productModal"));
 
     org = createOrganizer({
@@ -2580,10 +2589,15 @@ async function fillBrandSuggestions() {
     list.replaceChildren(...names.map((n) => { const o = document.createElement("option"); o.value = n; return o; }));
 }
 
-function openBrandForm(brand) {
+function openBrandForm(brand, { keepFind = false } = {}) {
     fillBrandSuggestions().catch(() => {});
     const form = el("addBrandForm");
+    const findText = brandFind.typed();
     form.reset();
+    // the find box is for adding: Edit Brand from the table does not show it. A find that opened a listed brand keeps its list.
+    el("brandFind").hidden = !!brand && !keepFind;
+    if (keepFind) brandFind.refresh(findText); else brandFind.reset();
+    el("brandNameInput").dataset.found = "";
     setFormError(form, "");
     editingBrandId = brand ? brand.id : null;
     el("brandModalTitle").textContent = brand ? "Edit Brand" : "Add New Brand";
@@ -2608,11 +2622,36 @@ function openBrandForm(brand) {
     brandWindow.reset();
 }
 
+// 3 Dec 2026 (owner): what the brand find found fills the boxes for the admin to check. A brand already listed (by name or
+// other name) opens its own record, so Save Brand never makes a second one; the ticked products then go under it.
+function useFoundBrand(found) {
+    const name = String(found.name || "").trim();
+    const existing = name ? everyBrand.find((b) => !b.binned && [b.name, ...(b.aliases || [])].some((n) => compactName(n) === compactName(name))) : null;
+    if (existing && existing.id !== editingBrandId) {
+        const website = el("brandWebsiteInput").value.trim();
+        openBrandForm(existing, { keepFind: true });
+        if (website && !el("brandWebsiteInput").value.trim()) el("brandWebsiteInput").value = website;
+        notify(`"${existing.name}" is already in the inventory: its record is open. Ticked products are added under it when you press Save Brand.`, "info");
+        return;
+    }
+    if (existing) return;
+    const nameBox = el("brandNameInput"), marketBox = el("brandMarketInput"), websiteBox = el("brandWebsiteInput");
+    // a box the admin typed in is never overwritten; one the last find filled is
+    if (name && (!nameBox.value.trim() || nameBox.value === nameBox.dataset.found)) { nameBox.value = name; nameBox.dataset.found = name; }
+    if (found.market && (!marketBox.value.trim() || marketBox.value === "Global")) marketBox.value = found.market;
+    if (found.website && !websiteBox.value.trim()) websiteBox.value = found.website;     // its ownership box stays unticked
+    paintCounters();
+}
+
 async function saveBrand(event) {
     event.preventDefault();
     const form = el("addBrandForm");
     const saveButton = el("saveBrandBtn");
     if (saveButton.disabled) return;
+    // the products ticked in Find and import (none when the find box is not shown or not used)
+    const picks = el("brandFind").hidden ? [] : brandFind.chosen();
+    if (!el("brandFind").hidden && brandFind.running()) { setFormError(form, "The website scan is still running: wait for it to finish (or press Stop), then press Save Brand."); return; }
+    if (picks.length && searchImport.isBusy && searchImport.isBusy()) { setFormError(form, "Another import is running. Wait until it ends, then press Save Brand again."); return; }
 
     const name = el("brandNameInput").value.replace(/\s+/g, " ").trim();
     const market = el("brandMarketInput").value.replace(/\s+/g, " ").trim() || "Global";
@@ -2631,6 +2670,7 @@ async function saveBrand(event) {
     setFormError(form, "");
     const close = editingBrandId ? [] : similarBrands(name, everyBrand);
     if (close.length && !(await askConfirm({ title: "A brand with a close name is listed", message: `Is "${name}" a different brand from these? Brands are never merged by themselves: if it is the same brand, cancel and add its products to the listed one.`, items: close.map((x) => `${x.brand.name} (${x.brand.status})`), confirmLabel: "It is a different brand", cancelLabel: "Cancel" }))) return;
+    if (picks.length && !(await askConfirm({ title: `Save the brand and import ${many(picks.length, "product", "products")}?`, message: "The brand is saved first, once. Then each ticked product is saved as Pending and waits in the Review queue: the app does not show it until you approve it. Missing details are filled from the other sources first. Cancel stops at once.", items: picks.map((c) => c.name), confirmLabel: "Save and import" }))) return;
 
     setBusy(saveButton, true, "Saving...");
     try {
@@ -2648,10 +2688,12 @@ async function saveBrand(event) {
             notify(renamed && mine.length > 0 ? `Brand saved. Its ${many(mine.length, "product now shows", "products now show")} the new name.` : "Brand saved.", "ok");
         } else {
             await addDoc(collection(db, "brands"), { name, category: BRAND_CATEGORY, market, status, logoUrl, imageUrl, ...websiteFields(website, null), scans: 0, createdAt: serverTimestamp() });
-            notify("Brand added. Point at its row and press + to list its products.", "ok");
+            notify(picks.length ? `Brand added. Its ${many(picks.length, "ticked product is", "ticked products are")} being imported as Pending.` : "Brand added. Point at its row and press + to list its products.", "ok");
         }
         brandModal.close();
         await loadInventory();
+        // the batch import shows its own progress with Cancel on the page; a product already there by its turn is skipped
+        if (picks.length) searchImport.importBatch(picks.map((c) => ({ ...c, brand: name })), { asked: true }).catch((error) => notify("The import stopped. " + describeError(error), "warn"));
     } catch (error) {
         console.error("Error saving brand: ", error);
         setFormError(form, "The brand was not saved. " + describeError(error));

@@ -191,7 +191,7 @@ try {
         ok(await page.evaluate(() => getComputedStyle(document.getElementById("productModal")).display === "none"), "Esc closes the window");
 
         await openAdd(page, "Brand");
-        ok(await page.evaluate(() => Array.from(document.querySelectorAll("#addBrandModal .ing-section-title")).map((h) => h.textContent).join("|") === "Brand|Website"), "the brand window has two sections");
+        ok(await page.evaluate(() => Array.from(document.querySelectorAll("#addBrandModal .ing-section:not(.qf-section) > .ing-section-title")).map((h) => h.textContent).join("|") === "Brand|Website"), "the brand window has two sections (and the find box above them)");
         ok(await page.locator("#brandWebsiteConfirm").isVisible() && await page.evaluate(() => { const c = document.getElementById("brandWebsiteConfirm").getBoundingClientRect(); return c.width >= 14 && c.width <= 24; }), "the confirm tick box is an ordinary tick box (not stretched)");
         await closeWindow(page);
         ok(errors.filter((e) => !/404|Failed to load resource/.test(e)).length === 0, "no page errors in the behaviour checks " + errors.join("; "));

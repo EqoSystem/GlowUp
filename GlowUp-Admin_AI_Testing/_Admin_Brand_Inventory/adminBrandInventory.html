@@ -215,6 +215,20 @@
                 <div class="ing-body">
                     <p class="review-note" id="brandReviewNote" style="display: none;"></p>
 
+                    <!-- 3 Dec 2026 (owner): find a brand by name or website (brandFind.js); nothing is saved before Save Brand -->
+                    <section class="ing-section qf-section" id="brandFind" aria-labelledby="brandFindTitle">
+                        <h4 class="ing-section-title" id="brandFindTitle">Find and import brand details</h4>
+                        <div class="qf-bar">
+                            <label class="qf-search">
+                                <i data-icon="search"></i>
+                                <input type="search" id="brandFindInput" maxlength="300" placeholder="Brand name or brand website" autocomplete="off" spellcheck="false" aria-label="Brand name or the brand's official website link" aria-describedby="brandFindStatus">
+                            </label>
+                            <button type="button" class="btn primary" id="brandFindBtn"><i data-icon="search"></i>Find Brand</button>
+                        </div>
+                        <p class="field-hint qf-status" id="brandFindStatus" role="status" aria-live="polite">Search by brand name, or paste the brand's official website to retrieve its products.</p>
+                        <div class="qf-site" id="brandFindList" hidden></div>
+                    </section>
+
                     <section class="ing-section" id="brandSecBasics" aria-labelledby="brandSecBasicsTitle">
                         <h4 class="ing-section-title" id="brandSecBasicsTitle">Brand</h4>
                         <div class="ing-grid">

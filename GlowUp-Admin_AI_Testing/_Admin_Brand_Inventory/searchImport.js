@@ -122,7 +122,7 @@ export function mountSearchImport(deps) {
     });
     siEl("siPickAll").addEventListener("click", () => { shown.filter((r) => !r.owner).forEach((r) => batch.set(r.key, r.candidate)); paintResults(); paintBatch(); });
     siEl("siBatchClear").addEventListener("click", () => { batch.clear(); paintResults(); paintBatch(); });
-    siEl("siBatchImport").addEventListener("click", importBatch);
+    siEl("siBatchImport").addEventListener("click", () => importBatch());
 
     const openOwner = (p) => { if (p.needsReview && p.ingredients.length) openReview(p); else deps.openProduct(p); };
 
@@ -163,8 +163,9 @@ export function mountSearchImport(deps) {
         signal.addEventListener("abort", onAbort, { once: true });
         Promise.resolve(promise).then((v) => { signal.removeEventListener("abort", onAbort); resolve(v); }, (e) => { signal.removeEventListener("abort", onAbort); reject(e); });
     });
-    const ROW_WORDS = { wait: "Waiting", fill: "Filling missing details", saving: "Saving", saved: "Saved as Pending", failed: "Not saved", cancelled: "Cancelled, not saved" };
-    const ROW_TONE = { saved: "good", failed: "bad", cancelled: "" };
+    const ROW_WORDS = { wait: "Waiting", fill: "Filling missing details", saving: "Saving", saved: "Saved as Pending", failed: "Not saved", cancelled: "Cancelled, not saved", skipped: "Skipped, already there" };
+    const ROW_TONE = { saved: "good", failed: "bad", cancelled: "", skipped: "" };
+    const ENDED = ["saved", "failed", "cancelled", "skipped"];
     function paintRun() {
         runBody.innerHTML = runRows.map((r) => {
             const step = r.state === "step" ? `${r.at + 1} of ${STEPS.length}: ${STEPS[r.at]}` : ROW_WORDS[r.state];
@@ -174,7 +175,7 @@ export function mountSearchImport(deps) {
                 <td class="small">${r.filled.length ? escapeHtml(r.filled.join(", ")) : `<span class="muted">${r.state === "fill" ? "looking..." : r.fillDone ? "nothing missing, or no source had it" : "-"}</span>`}</td>
                 <td>${r.count == null ? "-" : r.count ? `${r.count}` : `<span class="chip bad">None found</span>`}</td></tr>`;
         }).join("");
-        const finished = runRows.filter((r) => ["saved", "failed", "cancelled"].includes(r.state)).length;
+        const finished = runRows.filter((r) => ENDED.includes(r.state)).length;
         bar.style.width = runRows.length ? `${Math.round((finished / runRows.length) * 100)}%` : "0%";
     }
     function startRun(list) {
@@ -221,19 +222,23 @@ export function mountSearchImport(deps) {
         return { candidate: out, filled };
     }
 
-    async function importBatch() {
-        if (busy || !batch.size) return;
-        const items = Array.from(batch.entries());
-        if (!(await askConfirm({ title: `Import ${items.length} product${items.length === 1 ? "" : "s"}?`, message: "Missing details are filled from the other sources first. Each product is saved as Pending and waits in the Review queue until you approve it. Cancel stops at once.", items: items.map(([, c]) => [c.brand, c.name].filter(Boolean).join(", ")), confirmLabel: "Import batch" }))) return;
+    // list (3 Dec 2026, Add New Brand): the products ticked in the brand window, already confirmed there (asked). Without it,
+    // the ticked search results. A product that is in the inventory or the Review queue by the time its turn comes is skipped.
+    async function importBatch(list = null, { asked = false } = {}) {
+        if (busy || (!list && !batch.size) || (list && !list.length)) return false;
+        const items = list ? list.map((c) => [keyOf(c), c]) : Array.from(batch.entries());
+        if (!asked && !(await askConfirm({ title: `Import ${items.length} product${items.length === 1 ? "" : "s"}?`, message: "Missing details are filled from the other sources first. Each product is saved as Pending and waits in the Review queue until you approve it. Cancel stops at once.", items: items.map(([, c]) => [c.brand, c.name].filter(Boolean).join(", ")), confirmLabel: "Import batch" }))) return false;
         lock(true);
         startRun(items);
         abort = new AbortController();
         const signal = abort.signal;
-        let done = 0;
+        let done = 0, skipped = 0;
         try {
             for (const row of runRows) {
                 if (signal.aborted) break;
                 say.textContent = `Importing ${runRows.indexOf(row) + 1} of ${runRows.length}. ${done} saved so far.`;
+                const owner = deps.inInventory(row.c);
+                if (owner) { row.state = "skipped"; row.why = owner.needsReview ? "Already pending in the Review queue." : "Already in the inventory."; batch.delete(row.key); skipped++; paintRun(); continue; }
                 try {
                     row.state = "fill"; paintRun();
                     const { candidate, filled } = await fillGaps(row.c, signal);
@@ -253,14 +258,15 @@ export function mountSearchImport(deps) {
         } finally {
             const stopped = signal.aborted;
             let maybe = false;
-            runRows.forEach((r) => { if (r.state === "saving") maybe = true; if (!["saved", "failed"].includes(r.state)) { r.state = "cancelled"; r.why = r.why || ""; } });
+            runRows.forEach((r) => { if (r.state === "saving") maybe = true; if (!["saved", "failed", "skipped"].includes(r.state)) { r.state = "cancelled"; r.why = r.why || ""; } });
             abort = null;
             const failed = runRows.filter((r) => r.state === "failed").length;
-            endRun((stopped ? "Cancelled. " : "Done. ") + `${done} saved as Pending in the Review queue.` + (failed ? ` ${failed} not saved: tick them and try again.` : "")
+            endRun((stopped ? "Cancelled. " : "Done. ") + `${done} saved as Pending in the Review queue.` + (skipped ? ` ${skipped} skipped (already there).` : "") + (failed ? ` ${failed} not saved: tick them and try again.` : "")
                 + (maybe ? " The product being saved when you pressed Cancel may still appear in the Review queue: bin it there if you do not want it." : ""));
             shown.forEach((r) => { if (!r.owner) r.owner = deps.inInventory(r.candidate); });
             lock(false); paintResults(); paintBatch();
         }
+        return true;
     }
 
     // ---------- a user's "New product" report: one product, the report's text fills what the sources lack ----------
@@ -522,5 +528,5 @@ export function mountSearchImport(deps) {
     }, (error) => console.warn("New product reports could not be loaded:", error && error.code ? error.code : error));
 
     paintQueue();
-    return { refresh: paintQueue };
+    return { refresh: paintQueue, importBatch: (list, options) => importBatch(list, options), isBusy: () => busy };
 }
