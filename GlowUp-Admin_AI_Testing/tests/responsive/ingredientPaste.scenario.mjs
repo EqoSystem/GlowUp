@@ -40,7 +40,7 @@ try {
     ok(/pasted text/.test(await page.textContent("#productIngredientsRawFrom")), "it says it came from the pasted text");
     // QA 2 Dec 2026 (owner): one short line instead of the paragraph; the new ingredient is a red chip
     const hint = await page.textContent("#productIngredientsHint");
-    ok(/^6 ingredients · \d+ recognised · \d+ to check$/.test(hint), `the summary is one short line: "${hint}"`);
+    ok(/^6 ingredients, \d+ recognised, \d+ to check$/.test(hint), `no visible summary; the counts are for screen readers only: "${hint}"`);
     ok(await page.locator('#productIngredientPills .ing-pill.bad:has(.ing-pill-name:text-is("Zzunknownium Glycol"))').count() === 1, "the new ingredient is red");
     const pills = await page.locator("#productIngredientPills .ing-pill, #productIngredientPills [data-name], #productIngredientPills button").count();
     ok(pills === 0 || pills >= 6, `the picker reads 1,2-Hexanediol as one name (pills: ${pills})`);

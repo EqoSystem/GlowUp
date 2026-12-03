@@ -49,7 +49,7 @@ try {
     ok(await page.locator("#productIngredientPills .ing-pill.ok .ing-pill-edit").count() === 0, "no pencil on a green chip");
     ok(await page.locator("#productIngredientPills .ing-pill.bad").count() === await page.locator("#productIngredientPills .ing-pill.bad .ing-pill-edit").count(), "a pencil on every red chip");
     const hint = await page.textContent("#productIngredientsHint");
-    ok(/^9 ingredients · \d+ recognised · \d+ to check$/.test(hint), "the summary is one short line: " + hint);
+    ok(/^9 ingredients, \d+ recognised, \d+ to check$/.test(hint), "no visible summary; the counts are for screen readers only: " + hint);
     if (SHOT) await page.locator("#productIngredientsInput").locator("xpath=ancestor::div[contains(@class,'field')][1]").screenshot({ path: `${SHOT}/inci-parser.png` });
 
     // Escape in the pencil box cancels the edit and leaves the form open

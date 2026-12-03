@@ -298,6 +298,17 @@ export function formatWhen(value) {
 }
 
 
+// "3 Dec 2026, 8:36 AM" in Philippine time (Asia/Manila), whatever the computer's own clock or language. "" when there is no date.
+export function formatManila(value) {
+    const date = toDate(value);
+    if (!date || !date.getTime()) return "";
+    const parts = {};
+    new Intl.DateTimeFormat("en-US", { timeZone: "Asia/Manila", day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit", hour12: true })
+        .formatToParts(date).forEach((p) => { parts[p.type] = p.value; });
+    return `${parts.day} ${parts.month} ${parts.year}, ${parts.hour}:${parts.minute} ${String(parts.dayPeriod || "").toUpperCase()}`;
+}
+
+
 export function timeAgo(value) {
     const date = toDate(value);
     if (!date) return "";

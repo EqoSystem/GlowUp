@@ -2876,21 +2876,24 @@ function showBrandHint() {
 }
 
 // QA 2 Dec 2026 (owner): the long detection paragraph is gone; each chip above is green (matched in the Ingredient Curator)
-// or red (to check, with a pencil). One short line counts them. The checks themselves are unchanged: unmatched names still
-// become Pending Curator entries on save, duplicates are still kept once, and the allergen flags (flaggedIngredients) still
-// show in the inventory table.
+// or red (to check, with a pencil). QA 3 Dec 2026 (owner): no summary line under the box either: the chip colours say it.
+// The counts stay for screen readers only. The one visible line left is the app's own rule (4 or more ingredients).
+// The checks themselves are unchanged: unmatched names still become Pending Curator entries on save, duplicates are still
+// kept once, and the allergen flags (flaggedIngredients) still show in the inventory table.
 function showIngredientSummary() {
     const names = readIngredientBox();
     const hint = el("productIngredientsHint");
     hint.className = "field-hint ing-summary";
-    hint.title = "Green: matched in the Ingredient Curator (recognised, not a safety rating). Red: not matched yet; click its pencil to correct it, or save and it is added to the Curator as Pending.";
-    if (names.length === 0) { hint.textContent = "Separate the ingredients with commas (or one per line)."; return; }
+    hint.removeAttribute("title");
+    if (names.length === 0) { hint.textContent = "Separate the ingredients with commas (or one per line)."; hint.parentElement.classList.remove("is-quiet"); return; }
     wantInciNames();
     const toCheck = curatorKnown ? notCurated(names).length : null;
-    hint.textContent = [many(names.length, "ingredient", "ingredients"),
+    const counts = [many(names.length, "ingredient", "ingredients"),
         toCheck === null ? "Curator not loaded" : `${names.length - toCheck} recognised`,
-        toCheck ? `${toCheck} to check` : "",
-        names.length < 4 ? "the app needs 4 or more" : ""].filter(Boolean).join(" · ");
+        toCheck ? `${toCheck} to check` : ""].filter(Boolean).join(", ");
+    const tooFew = names.length < 4;
+    hint.innerHTML = (tooFew ? "The app needs 4 or more ingredients." : "") + `<span class="sr-only">${escapeHtml(counts)}</span>`;
+    hint.parentElement.classList.toggle("is-quiet", !tooFew);
 }
 
 
