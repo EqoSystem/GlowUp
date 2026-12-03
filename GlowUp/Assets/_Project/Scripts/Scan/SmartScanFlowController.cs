@@ -136,6 +136,10 @@ namespace GlowUp.Scan
         [SerializeField] private string shortlistTitle = "Is it one of these?";
         [SerializeField] private string shortlistMessage = "We are not sure which product this is. Tap it, or type its name.";
         [SerializeField] private string shortlistNoneLabel = "None of these";
+        // QA 3 Dec 2026 (owner): the suggestions found by the words read (was "Is this ...?"). Constants, not scene fields, so the scene
+        // cannot keep an older wording. The owner's sentence is split over the one-line title and the line under it (it does not fit one line).
+        const string msgSimilarTitle = "Similar products in GlowUp";
+        const string msgSimilarMessage = "Is yours one of these? They are possible matches from GlowUp's catalog, not a confirmed match.";
         [Tooltip("The catalogue has this brand and name in more than one kind of make-up and the pack does not say which")]
         [SerializeField] private string msgWhichKind = "This name is in the catalogue as more than one kind of make-up. Tap the one you are holding.";
         [Tooltip("The title of that pop-up after the AI could not name the product either, and when a list is to be looked up for a product without a name")]
@@ -380,6 +384,9 @@ namespace GlowUp.Scan
         int shadeStableCount;
         const int ShadeStableReadings = 5;
         bool snapshotOffered;                        // the photo pop-up is offered at most once per scan
+        // QA 3 Dec 2026 (owner): one pop-up at a time. An offer made while another pop-up is open waits here (it is not used up)
+        // and opens when that pop-up has closed; picking a suggested product drops it.
+        bool snapshotWaiting; string snapshotWaitingWhy;
         float stuckTipTimer; int stuckTipIndex;
         FrameReader reader;
         readonly ScanEvidence evidence = new ScanEvidence();
@@ -1036,6 +1043,7 @@ namespace GlowUp.Scan
             if (stage != Stage.Scanning) return;
             TakeAnswer();                                    // the text reader may have finished a picture (also while paused)
             if (stage != Stage.Scanning) return;
+            if (snapshotWaiting && !PopupOpen) { snapshotWaiting = false; OfferSnapshot(snapshotWaitingWhy); }
             if (stage != Stage.Scanning) return;
 
             bool scanning = holdButton != null && holdButton.IsScanning;
@@ -2517,7 +2525,11 @@ namespace GlowUp.Scan
             if (entries.Count == 0) return false;
 
             LogMatchSummary(scored, "TIMEOUT_SHORTLIST_PROMPT");
-            OpenShortlist("Is this ...?", "We found these potential matches. Confirm your product:", shortlistNoneLabel, ContinueScanning, () => { }, entries);
+            // QA 3 Dec 2026 (owner): these are products GlowUp already lists that look like the scan, not a confirmed match. Picking one
+            // goes on to its result (no "Not in GlowUp's catalog" after it); "None of these" closes this panel, then opens that one.
+            OpenShortlist(msgSimilarTitle, msgSimilarMessage, shortlistNoneLabel,
+                () => { snapshotWaiting = false; ContinueScanning(); },
+                () => OfferSnapshot(snapshotWaiting ? snapshotWaitingWhy : null), entries);
             return true;
         }
 
@@ -2685,7 +2697,7 @@ namespace GlowUp.Scan
         /// </summary>
         void StartOver(bool sameProduct, string message)
         {
-            snapshotOffered = false;
+            snapshotOffered = false; snapshotWaiting = false;
             evidence.Reset();
             for (int i = 0; i < best.Length; i++) best[i] = null;
             ingredientText = null; ingredientSource = "scan"; listFrom = ""; listWebBacked = false; sources.Clear();
@@ -3339,6 +3351,9 @@ namespace GlowUp.Scan
         void OfferSnapshot(string why)
         {
             if (snapshot == null || snapshotOffered || stage != Stage.Scanning) return;
+            // another pop-up (the suggested products, a barcode card...) is open: wait, without using up the one offer of this scan
+            if (PopupOpen) { snapshotWaiting = true; snapshotWaitingWhy = why; return; }
+            snapshotWaiting = false;
             snapshotOffered = true;
             if (holdButton != null) holdButton.LetGo();        // reading pauses while the pop-up is open
             snapshot.Offer(why, identity.brandName, identity.productName);        // the live scan comes first; what it read goes along as a hint
