@@ -146,7 +146,9 @@ namespace GlowUp.EditorTools
             const float gap = 20;
             var grid = TileGrid(c.card, "SkinToneTiles", gap);
             RemoveBrokenScripts(grid.gameObject);
-            TopBottom(grid, c.card, HeaderBottom, FooterTop + 150);                // the six tiles share the height that is left (the help row sits under them)
+            TopBottom(grid, c.card, HeaderBottom, FooterTop + 188);                // the six tiles share the height that is left (the help row sits under them).
+            // 3 Dec 2026 (owner): was FooterTop + 150, 10 units above the selfie button (top FooterTop + 140): a selected tile grows
+            // 4% and its description touched the button. 48 units now; GridFitCells makes the tiles a little shorter by itself.
             grid.GetComponent<GridLayoutGroup>().cellSize = new Vector2((InnerWidth - gap) / 2f, 388);
             var fit = SceneBuilderCore.Ensure<GridFitCells>(grid.gameObject);
             SceneBuilderCore.SetField(fit, "columns", 2); SceneBuilderCore.SetField(fit, "rows", 3);
