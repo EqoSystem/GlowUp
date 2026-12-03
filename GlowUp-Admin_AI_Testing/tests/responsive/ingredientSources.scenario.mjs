@@ -30,7 +30,7 @@ try {
             return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ results: hit ? [hit] : [] }) });
         });
         await page.route("https://pubchem.ncbi.nlm.nih.gov/**", (route) => route.fulfill({ status: 404, contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: "{}" }));
-        ok(await page.locator("#curSiPanel").count() === 0, `${width}px: no Search and import panel`);
+        ok(await page.locator("#curSiPanel").count() === 1, `${width}px: the Search and import panel is there (3 Dec 2026)`);
         ok(await page.locator("#importUrlPageBtn").count() === 0, `${width}px: no Import from URL button in the page header`);
 
         await page.click("#addIngredientBtn");
