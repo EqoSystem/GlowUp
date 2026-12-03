@@ -232,13 +232,13 @@ body.landing::before {
 /* ---------- Footer ---------- */
 .lp-foot {
     width: min(var(--max), 100%); margin: calc(56 * var(--u)) auto 0; padding: calc(22 * var(--u)) var(--gutter) calc(28 * var(--u));
-    display: flex; align-items: center; gap: calc(16 * var(--u)); flex-wrap: wrap;
+    display: flex; align-items: center; justify-content: center; gap: calc(16 * var(--u)); flex-wrap: wrap; text-align: center;
     border-top: 1px solid var(--border); font-size: var(--fs-sm); color: var(--muted);
 }
 .lp-foot-brand { display: inline-flex; align-items: center; gap: calc(8 * var(--u)); white-space: nowrap; }
 .lp-foot-brand img { border-radius: calc(6 * var(--u)); }
 .lp-foot-note { color: var(--muted) !important; white-space: nowrap; }
-.lp-admin { margin-left: auto; border-radius: calc(999 * var(--u)); }
+.lp-admin { border-radius: calc(999 * var(--u)); white-space: nowrap; min-height: 44px; min-width: 44px; justify-content: center; }
 
 /* ---------- Entrance: fade 0 -> 100% while rising slightly, ease-out ---------- */
 .js .reveal { opacity: 0; transform: translateY(calc(14 * var(--u))); transition: opacity .6s ease-out, transform .6s ease-out; }
@@ -279,7 +279,7 @@ body.landing::before {
     .lp-phones .phone:nth-child(1) { display: none; }
     .lp-phones .phone:nth-child(2) { translate: none; }
     .lp-foot { flex-direction: column; text-align: center; }
-    .lp-admin { margin-left: 0; }
+    .lp-admin span { display: none; }              /* the lock alone, so the top bar never collides */
 }
 @media (max-width: 330px) {
     .lp-brand span { display: none; }
