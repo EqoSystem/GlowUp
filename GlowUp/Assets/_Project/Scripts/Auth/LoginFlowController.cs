@@ -72,7 +72,7 @@ namespace GlowUp.Auth
         [SerializeField] private string notRegisteredCancelLabel = "Cancel";
         [SerializeField] private string msgWrongPassword = "Password is incorrect.";
         [Tooltip("After 3 wrong passwords for one email ({0} = minutes:seconds left)")]
-        [SerializeField] private string msgLocked = "Too many wrong passwords. Log-In is locked for this email for {0}. Tap Forgot Password to choose a new password.";
+        [SerializeField] private string msgLocked = "Too many wrong passwords. Locked for this email. Use Forgot Password.";
         [Tooltip("After the 2nd wrong password ({0} = the usual message)")]
         [SerializeField] private string msgOneTryLeft = "{0} 1 try left before Log-In is locked for 5 minutes. Forgot your password?";
         [SerializeField] private string msgForgotLink = "Forgot Password";
@@ -568,11 +568,25 @@ namespace GlowUp.Auth
             Fail(said);
         }
 
+        // QA 3 Dec 2026 (owner): the lock message sits right under the Locked button, as wide as it, in two lines at most, with no link
+        // of its own (the Forgot Password? under the password box is the way). The countdown stays in the button. The scene keeps the
+        // older sentence with a {0} for the time: it is replaced here, so the app shows the owner's words.
+        const string LockedWords = "Too many wrong passwords. Locked for this email. Use Forgot Password.";
+        bool lockToastShown;
+
         void ShowLocked(string email)
         {
             lockedEmail = email;
             nextLockTick = 0f;
-            ErrorWithForgotLink(string.Format(msgLocked, LoginLockout.MinSec(LoginLockout.Remaining(email))));
+            string words = string.IsNullOrWhiteSpace(msgLocked) || msgLocked.Contains("{0}") ? LockedWords : msgLocked;
+            FormalToast box = Toast();
+            if (box == null) Fail(words);
+            else
+            {
+                box.ShowUnder(FormalToast.Kind.Error, words, signInButton != null ? (RectTransform)signInButton.transform : null);
+                lockToastShown = true;
+                ContextualHintController.Instance?.ReportValidationError();
+            }
             TickLock();
         }
 
@@ -602,6 +616,7 @@ namespace GlowUp.Auth
         void EndLock()
         {
             lockedEmail = null;
+            if (lockToastShown) { lockToastShown = false; if (toast != null && toast.IsShowing) toast.Hide(); }
             if (signInButton != null) signInButton.interactable = true;
             if (signInLabel != null && signInLabelText != null) signInLabel.text = signInLabelText;
         }

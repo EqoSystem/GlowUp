@@ -247,6 +247,31 @@ namespace GlowUp.Common
             Current = this;
         }
 
+        /// <summary>
+        /// QA 3 Dec 2026 (owner, the Log-In lock only): the toast right under `under` (the Locked button), as wide as it, `gap` units below
+        /// it, and it stays until Hide() (the caller hides it when the lock ends). No link: the screen's own Forgot Password? stays the way.
+        /// Every other toast keeps the usual place; this one call is the only user.
+        /// </summary>
+        public void ShowUnder(Kind kind, string message, RectTransform under, float gap = 16f)
+        {
+            if (string.IsNullOrWhiteSpace(message)) { Hide(); return; }
+            queue.Clear();
+            ShowNow(kind, message, null, null);
+            if (under == null) return;
+            var rt = (RectTransform)transform;
+            var layer = (RectTransform)rt.parent;
+            Canvas.ForceUpdateCanvases();
+            var corners = new Vector3[4];
+            under.GetWorldCorners(corners);
+            Vector3 left = layer.InverseTransformPoint(corners[0]), right = layer.InverseTransformPoint(corners[3]);
+            rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.5f); rt.pivot = new Vector2(0.5f, 1f);
+            rt.sizeDelta = new Vector2(Mathf.Abs(right.x - left.x), rt.sizeDelta.y);
+            rt.anchoredPosition = new Vector2((left.x + right.x) / 2f - layer.rect.center.x, Mathf.Min(left.y, right.y) - gap - layer.rect.center.y);
+            restPosition = rt.anchoredPosition;
+            hideAt = float.MaxValue;
+            FitTwoLines();
+        }
+
         /// <summary>How long a toast of this kind stays (seconds): errors and warnings longer, they need reading.</summary>
         public float SecondsFor(Kind kind) => Mathf.Max(1f, kind == Kind.Error || kind == Kind.Warning ? errorSeconds : showSeconds);
 
