@@ -2676,6 +2676,12 @@ body:not(.layout-editing) .board.two-sides > .panel[data-side="side"] { grid-col
 .rq-table .rq-when-line { display: none; }
 @media (max-width: 640px) { .rq-table th.rq-when, .rq-table td.rq-when { display: none; } .rq-table .rq-when-line { display: block; } }
 .cq-table td { vertical-align: top; }
+.cq-table.by-product { width: 100%; }
+.cq-table.by-product .cq-product { width: 18%; min-width: calc(150 * var(--u)); overflow-wrap: break-word; }
+.cq-table.by-product td:nth-child(2) { width: auto; }
+.cq-table .cq-act { width: 1%; text-align: right; white-space: nowrap; }
+.cq-ing { max-width: 100%; overflow-wrap: anywhere; }
+.cq-detail { font-size: var(--fs-sm); overflow-wrap: anywhere; max-height: calc(220 * var(--u)); overflow: auto; }
 .cq-list { display: flex; flex-wrap: wrap; gap: calc(6 * var(--u)); }
 .cq-ing { font: inherit; font-size: var(--fs-xs); line-height: 1.3; padding: calc(4 * var(--u)) calc(10 * var(--u)); border-radius: 999px; border: 1px solid var(--border);
     background: var(--surface-2); color: var(--text-2); cursor: pointer; text-align: left; min-height: calc(28 * var(--u)); }

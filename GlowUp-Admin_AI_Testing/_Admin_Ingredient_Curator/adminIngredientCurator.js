@@ -1,7 +1,8 @@
 import { attentionLabel, popWindow } from "../_Shared/planViews.js";
 import { mountHints } from "../_Shared/buttonHints.js";
 import { draftIngredient, ingredientRecord, parseNames, stableIngredientId } from "../_Shared/draftIngredient.js";
-import { byIngredient, addedOf, emptyBoxes, emptyPatch } from "./queuePlan.js";
+import { byIngredient, addedOf, emptyBoxes, emptyPatch, listSignature, skippedFromQueue } from "./queuePlan.js";
+import { setPanelActions } from "../_Shared/adminLayouts.js";
 import { createWhoAdded, addedByHtml } from "../_Shared/whoAdded.js";
 import { formatManila } from "../_Shared/adminCommon.js";
 import { getDoc } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
@@ -45,7 +46,7 @@ import { auth } from "../_Database/firebase-console.js";
 import { cleanupPlan, ingredientDuplicates, ingredientLookalikesAsync, lookalikeCount, ingredientIssues, mergeIngredients } from "../_Shared/glowupCatalog.js";
 import { openPlanDialog, openDuplicatesDialog, showScan } from "../_Shared/adminCleanup.js";
 import { attachCounters } from "../_Shared/charLimit.js";
-import { mountShell, placeInHeader, paginate, renderPager, icon, BIN_ICON, openMenu, askConfirm, setBinCount } from "../_Shared/adminShell.js";
+import { mountShell, placeInHeader, paginate, renderPager, icon, BIN_ICON, openMenu, askConfirm, setBinCount, dialogFrame } from "../_Shared/adminShell.js";
 import { bindButtons } from "../_Shared/shortcuts.js";
 import { readAdminDocument } from "../_Shared/adminDocumentReader.js";
 import { startImport } from "../_Shared/importReview.js";
@@ -367,6 +368,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     document.querySelectorAll("[data-cq]").forEach((b) => b.addEventListener("click", () => { queueView.show = b.dataset.cq; queueView.page = 1; paintQueueTable(); }));
     mountHints(el("curQueuePanel"));
     el("cqBody").addEventListener("click", onQueueClick);
+    setPanelActions("reviewQueue", () => [{ label: "Clear Review Queue", icon: "trash", danger: true, disabled: !productUseKnown || !queueRows().length, run: clearQueue }]);
     document.querySelectorAll("[data-cq-by]").forEach((b) => b.addEventListener("click", () => { queueView.by = b.dataset.cqBy; queueView.page = 1; paintQueueTable(); }));
     el("cqFill").addEventListener("click", fillMissing);
     el("cqFillCancel").addEventListener("click", () => { if (filling) filling.stop = true; el("cqFillSay").textContent = "Stopping..."; });
@@ -549,7 +551,7 @@ function loadIngredients() {
 // timestamps are left out on purpose, so the flags this page writes itself do not make it scan every product again
 const productSignature = (data) => JSON.stringify([String(data.name || ""), String(data.brandName || ""), data.binned === true, data.reviewed === false,
     String(data.status || "").toLowerCase(), String(data.source || ""), /FDA Philippines: notified as/i.test(String(data.description || "")),
-    asArray(data.ingredients), Array.isArray(data.sources) ? data.sources.map(String) : []]);
+    asArray(data.ingredients), Array.isArray(data.sources) ? data.sources.map(String) : [], String(data.curatorQueueSkip || "")]);
 
 function onProductsChanged(snapshot) {
     const real = snapshot.docChanges().some((change) => change.type === "removed"
@@ -583,7 +585,7 @@ async function scanProducts() {
         nextSig.set(d.id, productSignature(data));
         if (data.binned === true) return;
         const brand = String(data.brandName || "").trim();
-        nextQueue.push({ id: d.id, name: String(data.name || ""), brand: String(data.brandName || ""), ingredients: asArray(data.ingredients).map(String),
+        if (!skippedFromQueue({ curatorQueueSkip: data.curatorQueueSkip, ingredients: asArray(data.ingredients).map(String) })) nextQueue.push({ id: d.id, status: String(data.status || ""), name: String(data.name || ""), brand: String(data.brandName || ""), ingredients: asArray(data.ingredients).map(String),
             sources: Array.isArray(data.sources) ? data.sources.map(String) : [], pending: data.reviewed === false,
             addedBy: String(data.addedBy || ""), addedAt: toDate(data.createdAt) ? Math.floor(toDate(data.createdAt).getTime() / 1000) : toWholeNumber(data.addedAtUnix) });
         if (data.source === "fdaph" || /FDA Philippines: notified as/i.test(String(data.description || ""))) checkedBrands.add(brand);
@@ -1406,7 +1408,8 @@ function paintQueueTable() {
         el("cqFill").textContent = n ? `Fill missing details (${n})` : "Fill missing details";
     }
     el("cqHead").innerHTML = (perName ? "<th>Ingredient</th><th>Why it needs you</th><th>Used in</th>" : "<th>Product</th><th>Ingredient list</th>")
-        + "<th>Added by</th><th>Date and time</th>" + (perName ? "" : "<th>Source</th>");
+        + "<th>Added by</th><th>Date and time</th>" + (perName ? "" : '<th class="cq-act"><span class="sr-only">Actions</span></th>');
+    el("cqHead").closest("table").classList.toggle("by-product", !perName);
     const rows = base.filter((r) => inGroup(r, queueView.show));
     const unit = perName ? "ingredients" : "products";
     if (!rows.length) {
@@ -1433,12 +1436,51 @@ function cqNameRow(r) {
         ${cqAdded(addedOf(r))}</tr>`;
 }
 function cqProductRow(r) {
-    const link = r.p.sources.map((line) => line.slice(line.lastIndexOf("|") + 1).trim()).find((u) => /^https:\/\//i.test(u)) || "";
-    const host = link ? link.replace(/^https:\/\/(www\.)?/i, "").split("/")[0] : "";
-    return `<tr><td><strong>${escapeHtml(r.p.name || "Unnamed product")}</strong><div class="small muted">${escapeHtml(r.p.brand)}${r.p.pending ? " · Pending" : ""}</div></td>
+    const name = r.p.name || "Unnamed product";
+    return `<tr><td class="cq-product"><strong>${escapeHtml(name)}</strong><div class="small muted">${escapeHtml(r.p.brand)}${r.p.pending ? " · Pending" : ""}</div></td>
         <td><div class="cq-list">${r.parts.map((x) => cqChip(x.name, x.state)).join("")}</div></td>
         ${cqAdded(r.p)}
-        <td>${link ? `<a class="source-link" href="${escapeHtml(link)}" target="_blank" rel="noopener noreferrer">${escapeHtml(host)}</a>` : `<span class="muted">none saved</span>`}</td></tr>`;
+        <td class="cq-act"><button type="button" class="icon-btn small" data-cq-menu="${escapeHtml(r.p.id)}" aria-haspopup="menu" aria-label="Options for ${escapeHtml(name)}">${icon("more")}</button></td></tr>`;
+}
+
+// ---------- removing from the Review queue: only the queue mark is written, never a product's or an ingredient's data ----------
+async function removeFromQueue(list, title, message, confirmLabel) {
+    if (!list.length) return;
+    if (TEST_MODE) { notify("This is the test copy of the site: saving is switched off here.", "info"); return; }
+    if (!(await askConfirm({ title, message, items: list.map((p) => p.name || "Unnamed product"), confirmLabel, danger: true }))) return;
+    const gone = new Set();
+    try {
+        for (let at = 0; at < list.length; at += BATCH_LIMIT) {
+            const batch = writeBatch(db), part = list.slice(at, at + BATCH_LIMIT);
+            part.forEach((p) => batch.update(doc(db, "products", p.id), { curatorQueueSkip: listSignature(p.ingredients) }));
+            await batch.commit();
+            part.forEach((p) => gone.add(p.id));
+        }
+        notify(`${many(gone.size, "product", "products")} removed from the Review queue. Nothing was deleted.`, "ok");
+    } catch (error) {
+        console.error("Review queue:", error);
+        notify("Not everything was removed from the queue. " + describeError(error), "error");
+    }
+    queueProducts = queueProducts.filter((p) => !gone.has(p.id));
+    paintQueueTable();
+}
+const removeOne = (p) => removeFromQueue([p], "Remove from the Review queue?",
+    "Only this queue entry is removed. The product and its ingredient records stay. It comes back if its ingredient list changes.", "Remove from queue");
+function clearQueue() {
+    const list = queueRows().map((r) => r.p);
+    removeFromQueue(list, `Clear the Review queue (${list.length})?`,
+        "This removes every product now in the queue, whatever filter is chosen. No product or ingredient record is deleted. A product comes back if its ingredient list changes.", "Clear Review Queue");
+}
+function showQueueProduct(p) {
+    const frame = dialogFrame(p.name || "Unnamed product", () => frame.close());
+    const links = p.sources.map((line) => line.slice(line.lastIndexOf("|") + 1).trim()).filter((u) => /^https:\/\//i.test(u));
+    frame.box.insertAdjacentHTML("beforeend", `
+        <p class="modal-intro">${escapeHtml([p.brand || "Brand not recorded", p.status].filter(Boolean).join(" · "))}</p>
+        <p class="cq-detail"><strong>Ingredients (${p.ingredients.length})</strong><br>${escapeHtml(p.ingredients.join(", ")) || "None saved"}</p>
+        ${links.length ? `<p class="cq-detail"><strong>Sources</strong><br>${links.map((u) => `<a href="${escapeHtml(u)}" target="_blank" rel="noopener noreferrer">${escapeHtml(u)}</a>`).join("<br>")}</p>` : ""}
+        <div class="modal-actions"><button type="button" class="cancel-btn" data-act="close">Close</button>
+            <a class="save-btn" href="../_Admin_Brand_Inventory/adminBrandInventory.html?q=${encodeURIComponent(p.name)}">Open in Brand Inventory</a></div>`);
+    frame.box.querySelector('[data-act="close"]').addEventListener("click", () => frame.close());
 }
 
 // ---------- Fill missing details (3 Dec 2026): one name at a time, empty boxes only, everything stays waiting for review ----------
@@ -1520,6 +1562,12 @@ async function fillMissing() {
     paintQueueTable();
 }
 function onQueueClick(event) {
+    const more = event.target.closest("[data-cq-menu]");
+    if (more) {
+        const p = queueProducts.find((x) => x.id === more.dataset.cqMenu);
+        if (p) openMenu(more, [{ label: "View Product Details", icon: "eye", run: () => showQueueProduct(p) }, { label: "Remove from Review Queue", icon: "trash", danger: true, run: () => removeOne(p) }]);
+        return;
+    }
     const chip = event.target.closest("[data-cq-ing]");
     if (!chip) return;
     const name = chip.dataset.cqIng;

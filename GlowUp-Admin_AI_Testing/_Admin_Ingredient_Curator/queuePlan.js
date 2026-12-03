@@ -44,3 +44,13 @@ export function emptyPatch(item, k, { aliases, definition }) {
     if (Object.keys(patch).length && k.page && !(item.sources || []).some((s) => /pubchem/i.test(s))) patch.sources = (item.sources || []).concat("PubChem | " + k.page).slice(0, 10);
     return patch;
 }
+
+// Removed from the Review queue (4 Dec 2026): the product keeps a short mark of the ingredient list it had then
+// (products/{id}.curatorQueueSkip). Nothing is deleted; a CHANGED list gives another mark, so the product comes back.
+export function listSignature(ingredients) {
+    const text = (Array.isArray(ingredients) ? ingredients : []).map((x) => String(x).toLowerCase().replace(/\s+/g, " ").trim()).join("|");
+    let hash = 2166136261;
+    for (let at = 0; at < text.length; at++) { hash ^= text.charCodeAt(at); hash = Math.imul(hash, 16777619); }
+    return `${(Array.isArray(ingredients) ? ingredients : []).length}:${(hash >>> 0).toString(36)}`;
+}
+export const skippedFromQueue = (data) => !!data && !!data.curatorQueueSkip && data.curatorQueueSkip === listSignature(data.ingredients);

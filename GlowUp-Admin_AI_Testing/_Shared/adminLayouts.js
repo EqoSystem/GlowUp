@@ -871,6 +871,10 @@ async function takeOut(memberId) {
     commit();
 }
 
+// a page's own entries at the top of one panel's ⋯ menu (the curator's "Clear Review Queue")
+const pageActions = new Map();
+export function setPanelActions(panelId, items) { pageActions.set(panelId, items); }
+
 function openPanelMenu(panel, anchor) {
     const id = panel.dataset.panel, page = pageData(false);
     const isGroup = panel.classList.contains("group"), isCustom = !!panel.dataset.custom, isMember = panel.classList.contains("member");
@@ -912,7 +916,8 @@ function openPanelMenu(panel, anchor) {
     }
     if (hasAssist(id)) { const off = assistHidden(id); items.push({ label: off ? "Show helper" : "Hide helper", icon: "sparkle", description: off ? "The line that says what needs attention here." : null, run: () => setAssistHidden(id, !off) }); }
     items.push({ label: editing ? "Done arranging" : "Arrange panels", icon: "grip", description: editing ? null : "Move and resize every panel.", run: () => setEditing(!editing) });
-    openMenu(anchor, items);
+    const own = pageActions.has(id) ? pageActions.get(id)() : [];
+    openMenu(anchor, own.length ? own.concat({ separator: true }, items) : items);
 }
 
 
