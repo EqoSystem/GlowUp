@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { byIngredient, findProducts, findIngredients, emptyBoxes, emptyPatch } from "../_Admin_Ingredient_Curator/queuePlan.js";
+import { byIngredient, addedOf, emptyBoxes, emptyPatch } from "../_Admin_Ingredient_Curator/queuePlan.js";
 
 const key = (t) => t.toLowerCase().replace(/[^a-z0-9]/g, "");
 const rows = [
@@ -8,11 +8,8 @@ const rows = [
 ];
 const list = byIngredient(rows, key);
 assert.deepEqual(list.map((r) => [r.name, r.state, r.products.length]), [["Iron Oxides", "waiting", 2], ["Odd Wax", "missing", 1]]);
-assert.equal(findProducts(rows, "blush").length, 1);
-assert.equal(findProducts(rows, "odd wax detail").length, 1);
-assert.equal(findProducts(rows, "").length, 2);
-assert.equal(findIngredients(list, "blush").length, 1);
-assert.equal(findIngredients(list, "wax").length, 1);
+assert.deepEqual(addedOf({ entry: null, products: [{ addedBy: "late", addedAt: 20 }, { addedBy: "none", addedAt: 0 }, { addedBy: "early", addedAt: 10 }] }), { addedBy: "early", addedAt: 10 });
+assert.deepEqual(addedOf({ entry: { addedAt: 5 }, products: [{ addedBy: "x", addedAt: 1 }] }), { addedBy: "", addedAt: 5 });
 
 const empty = { classificationId: "", purpose: "", description: "", aliases: [], chemicalDescription: "", sources: [], sourceLinks: {} };
 assert.deepEqual(emptyBoxes(empty), ["classification", "purpose", "definition", "also known as"]);

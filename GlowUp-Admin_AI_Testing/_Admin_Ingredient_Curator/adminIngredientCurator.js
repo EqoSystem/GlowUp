@@ -1,7 +1,10 @@
 import { attentionLabel, popWindow } from "../_Shared/planViews.js";
 import { mountHints } from "../_Shared/buttonHints.js";
 import { draftIngredient, ingredientRecord, parseNames, stableIngredientId } from "../_Shared/draftIngredient.js";
-import { byIngredient, findProducts, findIngredients, emptyBoxes, emptyPatch } from "./queuePlan.js";
+import { byIngredient, addedOf, emptyBoxes, emptyPatch } from "./queuePlan.js";
+import { createWhoAdded, addedByHtml } from "../_Shared/whoAdded.js";
+import { formatManila } from "../_Shared/adminCommon.js";
+import { getDoc } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
 
 
 
@@ -197,7 +200,7 @@ let binIngredients = [];
 let productUse = new Map();
 let productUseKnown = false;
 let queueProducts = [];            // every product (not binned): the Review queue table reads their lists
-const queueView = { show: "all", by: "product", find: "", page: 1, size: 8 };
+const queueView = { show: "all", by: "product", page: 1, size: 8 };
 let filling = null;                 // "Fill missing details" while it runs: { stop }
 let editingIngredientId = null;
 let modal = null;
@@ -365,7 +368,6 @@ document.addEventListener("DOMContentLoaded", async () => {
     mountHints(el("curQueuePanel"));
     el("cqBody").addEventListener("click", onQueueClick);
     document.querySelectorAll("[data-cq-by]").forEach((b) => b.addEventListener("click", () => { queueView.by = b.dataset.cqBy; queueView.page = 1; paintQueueTable(); }));
-    el("cqSearch").addEventListener("input", () => { queueView.find = el("cqSearch").value.trim(); queueView.page = 1; paintQueueTable(); });
     el("cqFill").addEventListener("click", fillMissing);
     el("cqFillCancel").addEventListener("click", () => { if (filling) filling.stop = true; el("cqFillSay").textContent = "Stopping..."; });
     attentionLabel(document.querySelector(".cur-toolrow > .spacer"), el("notesList"));
@@ -582,7 +584,8 @@ async function scanProducts() {
         if (data.binned === true) return;
         const brand = String(data.brandName || "").trim();
         nextQueue.push({ id: d.id, name: String(data.name || ""), brand: String(data.brandName || ""), ingredients: asArray(data.ingredients).map(String),
-            sources: Array.isArray(data.sources) ? data.sources.map(String) : [], pending: data.reviewed === false });
+            sources: Array.isArray(data.sources) ? data.sources.map(String) : [], pending: data.reviewed === false,
+            addedBy: String(data.addedBy || ""), addedAt: toDate(data.createdAt) ? Math.floor(toDate(data.createdAt).getTime() / 1000) : toWholeNumber(data.addedAtUnix) });
         if (data.source === "fdaph" || /FDA Philippines: notified as/i.test(String(data.description || ""))) checkedBrands.add(brand);
         const seen = new Set();
         const trusted = String(data.status || "").toLowerCase() !== "pending";
@@ -666,7 +669,8 @@ async function readIngredients() {
                 binned: data.binned === true,
                 binnedAt: since ? since.getTime() : 0,
                 binnedReason: String(data.binnedReason || ""),
-                addedAt: made ? Math.floor(made.getTime() / 1000) : toWholeNumber(data.addedAtUnix)
+                addedAt: made ? Math.floor(made.getTime() / 1000) : toWholeNumber(data.addedAtUnix),
+                addedBy: String(data.addedBy || "")
             };
         });
     } catch (error) {
@@ -1387,7 +1391,7 @@ function paintQueueTable() {
     if (!productUseKnown) return;
     const all = queueRows();
     const perName = queueView.by === "ingredient";
-    const base = perName ? findIngredients(byIngredient(all, sameKey), queueView.find) : findProducts(all, queueView.find);
+    const base = perName ? byIngredient(all, sameKey) : all;
     const inGroup = (r, group) => group === "all" || (perName ? r.state === group : r[group]);
     ["all", "missing", "waiting", "unknown"].forEach((group) => {
         const cell = el("cq" + group[0].toUpperCase() + group.slice(1));
@@ -1401,30 +1405,39 @@ function paintQueueTable() {
         el("cqFill").disabled = n === 0;
         el("cqFill").textContent = n ? `Fill missing details (${n})` : "Fill missing details";
     }
-    el("cqHead").innerHTML = perName ? "<th>Ingredient</th><th>Why it needs you</th><th>Used in</th>" : "<th>Product</th><th>Ingredient list</th><th>Source</th>";
+    el("cqHead").innerHTML = (perName ? "<th>Ingredient</th><th>Why it needs you</th><th>Used in</th>" : "<th>Product</th><th>Ingredient list</th>")
+        + "<th>Added by</th><th>Date and time</th>" + (perName ? "" : "<th>Source</th>");
     const rows = base.filter((r) => inGroup(r, queueView.show));
     const unit = perName ? "ingredients" : "products";
     if (!rows.length) {
-        const empty = !all.length ? "No product has an ingredient that needs you." : queueView.find ? "Nothing matches this search." : "Nothing in this group.";
-        body.innerHTML = `<tr><td colspan="3" class="table-message">${empty}</td></tr>`;
+        const empty = !all.length ? "No product has an ingredient that needs you." : "Nothing in this group.";
+        body.innerHTML = `<tr><td colspan="5" class="table-message">${empty}</td></tr>`;
         renderPager(el("cqPager"), queueView, 0, paintQueueTable, unit);
         return;
     }
-    body.innerHTML = paginate(rows, queueView).map(perName ? cqNameRow : cqProductRow).join("");
+    const shown = paginate(rows, queueView);
+    body.innerHTML = shown.map(perName ? cqNameRow : cqProductRow).join("");
     renderPager(el("cqPager"), queueView, rows.length, paintQueueTable, unit);
+    who.need(shown.map((r) => (perName ? addedOf(r) : r.p).addedBy)).then((fresh) => { if (fresh) paintQueueTable(); });
 }
+// 3 Dec 2026 (owner): who added it (app user or admin) and when, in Philippine time; nothing saved shows "Not recorded"
+const who = createWhoAdded(async (name, id) => { const snap = await getDoc(doc(db, name, id)); return snap.exists() ? snap.data() : null; });
+const cqAdded = (from) => `<td class="cq-by small" data-label="Added by">${addedByHtml(who, from.addedBy, escapeHtml)}</td>
+        <td class="cq-when small" data-label="Date and time">${escapeHtml(formatManila(from.addedAt)) || `<span class="muted">Not recorded</span>`}</td>`;
 function cqNameRow(r) {
     const empty = r.entry ? emptyBoxes(r.entry) : [];
     const names = r.products.slice(0, 3).map((p) => p.name || "Unnamed product").join(", ");
     return `<tr><td><div class="cq-list">${cqChip(r.name, r.state)}</div></td>
         <td>${CQ_WHY[r.state]}${empty.length ? `<div class="small muted">Empty: ${escapeHtml(empty.join(", "))}</div>` : ""}</td>
-        <td><strong>${many(r.products.length, "product", "products")}</strong><div class="small muted">${escapeHtml(names)}${r.products.length > 3 ? ` and ${r.products.length - 3} more` : ""}</div></td></tr>`;
+        <td><strong>${many(r.products.length, "product", "products")}</strong><div class="small muted">${escapeHtml(names)}${r.products.length > 3 ? ` and ${r.products.length - 3} more` : ""}</div></td>
+        ${cqAdded(addedOf(r))}</tr>`;
 }
 function cqProductRow(r) {
     const link = r.p.sources.map((line) => line.slice(line.lastIndexOf("|") + 1).trim()).find((u) => /^https:\/\//i.test(u)) || "";
     const host = link ? link.replace(/^https:\/\/(www\.)?/i, "").split("/")[0] : "";
     return `<tr><td><strong>${escapeHtml(r.p.name || "Unnamed product")}</strong><div class="small muted">${escapeHtml(r.p.brand)}${r.p.pending ? " · Pending" : ""}</div></td>
         <td><div class="cq-list">${r.parts.map((x) => cqChip(x.name, x.state)).join("")}</div></td>
+        ${cqAdded(r.p)}
         <td>${link ? `<a class="source-link" href="${escapeHtml(link)}" target="_blank" rel="noopener noreferrer">${escapeHtml(host)}</a>` : `<span class="muted">none saved</span>`}</td></tr>`;
 }
 
@@ -1455,7 +1468,7 @@ async function fillOne(target, knowledge, conditionIds, allergenIds, refs) {
         name, aliases: aliasesWithInci(name, "", k.aliasList), classificationId: k.guess ? k.guess.id : "", purpose: k.job,
         description: friendlyStarter(name, kind), chemicalDescription: k.chemical, riskLevel: "", cautionNote: "", commonUses: "", minAge: 0,
         sources: Array.from(new Set([k.page ? "PubChem | " + k.page : "", fit.sources ? REF_CREDIT : "", k.job ? REF_CREDIT : ""].filter(Boolean))).slice(0, 10),
-        folder: "", source: "ai", via: "product-auto", reviewed: false, webSearched: false,
+        folder: "", source: "ai", via: "product-auto", reviewed: false, webSearched: false, addedBy: reviewer(),
         createdAt: serverTimestamp(), updatedAt: serverTimestamp(), detailsAutoChecked: true
     }, fit);
     if (k.page) { data.aliasesSourceUrl = k.page; if (k.chemical) data.chemicalSourceUrl = k.page; }
@@ -2029,7 +2042,7 @@ async function saveImportedIngredients(records) {
             sources,
             folder: "",
 
-            source: "ai", reviewed: false, via: "document-import",
+            source: "ai", reviewed: false, via: "document-import", addedBy: reviewer(),
             createdAt: serverTimestamp(), updatedAt: serverTimestamp()
         });
         saved++;
@@ -2447,7 +2460,7 @@ async function saveIngredient(event) {
             notify(nowReviewed ? "Ingredient saved and marked as reviewed." : "Ingredient saved.", "ok");
         } else {
             const folder = org.view.kind === "folder" ? org.view.name : "";
-            await addDoc(collection(db, "ingredients"), { ...data, folder, createdAt: serverTimestamp() });
+            await addDoc(collection(db, "ingredients"), { ...data, folder, addedBy: reviewer(), createdAt: serverTimestamp() });
             notify(folder ? `Ingredient added to "${folder}".` : "Ingredient added.", "ok");
         }
         modal.close();

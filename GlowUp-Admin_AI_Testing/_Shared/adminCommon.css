@@ -2827,10 +2827,9 @@ body:not(.layout-editing) .board.two-sides > .panel[data-side="side"] { grid-col
 .label-row > .label-info { margin-right: auto; }
 .ing-modal .qf-tools { align-items: center; }
 
-/* 3 Dec 2026: the Curator review queue's view switch, search, Fill missing details and its progress */
+/* 3 Dec 2026: the Curator review queue's view switch, Fill missing details and its progress */
 .cq-tools { display: flex; flex-wrap: wrap; align-items: center; gap: calc(10 * var(--u)); margin-top: calc(12 * var(--u)); }
 .cur-queue .cq-tools .si-tabs { margin: 0; }
-.cq-search { flex: 1 1 calc(220 * var(--u)); min-width: 0; min-height: calc(44 * var(--u)); padding: 0 calc(14 * var(--u)); font: inherit; color: var(--text); background: var(--surface-2); border: 1px solid var(--border); border-radius: 999px; }
 .cq-run { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: calc(10 * var(--u)); margin-top: calc(10 * var(--u)); font-size: var(--fs-sm); color: var(--text-2); }
 .cq-run[hidden] { display: none; }
 .cq-report { margin-top: calc(8 * var(--u)); font-size: var(--fs-sm); }
@@ -2839,16 +2838,21 @@ body:not(.layout-editing) .board.two-sides > .panel[data-side="side"] { grid-col
 
 #curQueuePanel .si-tabs { flex: 0 0 auto; align-items: center; }
 .cur-queue .si-tabs .chip-btn { height: auto; }
-.cq-search:is(:focus, :focus-visible) { outline: none; box-shadow: none; border-color: var(--accent); }
-.cq-tools .cq-search { box-shadow: none; }
 /* a phone: each row is a card, so nothing is cut off at the side */
 @media (max-width: 640px) {
   .cq-table, .cq-table tbody, .cq-table tr, .cq-table td { display: block; width: auto; min-width: 0; }
   .cq-table thead { display: none; }
   .cq-table tr { border-bottom: 1px solid var(--border); padding: calc(6 * var(--u)) 0; }
   .cq-table td { border: 0; padding: calc(4 * var(--u)) calc(12 * var(--u)); overflow-wrap: anywhere; }
-  .cq-tools .cq-search { flex: 1 0 100%; }
+  .cq-table td[data-label]::before { content: attr(data-label) ": "; color: var(--text-2); }
 }
 
 /* the view switch has its pink border only: no second hover ring (the owner, 3 Dec) */
 #curQueuePanel .cq-tools .chip-btn:is(.fx, :hover):is(button) { box-shadow: none; transform: none; }
+
+/* 3 Dec 2026 (owner): filters, view switch and Fill missing details share one row, the button at its right end; "Added by" in both queues */
+#curQueuePanel .cq-tools #cqFill { margin-left: auto; }
+.cq-table .cq-when, .rq-table td.rq-by .who-kind { white-space: nowrap; }
+.who-kind { margin-left: calc(4 * var(--u)); }
+.rq-table .rq-by-line { display: none; }
+@media (max-width: 640px) { .rq-table th.rq-by, .rq-table td.rq-by { display: none; } .rq-table .rq-by-line { display: block; } }

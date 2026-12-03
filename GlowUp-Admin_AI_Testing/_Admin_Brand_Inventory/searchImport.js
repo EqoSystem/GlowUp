@@ -5,9 +5,10 @@
 // Navigation rules (docs/NAVIGATION_RULES.md 3c): closing a review or a report returns to the queue with its page kept and shows the
 // next item or "No pending items"; unsaved edits ask "Discard changes?"; the search is locked while it runs; Cancel saves nothing.
 import { db, auth } from "../_Database/firebase-console.js";
-import { collection, doc, query, where, serverTimestamp, addDoc as rawAddDoc } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
+import { collection, doc, getDoc, query, where, serverTimestamp, addDoc as rawAddDoc } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
 import { updateDoc, onSnapshot } from "../_Shared/adminStore.js";
 import { escapeHtml, notify, describeError, formatManila } from "../_Shared/adminCommon.js";
+import { createWhoAdded, addedByHtml } from "../_Shared/whoAdded.js";
 import { askConfirm, askText, icon, paginate, renderPager } from "../_Shared/adminShell.js";
 import { openReplyDrawer } from "../_Shared/replyDrawer.js";
 import { popWindow } from "../_Shared/planViews.js";
@@ -478,6 +479,11 @@ export function mountSearchImport(deps) {
     const receivedText = (item) => formatManila(item.at) || "Not recorded";
     const receivedCell = (item) => `<td class="rq-when small${item.at ? "" : " muted"}">${escapeHtml(receivedText(item))}</td>`;
     const receivedLine = (item) => `<div class="small muted rq-when-line">Received ${escapeHtml(receivedText(item))}</div>`;
+    // 3 Dec 2026 (owner): who added it (the app user or the admin), from the account id saved on the entry
+    const who = createWhoAdded(async (name, id) => { const snap = await getDoc(doc(db, name, id)); return snap.exists() ? snap.data() : null; });
+    const uidOf = (item) => (item.kind === "product" ? item.product.addedBy : item.report.uid) || "";
+    const byCell = (item) => `<td class="rq-by small">${addedByHtml(who, uidOf(item), escapeHtml)}</td>`;
+    const byLine = (item) => `<div class="small muted rq-by-line">Added by ${addedByHtml(who, uidOf(item), escapeHtml)}</div>`;
 
     // the queue repaints with every inventory render: rows that did not change are left alone, so buttons stay in place
     // (and a repaint that changes nothing cannot start the page's resize work again)
@@ -490,23 +496,25 @@ export function mountSearchImport(deps) {
         const items = queueItems();
         const count = el("rqCount");
         if (count) count.textContent = items.length ? String(items.length) : "";
-        if (!items.length) { put(body, `<tr><td colspan="7" class="table-message">No pending items.</td></tr>`); renderPager(el("rqPager"), queueState, 0, paintQueue, "items"); return; }
-        put(body, paginate(items, queueState).map((item, at) => {
+        if (!items.length) { put(body, `<tr><td colspan="8" class="table-message">No pending items.</td></tr>`); renderPager(el("rqPager"), queueState, 0, paintQueue, "items"); return; }
+        const shown = paginate(items, queueState);
+        put(body, shown.map((item) => {
             const key = `${item.kind}:${item.kind === "product" ? item.product.id : item.report.id}`;
             if (item.kind === "report") {
                 const r = item.report;
-                return `<tr data-rq="${escapeHtml(key)}"><td><strong>User report: new product</strong><div class="small muted">${escapeHtml([r.brand, r.productName].filter(Boolean).join(", ") || (r.barcode ? "Barcode " + r.barcode : ""))}</div>${receivedLine(item)}</td>
-                    ${receivedCell(item)}<td>-</td><td>-</td><td>-</td><td><span class="chip warn">From a user</span></td><td class="actions"><button type="button" class="btn" data-rq-open="${escapeHtml(key)}" data-hint="Open report: read what the user sent, then import it, reply or close it.">Open report</button></td></tr>`;
+                return `<tr data-rq="${escapeHtml(key)}"><td><strong>User report: new product</strong><div class="small muted">${escapeHtml([r.brand, r.productName].filter(Boolean).join(", ") || (r.barcode ? "Barcode " + r.barcode : ""))}</div>${receivedLine(item)}${byLine(item)}</td>
+                    ${receivedCell(item)}${byCell(item)}<td>-</td><td>-</td><td>-</td><td><span class="chip warn">From a user</span></td><td class="actions"><button type="button" class="btn" data-rq-open="${escapeHtml(key)}" data-hint="Open report: read what the user sent, then import it, reply or close it.">Open report</button></td></tr>`;
             }
             const p = item.product, c = item.counts;
             const both = `<button type="button" class="btn" data-rq-open="${escapeHtml(key)}" data-hint="Review: check the ingredients in a window, then approve, save for later or bin.">Review</button><button type="button" class="btn" data-rq-add="${escapeHtml(key)}" data-hint="Add the list: open the product form and type or correct the ingredients from the pack.">Add the list</button>`;
-            if (!p.ingredients.length) return `<tr data-rq="${escapeHtml(key)}"><td><strong>${escapeHtml(p.name)}</strong><div class="small muted">${escapeHtml(p.brandName)}</div>${receivedLine(item)}</td>
-                ${receivedCell(item)}<td>0</td><td>-</td><td>-</td><td><span class="chip bad">No list found</span><div class="small muted rq-why">${escapeHtml(noListReason(p))}</div></td><td class="actions">${both}</td></tr>`;
-            return `<tr data-rq="${escapeHtml(key)}"><td><strong>${escapeHtml(p.name)}</strong><div class="small muted">${escapeHtml(p.brandName)}</div>${receivedLine(item)}</td>
-                ${receivedCell(item)}<td>${c.all}</td><td><span class="chip warn">${c[FLAGGED]}</span></td><td><span class="chip">${c[NO_RULE]}</span></td><td><span class="chip ${c[NOT_IDENTIFIED] ? "bad" : ""}">${c[NOT_IDENTIFIED]}</span></td>
+            if (!p.ingredients.length) return `<tr data-rq="${escapeHtml(key)}"><td><strong>${escapeHtml(p.name)}</strong><div class="small muted">${escapeHtml(p.brandName)}</div>${receivedLine(item)}${byLine(item)}</td>
+                ${receivedCell(item)}${byCell(item)}<td>0</td><td>-</td><td>-</td><td><span class="chip bad">No list found</span><div class="small muted rq-why">${escapeHtml(noListReason(p))}</div></td><td class="actions">${both}</td></tr>`;
+            return `<tr data-rq="${escapeHtml(key)}"><td><strong>${escapeHtml(p.name)}</strong><div class="small muted">${escapeHtml(p.brandName)}</div>${receivedLine(item)}${byLine(item)}</td>
+                ${receivedCell(item)}${byCell(item)}<td>${c.all}</td><td><span class="chip warn">${c[FLAGGED]}</span></td><td><span class="chip">${c[NO_RULE]}</span></td><td><span class="chip ${c[NOT_IDENTIFIED] ? "bad" : ""}">${c[NOT_IDENTIFIED]}</span></td>
                 <td class="actions">${both}</td></tr>`;
         }).join(""));
         renderPager(el("rqPager"), queueState, items.length, paintQueue, "items");
+        who.need(shown.map(uidOf)).then((fresh) => { if (fresh) paintQueue(); });
     }
 
     // why a waiting product has no ingredient list, from where it came from (the admin then knows to add it by hand)

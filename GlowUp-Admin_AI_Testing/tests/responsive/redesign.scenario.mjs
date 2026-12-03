@@ -61,7 +61,7 @@ try {
     ok(await page.locator("#chooseIngredientFileBtn").count() === 0 && await page.locator("#curSiPanel, #curSiRun").count() === 2, "curator: the Search and import panel is back (3 Dec 2026)");
     ok(await page.locator("#curSiMany").count() === 0, "curator: no Add ingredient list button");
     await page.waitForSelector("#cqBody .cq-ing", { timeout: 6000 }).catch(() => {});
-    ok(await page.locator(".cq-table thead th").count() === 3 && /Product/.test(await page.textContent(".cq-table thead")) && /Source/.test(await page.textContent(".cq-table thead")), "curator: the Review queue is a table of product, list and source");
+    ok(await page.locator(".cq-table thead th").count() === 5 && /Added by/.test(await page.textContent(".cq-table thead")) && /Product/.test(await page.textContent(".cq-table thead")) && /Source/.test(await page.textContent(".cq-table thead")), "curator: the Review queue is a table of product, list and source");
     const chip = page.locator("#cqBody .cq-ing.missing, #cqBody .cq-ing.waiting, #cqBody .cq-ing.unknown").first();
     if (await chip.count()) { await chip.click(); await page.waitForTimeout(400); ok(await page.isVisible("#addIngredientModal"), "curator: an ingredient in the queue opens its form"); }
     ok(errors.length === 0, `curator: no page errors (${errors.join(" | ")})`);

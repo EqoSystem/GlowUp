@@ -1,7 +1,5 @@
-// Review queue helpers (3 Dec 2026): the By ingredient view, its search, and what "Fill missing details" may write.
+// Review queue helpers (3 Dec 2026): the By ingredient view, who added a row, and what "Fill missing details" may write.
 const RANK = { missing: 0, unknown: 1, waiting: 2 };
-const words = (typed) => String(typed || "").toLowerCase().split(/\s+/).filter(Boolean);
-const holds = (text, typed) => { const low = text.toLowerCase(); return words(typed).every((w) => low.includes(w)); };
 
 /** One row per ingredient that needs the admin, the one in most products first. */
 export function byIngredient(rows, keyOf) {
@@ -19,8 +17,12 @@ export function byIngredient(rows, keyOf) {
     return [...map.values()].sort((a, b) => b.products.length - a.products.length || RANK[a.state] - RANK[b.state] || a.name.localeCompare(b.name));
 }
 
-export const findProducts = (rows, typed) => rows.filter((r) => holds([r.p.name, r.p.brand, ...r.parts.map((x) => x.name)].join(" "), typed));
-export const findIngredients = (list, typed) => list.filter((r) => holds([r.name, ...r.products.map((p) => `${p.name} ${p.brand}`)].join(" "), typed));
+/** Whose date and name a By ingredient row shows: its entry, or the earliest product that lists a name with no entry. */
+export function addedOf(row) {
+    const dated = row.products.filter((p) => p.addedAt).sort((a, b) => a.addedAt - b.addedAt);
+    const from = row.entry || dated[0] || row.products[0] || {};
+    return { addedBy: from.addedBy || "", addedAt: from.addedAt || 0 };
+}
 
 /** The boxes of the form that are still empty. */
 export function emptyBoxes(item) {

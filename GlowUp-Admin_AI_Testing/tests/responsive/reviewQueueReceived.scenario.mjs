@@ -29,11 +29,18 @@ try {
                 line: line ? line.textContent.trim() : null, lineShown: !!line && getComputedStyle(line).display !== "none", cols: tr.children.length };
         }));
         ok(rows.length > 0, `${width}px: the queue has rows (${rows.length})`);
-        ok(rows.every((r) => r.cols === 7), `${width}px: every row has 7 cells`);
+        ok(rows.every((r) => r.cols === 8), `${width}px: every row has 8 cells`);
         ok(rows.every((r) => WHEN.test(r.cell) || r.cell === "Not recorded"), `${width}px: every row has a date or "Not recorded": ` + rows.map((r) => r.cell).join(" | "));
         ok(rows.every((r) => r.line === "Received " + r.cell), `${width}px: the phone line says the same time`);
         if (width > 640) ok(rows.every((r) => r.cellShown && !r.lineShown), `${width}px: wide screen uses the column`);
         else ok(rows.every((r) => !r.cellShown && r.lineShown), `${width}px: phone shows the time under the name, no column`);
+
+        await settle(900);
+        const by = await page.$$eval("#rqBody tr[data-rq]", (trs) => trs.map((tr) => { const cell = tr.querySelector("td.rq-by"), line = tr.querySelector(".rq-by-line"); return { cell: cell.textContent.trim(), line: line.textContent.trim(), cellShown: getComputedStyle(cell).display !== "none", lineShown: getComputedStyle(line).display !== "none" }; }));
+        ok(head[2] === "Added by", `${width}px: Added by is after Received (${head.slice(0, 4).join(", ")})`);
+        ok(by.every((r) => r.cell && !/@/.test(r.cell) && r.line.startsWith("Added by")), `${width}px: every row says who, no e-mail: ` + by.map((r) => r.cell).join(" | "));
+        ok(by.every((r) => width > 640 ? r.cellShown && !r.lineShown : !r.cellShown && r.lineShown), `${width}px: column on wide, line on phone`);
+        if (process.env.SHOTS) await page.locator("#rqPanel").screenshot({ path: `${process.env.SHOTS}/inv-queue-${width}.png` });
 
         // newest first: read the saved times back from the page's own data, in the order shown
         const order = await page.$$eval("#rqBody tr[data-rq]", (trs) => trs.map((tr) => tr.dataset.rq));

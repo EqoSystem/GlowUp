@@ -1190,7 +1190,7 @@ async function saveImportedProducts(records, brandRecords, fileName, memory, fir
             ingredients, shades, sources, minAge: Number.isInteger(record.minAge) && record.minAge > 0 && record.minAge < 100 ? record.minAge : 0,
             fdaNumber: cleanFdaNumber(record.fdaNumber) || "",
             status: "Pending", scans: 0, folder: "",
-            source: fromSite ? "brand-site" : "document-import", reviewed: false, createdAt: serverTimestamp(), updatedAt: serverTimestamp()
+            source: fromSite ? "brand-site" : "document-import", reviewed: false, addedBy: uid, createdAt: serverTimestamp(), updatedAt: serverTimestamp()
         };
         if (shadeNames.some(Boolean)) data.shadeNames = shadeNames;
         if (shadeCodes.some(Boolean)) data.shadeCodes = shadeCodes;
@@ -2552,7 +2552,7 @@ async function importFdaCatalogue(byItself) {
                 data: {
                     name: e.name, brandId: brandIdOf.get(compactName(e.brand)), brandName: e.brand, cosmeticType: e.type, description: note,
                     ingredients: Array.isArray(e.ingredients) ? e.ingredients.slice(0, 80) : [], shades: [], minAge: 0, status: clear ? "Active" : "Pending", scans: 0,
-                    source: "fdaph", reviewed: clear, sources: [portal].concat(e.ingredientSource ? [e.ingredientSource] : []), fdaNumber: e.fdaNumber || "", createdAt: serverTimestamp()
+                    source: "fdaph", reviewed: clear, addedBy: auth.currentUser ? auth.currentUser.uid : "", sources: [portal].concat(e.ingredientSource ? [e.ingredientSource] : []), fdaNumber: e.fdaNumber || "", createdAt: serverTimestamp()
                 }
             });
         });
@@ -2962,7 +2962,7 @@ async function createIngredientFromPicker(fields) {
         riskLevel: ["safe", "caution", "harmful"].includes(fields.riskLevel) ? fields.riskLevel : "",
         cautionNote: "", commonUses: "", minAge: 0, keyActive: false, umbrella: false, highlights: [],
         allergenTags: [], avoidForSkinTypes: [], goodForSkinTypes: [], avoidForConditions: [], goodForConditions: [],
-        folder: "", createdAt: serverTimestamp(), updatedAt: serverTimestamp()
+        folder: "", addedBy: auth.currentUser ? auth.currentUser.uid : "", createdAt: serverTimestamp(), updatedAt: serverTimestamp()
     };
     const made = await addDoc(collection(db, "ingredients"), data);
     const entry = { id: made.id, name: data.name, techName: "", aliases: data.aliases };
@@ -3279,7 +3279,7 @@ async function saveProduct(event) {
             notify(status === "Pending" ? "Product saved as Pending: it waits for review." : "Product saved.", "ok");
         } else {
             const folder = org.view.kind === "folder" ? org.view.name : "";
-            const made = await addDoc(collection(db, "products"), { ...data, scans: 0, folder, createdAt: serverTimestamp() });
+            const made = await addDoc(collection(db, "products"), { ...data, scans: 0, folder, addedBy: auth.currentUser ? auth.currentUser.uid : "", createdAt: serverTimestamp() });
             notify((status === "Pending" ? "Product saved as Pending: it is in Waiting for review and the app does not show it yet." : "Product added.") + (folder ? ` Folder "${folder}".` : ""), status === "Pending" ? "info" : "ok");
         }
         if (!editingProductId) clearDraft();

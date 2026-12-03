@@ -125,11 +125,16 @@
                 </div>
                 <p class="panel-lead">Products whose ingredients still need you. Click an ingredient to fill in or check its details.</p>
                 <div class="cq-tools">
+                    <div class="si-tabs" role="group" aria-label="Show">
+                        <button type="button" class="chip-btn on" data-cq="all" aria-pressed="true" data-hint="All: every product with an ingredient that needs you.">All <span id="cqAll">0</span></button>
+                        <button type="button" class="chip-btn" data-cq="missing" aria-pressed="false" data-hint="Not in the Curator: names on a list that have no entry yet. Click one to add it.">Not in the Curator <span id="cqMissing">0</span></button>
+                        <button type="button" class="chip-btn" data-cq="waiting" aria-pressed="false" data-hint="Waiting: entries nobody has checked yet. Click one to check and save it.">Waiting <span id="cqWaiting">0</span></button>
+                        <button type="button" class="chip-btn" data-cq="unknown" aria-pressed="false" data-hint="Not identified: names no source recognised. Check the spelling.">Not identified <span id="cqUnknown">0</span></button>
+                    </div>
                     <div class="si-tabs" role="group" aria-label="View">
                         <button type="button" class="chip-btn on" data-cq-by="product" aria-pressed="true">By product</button>
                         <button type="button" class="chip-btn" data-cq-by="ingredient" aria-pressed="false">By ingredient</button>
                     </div>
-                    <input type="search" id="cqSearch" class="cq-search" placeholder="Search product, brand or ingredient" aria-label="Search the review queue" autocomplete="off">
                     <button type="button" class="btn primary" id="cqFill" disabled>Fill missing details</button>
                 </div>
                 <div class="cq-run" id="cqFillRun" hidden>
@@ -137,16 +142,10 @@
                     <button type="button" class="btn danger" id="cqFillCancel" hidden>Cancel</button>
                 </div>
                 <details class="cq-report" id="cqFillReport" hidden><summary></summary><ul></ul></details>
-                <div class="si-tabs" role="group" aria-label="Show">
-                    <button type="button" class="chip-btn on" data-cq="all" aria-pressed="true" data-hint="All: every product with an ingredient that needs you.">All <span id="cqAll">0</span></button>
-                    <button type="button" class="chip-btn" data-cq="missing" aria-pressed="false" data-hint="Not in the Curator: names on a list that have no entry yet. Click one to add it.">Not in the Curator <span id="cqMissing">0</span></button>
-                    <button type="button" class="chip-btn" data-cq="waiting" aria-pressed="false" data-hint="Waiting: entries nobody has checked yet. Click one to check and save it.">Waiting <span id="cqWaiting">0</span></button>
-                    <button type="button" class="chip-btn" data-cq="unknown" aria-pressed="false" data-hint="Not identified: names no source recognised. Check the spelling.">Not identified <span id="cqUnknown">0</span></button>
-                </div>
                 <div class="table-container">
                     <table class="admin-table cq-table">
-                        <thead><tr id="cqHead"><th>Product</th><th>Ingredient list</th><th>Source</th></tr></thead>
-                        <tbody id="cqBody"><tr><td colspan="3" class="table-message"><span class="sk sk-line" aria-hidden="true"></span></td></tr></tbody>
+                        <thead><tr id="cqHead"><th>Product</th><th>Ingredient list</th><th>Added by</th><th>Date and time</th><th>Source</th></tr></thead>
+                        <tbody id="cqBody"><tr><td colspan="5" class="table-message"><span class="sk sk-line" aria-hidden="true"></span></td></tr></tbody>
                     </table>
                 </div>
                 <div class="pager" id="cqPager"></div>
