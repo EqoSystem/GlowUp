@@ -427,7 +427,9 @@ document.addEventListener("DOMContentLoaded", async () => {
         noteRaw: (text, from) => { ingredientsRaw = { text: String(text || "").slice(0, 4000), from: String(from || "").slice(0, 120) }; paintRawIngredients(); saveDraft(); },
         openExisting: (product) => { productModal.close(); openProductForm(product); },
         editingId: () => editingProductId || "",
-        addShades: (list, host) => addFoundShades(list, `Brand page: ${host}`),
+        addShades: (list, host, other) => addFoundShades(list, other ? `${other} (page: ${host})` : `Brand page: ${host}`),
+        readOrigins: () => fieldOrigins,
+        identify: (name) => (inciIndex ? identifyInci(inciIndex, name) : null),
         needColour: (list) => { shadesToPick = list.slice(0, MAX_SHADES); renderShadeEditor(); },
         // a brand website scan's ticked products: the same import as a file (Pending, unreviewed, duplicates skipped)
         importScanned: (records, host) => saveInventoryDraft({ products: records }, host, () => { })

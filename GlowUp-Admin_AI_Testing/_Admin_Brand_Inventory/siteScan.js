@@ -197,7 +197,7 @@ export function mountSiteScan({ host, token, brands, products, review, importRec
         const ingredients = splitIngredientList(r.ingredientsText || "").names;
         const kind = productScope(cosmeticType || r.category, r.name);
         const existing = existingProduct({ name: r.name, brand, barcode: "" }, products(), brands());
-        return { url: r.url, link: r.url, name: r.name, brand, brandKnown: !!known, category: r.category || "Other", path: r.path || "", cosmeticType, imageUrl: r.imageUrl || "",
+        return { url: r.url, link: r.url, description: r.description || "", name: r.name, brand, brandKnown: !!known, category: r.category || "Other", path: r.path || "", cosmeticType, imageUrl: r.imageUrl || "",
             description: r.description || "", ingredientsText: r.ingredientsText || "", ingredients, shades: r.shades || [],
             out: kind === "out" || kind === "skincare", existing: existing || null, imported: false };
     }

@@ -2,6 +2,9 @@
 //   POST { name, brand?, kind? }   header Authorization: Bearer <admin's Firebase ID token>
 //   -> { found: true, brandName, cosmeticType, ingredients: [..], sources: ["Title | https://..."], confidence }
 //   -> { found: false, why }       when the web search found no page it can stand behind
+//   POST { mode: "shades", name, brand?, kind?, names: [shade names] }  -> { shades: [{ name, hex, official: false }], source: null }
+//      colours for shades the brand's page names without one. They are the AI's ESTIMATE (never marked official, never measured);
+//      only names that were asked come back. The website shows them unticked for an admin to decide.
 // Not a guess: Gemini answers with Google Search switched on, and the answer is USED only when (1) it says it is clearly ONE product, with
 // confidence of 0.6 or more, (2) the list has at least 4 ingredients, (3) it names at least one page, and (4) that page's site is one the search really
 // opened (an invented link is dropped) and is NOT an ingredient database (INCIDecoder, EWG, CosDNA, CosIng explain ingredients; they do not publish a pack's list).
@@ -60,6 +63,31 @@ function openedSites(candidate) {
     return chunks.map((c) => String((c && c.web && c.web.title) || "").toLowerCase().replace(/^www\./, "")).filter(Boolean);
 }
 
+function shadePrompt(name, brand, kind, names) {
+    return [
+        "A make-up admin needs an approximate screen colour for each shade of one product.",
+        `PRODUCT: ${name}` + (brand ? `\nBRAND: ${brand}` : "") + (kind ? `\nKIND: ${kind}` : ""),
+        `SHADES: ${names.join("; ")}`,
+        "Search the web (Google Search) for this product's shades and estimate the colour of each as a hex code. Leave out a shade you cannot find.",
+        'Answer with JSON only, no other text: {"shades":[{"name":"","hex":"#RRGGBB"}]}'
+    ].join("\n");
+}
+function readShades(answer, names) {
+    const candidate = (answer && answer.candidates && answer.candidates[0]) || null;
+    const text = candidate && candidate.content && candidate.content.parts ? candidate.content.parts.map((p) => p.text || "").join("") : "";
+    const json = /\{[\s\S]*\}/.exec(text);
+    let data = null; try { data = JSON.parse(json[0]); } catch (e) { data = null; }
+    const asked = new Map(names.map((n) => [n.toLowerCase(), n]));
+    const shades = [];
+    for (const s of Array.isArray(data && data.shades) ? data.shades : []) {
+        const key = clean(s && s.name, 60).toLowerCase(), hex = String((s && s.hex) || "").trim().toUpperCase();
+        if (!asked.has(key) || !/^#[0-9A-F]{6}$/.test(hex)) continue;
+        shades.push({ name: asked.get(key), hex, official: false });
+        asked.delete(key);
+    }
+    return { shades, source: null };
+}
+
 // Turns Gemini's answer into the safe result (exported for the test).
 function readAnswer(answer) {
     const candidate = (answer && answer.candidates && answer.candidates[0]) || null;
@@ -95,14 +123,18 @@ module.exports = async (req, res) => {
         let body; try { body = JSON.parse(text || "{}"); } catch (e) { return send(res, 400, { error: "unreadable" }); }
         const name = clean(body.name, 120), brand = clean(body.brand, 60), kind = clean(body.kind, 40);
         if (name.length < 3) return send(res, 400, { error: "bad-request" });
+        const names = body.mode === "shades" ? (Array.isArray(body.names) ? body.names : []).map((n) => clean(n, 60)).filter(Boolean).slice(0, 60) : null;
+        if (names && !names.length) return send(res, 200, { shades: [], source: null });
         const answer = await timed(`https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`,
             { method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": key },
-              body: JSON.stringify({ contents: [{ role: "user", parts: [{ text: promptFor(name, brand, kind) }] }], generationConfig: { temperature: 0, maxOutputTokens: 4096 }, tools: [{ google_search: {} }] }) }, SECONDS);
+              body: JSON.stringify({ contents: [{ role: "user", parts: [{ text: names ? shadePrompt(name, brand, kind, names) : promptFor(name, brand, kind) }] }], generationConfig: { temperature: 0, maxOutputTokens: 4096 }, tools: [{ google_search: {} }] }) }, SECONDS);
         if (!answer.ok) return send(res, 502, { error: "ai" });
-        return send(res, 200, readAnswer(await answer.json()));
+        const got = await answer.json();
+        return send(res, 200, names ? readShades(got, names) : readAnswer(got));
     } catch (error) {
         return send(res, error && error.name === "AbortError" ? 504 : 502, { error: "ai" });
     }
 };
 module.exports.readAnswer = readAnswer;
+module.exports.readShades = readShades;
 module.exports.config = { api: { bodyParser: { sizeLimit: "8kb" } } };

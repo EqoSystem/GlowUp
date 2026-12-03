@@ -41,6 +41,7 @@ try {
         return route.fulfill({ status: reply.status, contentType: "application/json", body: JSON.stringify(reply.body) });
     });
 
+    await ctx.route("**/api/product-list", (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ shades: [], source: null }) }));
     await page.evaluate(() => document.getElementById("addMenuBtn").click());
     await page.waitForTimeout(200);
     await page.locator(".menu-item, [role=menuitem]").filter({ hasText: "Product" }).first().click();
@@ -50,6 +51,12 @@ try {
     ok((await page.getAttribute("#productQuickInput", "maxlength")) === "700", "a long product link fits in the box");
     await page.fill("#productQuickInput", LINK);
     await page.click("#productQuickFind");
+    await page.waitForSelector(".qf-compare", { timeout: 8000 }).catch(() => {});
+    ok(await page.inputValue("#productNameInput") === "", "nothing is filled before the admin confirms the panel");
+    ok(!/\[object|undefined|null/.test(await page.textContent(".qf-compare")), "the panel shows readable text only");
+    await page.screenshot({ path: process.env.SHOT || "../screenshots/review_panel.png" });
+    await page.locator('.qf-compare [data-act="all"]').check();
+    await page.locator('.qf-compare [data-act="ok"]').click();
     await page.waitForFunction(() => document.getElementById("productNameInput").value !== "", null, { timeout: 8000 }).catch(() => {});
 
     ok(asked.length === 1 && asked[0].body.url === LINK, "the link is sent to the page reader once");
