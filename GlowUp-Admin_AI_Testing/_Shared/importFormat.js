@@ -102,6 +102,14 @@ export function cleanFinish(raw) {
     return FINISHES.includes(f) ? f : "";
 }
 
+/** The given finish; when blank, "matte" for a name with the word "matte" and no other texture word (app: ProductFinish.Of). */
+export function finishOf(finish, name) {
+    const saved = cleanFinish(finish);
+    if (saved) return saved;
+    const found = String(name ?? "").toLowerCase().split(/[^a-z0-9]+/).map(cleanFinish).filter(Boolean);
+    return found.length && found.every((f) => f === "matte") ? "matte" : "";
+}
+
 
 function homePage(raw) {
     const url = httpsUrl(unwrap(raw));

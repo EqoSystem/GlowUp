@@ -370,7 +370,7 @@ namespace GlowUp.Data
                 skinCareActiveIngredients = f.NestedList("key_ingredient_breakdown", "skin_care_active_ingredients"),
                 baseTextureFormulators = f.NestedList("key_ingredient_breakdown", "base_texture_formulators"),
                 pigmentsPreservatives = f.NestedList("key_ingredient_breakdown", "pigments_preservatives"),
-                shades = shades, shadeCodes = f.List("shadeCodes"), shadeNames = f.List("shadeNames"), imageUrl = f.Str("imageUrl"), finish = ProductFinish.Clean(f.Str("finish")), sources = sources, fdaNumber = f.Str("fdaNumber"),
+                shades = shades, shadeCodes = f.List("shadeCodes"), shadeNames = f.List("shadeNames"), imageUrl = f.Str("imageUrl"), finish = ProductFinish.Of(f.Str("finish"), name), sources = sources, fdaNumber = f.Str("fdaNumber"),
                 binned = f.Bool("binned"), aliases = f.List("aliases")
             };
         }

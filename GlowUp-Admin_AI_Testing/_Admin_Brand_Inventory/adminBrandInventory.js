@@ -51,7 +51,7 @@ import { createOrganizer, cleanFolder, friendly } from "../_Shared/adminOrganize
 import { setAssistPage, registerAssist, refreshAssist } from "../_Shared/adminAssist.js";
 import { readAdminDocument } from "../_Shared/adminDocumentReader.js";
 import { startImport } from "../_Shared/importReview.js";
-import { parseImportText, pairShades, shadeCodeOf, ingredientsNotHere, cleanFinish } from "../_Shared/importFormat.js";
+import { parseImportText, pairShades, shadeCodeOf, ingredientsNotHere, cleanFinish, finishOf } from "../_Shared/importFormat.js";
 import { parseLabeledProducts } from "../_Shared/ingredientBlock.js";
 import { nearShade } from "../_Shared/listRules.js";
 import { mountIngredientPicker } from "../_Shared/adminIngredientPicker.js";
@@ -371,6 +371,8 @@ document.addEventListener("DOMContentLoaded", async () => {
     el("productBarcodeInput").addEventListener("input", showBarcodeCheck);
     el("productNameInput").addEventListener("input", showScopeHint);
     el("productNameInput").addEventListener("input", showNameClash);
+    el("productNameInput").addEventListener("input", suggestFinish);
+    el("productFinishInput").addEventListener("change", () => { finishChosen = true; });
     el("productBrandInput").addEventListener("change", showNameClash);
     el("productBarcodeInput").addEventListener("input", showNameClash);
     el("productForm").addEventListener("input", saveDraft);
@@ -1187,7 +1189,7 @@ async function saveImportedProducts(records, brandRecords, fileName, memory, fir
         const data = {
             name, brandId: brand.id, brandName: brand.name, cosmeticType, description: String(record.description || "").slice(0, 400),
             aliases: names(record.productAliases, 100, 6).filter((alias) => compactName(alias) !== compactName(name)),
-            ingredients, shades, sources, minAge: Number.isInteger(record.minAge) && record.minAge > 0 && record.minAge < 100 ? record.minAge : 0,
+            finish: finishOf("", name), ingredients, shades, sources, minAge: Number.isInteger(record.minAge) && record.minAge > 0 && record.minAge < 100 ? record.minAge : 0,
             fdaNumber: cleanFdaNumber(record.fdaNumber) || "",
             status: "Pending", scans: 0, folder: "",
             source: fromSite ? "brand-site" : "document-import", reviewed: false, addedBy: uid, createdAt: serverTimestamp(), updatedAt: serverTimestamp()
@@ -2255,7 +2257,7 @@ function askUncheckedSave(left) {
 // A new product is kept as a draft in this browser while it is typed (never sent anywhere), so a closed tab or a crash does not lose
 // the work. It is offered back the next time Add Product opens, and removed when the product is saved or the admin throws it away.
 const DRAFT_KEY = "glowup.inventory.productDraft.v1";
-const DRAFT_IDS = ["productNameInput", "productTypeInput", "productTypeOtherInput", "productDescInput", "productIngredientsInput", "productImageInput", "productFdaInput", "productBarcodeInput", "productMinAgeInput"];
+const DRAFT_IDS = ["productNameInput", "productTypeInput", "productTypeOtherInput", "productDescInput", "productIngredientsInput", "productImageInput", "productFdaInput", "productBarcodeInput", "productMinAgeInput", "productAliasesInput"];
 let draftBrandName = "";
 function saveDraft() {
     if (editingProductId || el("productModal").style.display === "none") return;
@@ -2781,6 +2783,12 @@ function wireWebsiteAndGs1Buttons() {
 
 
 
+// 3 Dec 2026 (owner): a name with "matte" in it sets a blank Finish to Matte, until the admin chooses one themself
+let finishChosen = false;
+function suggestFinish() {
+    if (!finishChosen) el("productFinishInput").value = finishOf("", el("productNameInput").value);
+}
+
 function openProductForm(product, brandId) {
     const form = el("productForm");
     form.reset();
@@ -2813,7 +2821,9 @@ function openProductForm(product, brandId) {
     formShades = product ? product.shades.slice() : [];
     shadesToPick = [];
     formShadeCodes = product ? formShades.map((_, at) => (product.shadeCodes || [])[at] || "") : [];
-    el("productFinishInput").value = product ? cleanFinish(product.finish) : "";
+    finishChosen = !!(product && cleanFinish(product.finish));
+    el("productFinishInput").value = product ? finishOf(product.finish, product.name) : "";
+    el("productAliasesInput").value = product ? product.aliases.join("\n") : "";
     shadeAdding = false; shadeMessage = "";
     sourceEditor.reset();
     sourceEditor.paint();
@@ -3234,6 +3244,9 @@ async function saveProduct(event) {
     const notes = ingredientPicker ? ingredientPicker.getNotes() : [];
     const data = {
         name, brandId: brand.id, brandName: brand.name, cosmeticType, description,
+        // other names, one per line: scans, search and the duplicate check find the product by them too
+        aliases: Array.from(new Map(el("productAliasesInput").value.split("\n").map((v) => v.replace(/\s+/g, " ").trim().slice(0, 100))
+            .filter((v) => v && compactName(v) !== compactName(name)).map((v) => [compactName(v), v])).values()).slice(0, 20),
         ingredients, shades, minAge, status, imageUrl, fdaNumber, barcode,
         fieldOrigins: originsForSave(),
         ingredientsRaw: ingredientsRaw.text, ingredientsRawFrom: ingredientsRaw.text ? ingredientsRaw.from : "",

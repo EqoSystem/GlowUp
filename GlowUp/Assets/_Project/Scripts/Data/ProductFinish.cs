@@ -20,6 +20,23 @@ namespace GlowUp.Data
             return System.Array.IndexOf(Names, f) >= 0 ? f : "";
         }
 
+        /// <summary>The saved finish; when none is saved, "matte" for a product with the word "matte" in its name ("Lumi-Matte")
+        /// and no other texture word. The website does the same in the product form (importFormat.js, finishOf).</summary>
+        public static string Of(string finish, string productName)
+        {
+            string saved = Clean(finish);
+            if (saved.Length > 0) return saved;
+            string[] words = TextKey.Normalize(productName).Split(' ');
+            bool matte = false;
+            foreach (string word in words)
+            {
+                string texture = Clean(word);
+                if (texture == "matte") matte = true;
+                else if (texture.Length > 0) return "";
+            }
+            return matte ? "matte" : "";
+        }
+
         /// <summary>True when this is one of the five textures (in any case).</summary>
         public static bool IsKnown(string finish) => Clean(finish).Length > 0;
     }

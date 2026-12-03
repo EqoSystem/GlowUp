@@ -55,6 +55,28 @@ namespace GlowUp.Tests
         }
 
         [Test]
+        public void AnotherNameReadOnThePackFindsTheProduct()
+        {
+            ProductData p = P("lumi", "Super Stay Lumi-Matte", "Foundation");
+            p.aliases = new List<string> { "Lumi-Matte Foundation" };
+
+            ProductIndex.Candidate top = ProductIndex.Build(new[] { p }).InText("MAYBELLINE NEW YORK\nUP TO 30H\nLUMI-MATTE FOUNDATION\nSPF 16\n110", 1)[0];
+
+            Assert.AreEqual("lumi", top.product.id);
+            Assert.IsTrue(top.exactName);
+            Assert.GreaterOrEqual(top.score, ProductIndex.Sure);
+        }
+
+        [Test]
+        public void ABlankFinishIsMatteWhenTheNameSaysSo()
+        {
+            Assert.AreEqual("matte", ProductFinish.Of("", "SUPER STAY\u00ae LUMI-MATTE"));
+            Assert.AreEqual("satin", ProductFinish.Of("satin", "Lumi-Matte"));
+            Assert.AreEqual("", ProductFinish.Of("", "Matte & Shimmer Palette"));
+            Assert.AreEqual("", ProductFinish.Of("", "Superstay Vinyl Ink"));
+        }
+
+        [Test]
         public void ASpacedNameTypedOrReadWholeIsTheSameName()
         {
             ProductIndex index = Lines();

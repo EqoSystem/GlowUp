@@ -45,6 +45,7 @@ namespace GlowUp.Data
         readonly Dictionary<string, List<ProductData>> byCompact = new Dictionary<string, List<ProductData>>();  // the same keys without spaces: "super stay" = "superstay"
         readonly Dictionary<string, List<ProductData>> byWord = new Dictionary<string, List<ProductData>>();
         readonly Dictionary<string, Words> wordsOf = new Dictionary<string, Words>();                            // product id -> the words of its name
+        readonly Dictionary<string, List<Words>> otherNamesOf = new Dictionary<string, List<Words>>();           // product id -> the words of its other names (two words or more)
         readonly Dictionary<string, Words> brandOf = new Dictionary<string, Words>();                            // product id -> the words of its brand
         readonly Dictionary<string, List<string>> wordsBySquash = new Dictionary<string, List<string>>();        // a word with the camera's mistakes evened out -> the words it can be
         readonly Dictionary<string, float> weight = new Dictionary<string, float>();                             // word -> how telling it is
@@ -72,6 +73,7 @@ namespace GlowUp.Data
         {
             var index = new ProductIndex();
             if (products == null) return index;
+            var otherWords = new List<KeyValuePair<Words, ProductData>>();
             foreach (ProductData p in products)
             {
                 if (p == null || string.IsNullOrWhiteSpace(p.name) || string.IsNullOrEmpty(p.id) || index.byId.ContainsKey(p.id)) continue;
@@ -88,21 +90,17 @@ namespace GlowUp.Data
                 var words = new Words(nameKey);
                 index.wordsOf[p.id] = words;
                 index.brandOf[p.id] = new Words(TextKey.Normalize(p.brandName));
-                var once = new HashSet<string>();
-                for (int i = 0; i < words.Length; i++)
+                index.AddWords(words, p);
+
+                // the other names the admin gave ("Lumi-Matte Foundation") can be read on a pack too. One word alone proves too little.
+                if (p.aliases == null) continue;
+                foreach (string alias in p.aliases)
                 {
-                    string word = words.plain[i];
-                    if (word.Length < 2 || !once.Add(word)) continue;
-                    if (!index.byWord.TryGetValue(word, out List<ProductData> list))
-                    {
-                        index.byWord[word] = list = new List<ProductData>();
-                        if (word.Length >= 3)
-                        {
-                            if (!index.wordsBySquash.TryGetValue(words.squashed[i], out List<string> alike)) index.wordsBySquash[words.squashed[i]] = alike = new List<string>();
-                            alike.Add(word);
-                        }
-                    }
-                    list.Add(p);
+                    var other = new Words(TextKey.Normalize(alias));
+                    if (other.Length < 2) continue;
+                    if (!index.otherNamesOf.TryGetValue(p.id, out List<Words> others)) index.otherNamesOf[p.id] = others = new List<Words>();
+                    others.Add(other);
+                    otherWords.Add(new KeyValuePair<Words, ProductData>(other, p));
                 }
             }
             if (extraAliases != null)
@@ -112,7 +110,28 @@ namespace GlowUp.Data
             // a word that stands in many names ("matte", "lipstick") tells little; a rare one ("superstay") tells a lot
             foreach (KeyValuePair<string, List<ProductData>> entry in index.byWord)
                 index.weight[entry.Key] = (float)Math.Log(1.0 + (double)Math.Max(1, index.all.Count) / entry.Value.Count) + 0.2f;
+            // after the weights: another name makes its product findable, and changes how much no other product's words count
+            foreach (KeyValuePair<Words, ProductData> other in otherWords) index.AddWords(other.Key, other.Value);
             return index;
+        }
+
+        void AddWords(Words words, ProductData p)
+        {
+            for (int i = 0; i < words.Length; i++)
+            {
+                string word = words.plain[i];
+                if (word.Length < 2) continue;
+                if (!byWord.TryGetValue(word, out List<ProductData> list))
+                {
+                    byWord[word] = list = new List<ProductData>();
+                    if (word.Length >= 3)
+                    {
+                        if (!wordsBySquash.TryGetValue(words.squashed[i], out List<string> alike)) wordsBySquash[words.squashed[i]] = alike = new List<string>();
+                        alike.Add(word);
+                    }
+                }
+                if (!list.Contains(p)) list.Add(p);
+            }
         }
 
         void AddName(string key, ProductData p)
@@ -253,31 +272,44 @@ namespace GlowUp.Data
 
             foreach (ProductData p in Holding(seen))
             {
-                Words ownWords = wordsOf[p.id];
-                if (ownWords.Length == 0) continue;
-                // the pack may space the name differently: "SUPER STAY" on the pack, "Superstay" in the list (or the other way round)
-                Words seenHere = JoinedLike(seen, ownWords), its = JoinedLike(ownWords, seen);
-                float shared = 0f, itsTotal = 0f; int sharedWords = 0, strongWords = 0, strongShared = 0;
-                for (int i = 0; i < its.Length; i++)
-                {
-                    float w = Weight(its.plain[i]); itsTotal += w;
-                    bool strong = !Weak(its.plain[i]);
-                    if (strong) strongWords++;
-                    if (Has(seenHere, its.plain[i], its.squashed[i])) { shared += w; sharedWords++; if (strong) strongShared++; }
-                }
-                if (itsTotal <= 0f || sharedWords == 0) continue;
-                // the brand printed on the pack: its words are in the text, or it stands there written as one word
-                Words brand = brandOf[p.id];
-                bool brandSeen = brand.Length > 0 && brand.squashedTogether.Length >= 2
-                              && (AllIn(brand, seen) || seen.squashedTogether.Contains(brand.squashedTogether));
-                float score = shared / itsTotal;
-                if (sharedWords < 2 && !(brandSeen && its.Length == 1)) score *= 0.5f;       // one shared word proves little
-                if (!brandSeen) score *= 0.85f;
-                // every word of the name is on the pack, or every word that matters (two at least): "SPF 16" printed small is often not read
-                bool wholeName = sharedWords == its.Length, allThatMatters = strongWords >= 2 && strongShared == strongWords;
-                found.Add(new Candidate { product = p, score = score, brandAgrees = brandSeen, exactName = wholeName || allThatMatters, leftOutWeak = !wholeName && allThatMatters, evidence = shared });
+                // the name, then each other name: the one the pack shows best counts
+                Candidate best = ReadAs(wordsOf[p.id], p, seen);
+                if (otherNamesOf.TryGetValue(p.id, out List<Words> others))
+                    foreach (Words other in others)
+                    {
+                        Candidate c = ReadAs(other, p, seen);
+                        if (c != null && (best == null || (c.exactName && !best.exactName) || (c.exactName == best.exactName && c.score > best.score))) best = c;
+                    }
+                if (best != null) found.Add(best);
             }
             return Best(found, maximum, kindHint);
+        }
+
+        /// <summary>One of the product's names looked for in the text of the pack; null when none of its words is there.</summary>
+        Candidate ReadAs(Words ownWords, ProductData p, Words seen)
+        {
+            if (ownWords.Length == 0) return null;
+            // the pack may space the name differently: "SUPER STAY" on the pack, "Superstay" in the list (or the other way round)
+            Words seenHere = JoinedLike(seen, ownWords), its = JoinedLike(ownWords, seen);
+            float shared = 0f, itsTotal = 0f; int sharedWords = 0, strongWords = 0, strongShared = 0;
+            for (int i = 0; i < its.Length; i++)
+            {
+                float w = Weight(its.plain[i]); itsTotal += w;
+                bool strong = !Weak(its.plain[i]);
+                if (strong) strongWords++;
+                if (Has(seenHere, its.plain[i], its.squashed[i])) { shared += w; sharedWords++; if (strong) strongShared++; }
+            }
+            if (itsTotal <= 0f || sharedWords == 0) return null;
+            // the brand printed on the pack: its words are in the text, or it stands there written as one word
+            Words brand = brandOf[p.id];
+            bool brandSeen = brand.Length > 0 && brand.squashedTogether.Length >= 2
+                          && (AllIn(brand, seen) || seen.squashedTogether.Contains(brand.squashedTogether));
+            float score = shared / itsTotal;
+            if (sharedWords < 2 && !(brandSeen && its.Length == 1)) score *= 0.5f;       // one shared word proves little
+            if (!brandSeen) score *= 0.85f;
+            // every word of the name is on the pack, or every word that matters (two at least): "SPF 16" printed small is often not read
+            bool wholeName = sharedWords == its.Length, allThatMatters = strongWords >= 2 && strongShared == strongWords;
+            return new Candidate { product = p, score = score, brandAgrees = brandSeen, exactName = wholeName || allThatMatters, leftOutWeak = !wholeName && allThatMatters, evidence = shared };
         }
 
         /// <summary>
