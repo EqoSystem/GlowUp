@@ -149,11 +149,17 @@
 
 /* 2 Dec 2026 (owner): Manual entry | Search INCI database | Import from URL, at the top of the Add / Edit Ingredient window */
 .ing-fill { display: grid; gap: calc(10 * var(--u)); margin-bottom: calc(14 * var(--u)); }
-.ing-fill > .segmented { width: 100%; flex-wrap: nowrap; }
-.ing-fill > .segmented .seg { flex: 1 1 0; justify-content: center; white-space: nowrap; }
-.ing-fill-pane { display: grid; gap: calc(8 * var(--u)); }
-.ing-url-row { display: flex; gap: calc(8 * var(--u)); align-items: center; }
-.ing-url-row input { flex: 1 1 auto; min-width: 0; }
+/* 3 Dec 2026 (owner): one "Find and import" box; the pill, its focus ring and the button come from .qf-section (adminCommon.css) */
+.ing-fill { margin-bottom: 0; }
+.ing-fill .ing-section-title { margin: 0; }
+.ing-fill .qf-search > svg { flex: none; width: calc(18 * var(--u)); height: calc(18 * var(--u)); }
+.ing-fill .qf-bar { margin-top: 0; }
+.ing-fill > .field-hint { margin: 0; }
+.ing-fill .inci-results:empty { display: none; }
+.inci-results li.picked { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 8%, var(--surface)); }
+/* "Fill from the name" greyed out when every box it fills has text; no hover look while greyed */
+#ingredientQuickBtn:disabled { opacity: .45; cursor: not-allowed; filter: grayscale(1); box-shadow: none; transform: none; }
+.qf-full { margin: calc(4 * var(--u)) 0 0; }
 .inci-results { list-style: none; margin: 0; padding: 0; display: grid; gap: calc(6 * var(--u)); max-height: calc(260 * var(--u)); overflow-y: auto; }
 .inci-results li { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: calc(10 * var(--u)); row-gap: calc(2 * var(--u)); align-items: center; padding: calc(8 * var(--u)) calc(10 * var(--u)); border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface); }
 .inci-results .inci-name { grid-column: 1; min-width: 0; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

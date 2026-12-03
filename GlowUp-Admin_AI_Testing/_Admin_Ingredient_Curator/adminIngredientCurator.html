@@ -62,7 +62,6 @@
                         <option value="">All ingredients</option>
                     </select>
                     <div class="tool-group end" id="headerActions">
-                        <button type="button" class="btn" id="importUrlPageBtn" data-tip="Paste a CosIng, CosIng Checker, PubChem or COSMILE link: the ingredient's details are looked up and shown for review." data-tip-title="Import from URL" data-tip-preview="Opens the Add window on Import from URL. Nothing is saved until you press Save."><i data-icon="download"></i>Import from URL</button>
                         <button type="button" class="primary-btn" id="addIngredientBtn" data-tip="Add an ingredient with its plain-words definition." data-tip-title="Add an ingredient" data-tip-preview="Opens a form. Only the first three boxes are required."><i data-icon="plus"></i>Add</button>
                     </div>
                 </div>
@@ -192,30 +191,22 @@
             </nav>
             <form id="addIngredientForm" class="modal-form ing-form" novalidate>
                 <div class="ing-body" id="ingBody">
-                    <!-- 2 Dec 2026 (owner): three ways to fill an entry; every value stays editable and nothing is saved before Save -->
-                    <div class="ing-fill" id="ingFill">
-                        <div class="segmented" role="group" aria-label="How to fill this entry">
-                            <button type="button" class="seg on" data-fill="manual" aria-pressed="true" title="Manual entry">Manual</button>
-                            <button type="button" class="seg" data-fill="search" aria-pressed="false" title="Search INCI database">Search INCI</button>
-                            <button type="button" class="seg" data-fill="url" aria-pressed="false" title="Import from URL">From URL</button>
-                        </div>
-                        <div class="ing-fill-pane" data-pane="search" hidden>
-                            <label class="sr-only" for="inciSearchInput">INCI name, common name or other name</label>
-                            <input type="search" class="text-input" id="inciSearchInput" placeholder="INCI, common or other name, e.g. Niacinamide or Vitamin B3" autocomplete="off" maxlength="80">
-                            <p class="field-hint" id="inciSearchSay" role="status" aria-live="polite"></p>
-                            <ul class="inci-results" id="inciSearchResults"></ul>
-                        </div>
-                        <div class="ing-fill-pane" data-pane="url" hidden>
-                            <div class="ing-url-row">
-                                <label class="sr-only" for="importUrlInput">Ingredient page link</label>
-                                <input type="url" class="text-input" id="importUrlInput" placeholder="https://ec.europa.eu/growth/tools-databases/cosing/details/..." autocomplete="off" spellcheck="false" maxlength="600">
-                                <button type="button" class="save-btn" id="importUrlBtn">Import</button>
-                            </div>
-                            <p class="field-hint" id="importUrlSay" role="status" aria-live="polite">EU CosIng, CosIng Checker, PubChem or COSMILE Europe. The details are looked up, shown in the boxes below for you to check, and the link is kept as a reference.</p>
-                        </div>
-                    </div>
                     <p class="modal-intro ing-intro">The first boxes are what app users read. The rest tells the app how to judge the ingredient for each user; leave any of it empty and the app uses its own built-in knowledge.</p>
                     <p class="review-note" id="ingredientReviewNote" style="display: none;"></p>
+                    <!-- 3 Dec 2026 (owner): one search and import box (was Manual | Search INCI | From URL). A link imports from that page;
+                         anything else searches the INCI list and the EU CosIng index. Every value stays editable; nothing is saved before Save. -->
+                    <section class="ing-fill qf-section" id="ingFill" aria-labelledby="ingFillTitle">
+                        <h4 class="ing-section-title" id="ingFillTitle">Find and import ingredient details</h4>
+                        <div class="qf-bar">
+                            <label class="qf-search">
+                                <i data-icon="search"></i>
+                                <input type="search" id="inciSearchInput" placeholder="Ingredient name or page link" autocomplete="off" spellcheck="false" maxlength="600" aria-label="Ingredient name (INCI, common or other name) or a page link from EU CosIng, CosIng Checker, PubChem or COSMILE Europe" aria-describedby="inciSearchSay">
+                            </label>
+                            <button type="button" class="btn primary" id="ingredientFindBtn"><i data-icon="search"></i>Find Ingredient</button>
+                        </div>
+                        <p class="field-hint" id="inciSearchSay" role="status" aria-live="polite">A name, or a link from EU CosIng, CosIng Checker, PubChem or COSMILE Europe.</p>
+                        <ul class="inci-results" id="inciSearchResults"></ul>
+                    </section>
 
                     <section class="ing-section" id="secUsers" aria-labelledby="secUsersTitle">
                         <h4 class="ing-section-title" id="secUsersTitle">What app users read</h4>
@@ -225,6 +216,7 @@
                                 <input type="text" id="ingredientNameInput" maxlength="80" placeholder="e.g., Aqua" autocomplete="off" aria-required="true" aria-describedby="ingredientNameHint">
                                 <div class="hint-row"><p class="field-hint" id="ingredientNameHint">Only the one official name printed on labels, for example Aqua. Do not add other names here (not "Aqua / Water"): put Water, Eau under Also known as.</p></div>
                                 <div class="qf-tools"><button type="button" class="btn primary" id="ingredientQuickBtn" aria-describedby="ingredientQuickHint"><i data-icon="sparkle"></i>Fill from the name</button></div>
+                                <p class="field-hint qf-full" id="ingredientQuickFull" hidden>All boxes are filled.</p>
                                 <p class="field-hint" id="ingredientQuickHint">An entry with empty boxes fills them by itself when it opens, from PubChem and GlowUp's rules, with the reason under each group. After you change the name, press the button or Enter. Nothing is saved until you press Save.</p>
                                 <p class="field-hint qf-status" id="ingredientQuickStatus" role="status" aria-live="polite"></p>
                             </div>

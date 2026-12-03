@@ -219,6 +219,13 @@ export function mountSourceLinks({ getName, getCas, getToken, onChange }) {
             r.input.value = url; r.checked = null; paint(r); onChange();
         },
 
+        // 3 Dec 2026: another search result picked: the link the last one set by itself goes, if nobody changed it
+        clearIf(key, url) {
+            const r = rows.get(key);
+            if (!r || r.input.value.trim() !== String(url || "").trim()) return;
+            r.input.value = ""; r.checked = null; paint(r); onChange();
+        },
+
         firstError() {
             for (const r of rows.values()) { const v = checkSourceUrl(r.input.value); if (!v.ok) return { input: r.input, message: `${r.field.label} source link: ${v.error}` }; }
             return null;
