@@ -28,7 +28,7 @@ namespace GlowUp.Data
     public static class CatalogSync
     {
         /// <summary>A list that was checked less than this many minutes ago is used without asking the database again.</summary>
-        public static float RefreshMinutes = 10f;
+        public static float RefreshMinutes = 1f;
         /// <summary>After this many hours everything is downloaded again once.</summary>
         public static float FullDownloadEveryHours = 24f;
 

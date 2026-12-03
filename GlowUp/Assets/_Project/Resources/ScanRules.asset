@@ -16,7 +16,7 @@ MonoBehaviour:
   minimumCheckedShare: 0.5
   longestIngredientName: 70
   unknownIngredientsAllowed: 0
-  refreshMinutes: 10
+  refreshMinutes: 1
   fullDownloadEveryHours: 24
   aiRecognitionsPerScanSession: 2
   aiListLookUpsPerScanSession: 2

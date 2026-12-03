@@ -27,7 +27,7 @@ namespace GlowUp.Scan
 
         [Header("Keeping the product, brand and ingredient lists up to date")]
         [Tooltip("A list that was checked less than this many minutes ago is used as it is, without asking the database again")]
-        [Min(0f)] public float refreshMinutes = 10f;
+        [Min(0f)] public float refreshMinutes = 1f;
         [Tooltip("Normally only what changed is downloaded. After this many hours everything is downloaded again once, to catch entries that were deleted.")]
         [Min(1f)] public float fullDownloadEveryHours = 24f;
 
