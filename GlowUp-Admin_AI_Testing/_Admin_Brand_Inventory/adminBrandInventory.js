@@ -71,7 +71,7 @@ import {
     barcodeDigits, originEntry, originsAfterFill, uncheckedFields, markChecked, cleanOrigins, similarProducts, similarBrands,
     reviewReason, skippedLine, FILL_FIELDS, STATE_WORDS, METHODS, DETECTED, NEEDS_REVIEW, VERIFIED, TYPED, REVIEW_CHANGES, waiting
 } from "../_Shared/capture.js";
-import { loadCatalogue, lookupProduct, lookupBrand } from "../_Shared/quickFill.js";
+import { loadCatalogue, lookupProduct, lookupBrand, localProducts, onlineProducts } from "../_Shared/quickFill.js";
 import { waitingForList, suggestionFrom, LISTS_PER_LOAD } from "../_Shared/productListFill.js";
 import { parseBarcodes, lookupBatch, batchSummary } from "../_Shared/batchBarcodes.js";
 import { mountSearchImport } from "./searchImport.js";
@@ -434,7 +434,10 @@ document.addEventListener("DOMContentLoaded", async () => {
     attentionLabel(el("inventorySearchStatus").closest(".panel-head").querySelector(".spacer"), el("notesList"));
     searchImport = mountSearchImport({
         lookup: (text) => lookupProduct(text, { getToken: () => (auth.currentUser ? auth.currentUser.getIdToken() : "") }),
-        lookupBrand: (text) => lookupBrand(text),
+        localProducts,
+        token: () => (auth.currentUser ? auth.currentUser.getIdToken() : ""),
+        brands: () => everyBrand, products: () => everyProduct,
+        onlineProducts,
         inInventory: (c) => everyProduct.find((p) => !p.binned && ((c.barcode && barcodeKey(p.barcode) && barcodeKey(p.barcode) === barcodeKey(c.barcode))
             || (sameKey(p.name) === sameKey(c.name) && sameKey(p.brandName) === sameKey(c.brand)))) || null,
         brandProducts: (text) => {

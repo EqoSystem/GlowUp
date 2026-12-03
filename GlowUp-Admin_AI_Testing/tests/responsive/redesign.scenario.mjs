@@ -8,9 +8,7 @@ try {
     for (const [width, height] of [[1440, 900], [390, 844]]) {
         const { page, errors, settle } = await openPage(browser, "inv", { width, height });
         await settle(1200);
-        // 2 Dec 2026 (owner): the Search and import panel is removed; its holder shows only while a file import or a batch runs
-        ok(await page.isHidden("#siPanel") && await page.locator("#siQuery, #siRun, #siResults, #siBatch").count() === 0, `${width}px: no Search and import panel, search box or Search button`);
-        ok(!/Search and import/.test(await page.textContent(".board")), `${width}px: no "Search and import" title or Pending reminder left on the page`);
+        ok(await page.isVisible("#siPanel") && await page.locator("#siQuery, #siRun, [data-si-mode]").count() === 5, `${width}px: the Search and import panel is back (3 Dec 2026; its own checks are in searchImport.scenario.mjs)`);
         ok(await page.locator("[data-si-tab], #siPhone, #siMany, #rqNext").count() === 0, `${width}px: one search box; no barcode list window, no "Review next item"`);
         ok(await page.isHidden("#batchLookupBtn"), `${width}px: the separate Batch Lookup button is gone from the table`);
         await page.waitForSelector("#rqBody tr[data-rq]", { timeout: 8000 });
@@ -60,7 +58,7 @@ try {
     await page.click('#curatorStats [data-risk="r:flagged"]');
     await page.waitForTimeout(300);
     ok(await page.evaluate(() => document.getElementById("ingredientRiskFilter").value === "r:flagged"), "curator: a result count filters the list");
-    ok(await page.locator("#chooseIngredientFileBtn").count() === 0 && await page.locator("#curSiPanel, #curSiRun").count() === 0, "curator: no Search and import panel (2 Dec 2026)");
+    ok(await page.locator("#chooseIngredientFileBtn").count() === 0 && await page.locator("#curSiPanel, #curSiRun").count() === 2, "curator: the Search and import panel is back (3 Dec 2026)");
     ok(await page.locator("#curSiMany").count() === 0, "curator: no Add ingredient list button");
     await page.waitForSelector("#cqBody .cq-ing", { timeout: 6000 }).catch(() => {});
     ok(await page.locator(".cq-table thead th").count() === 3 && /Product/.test(await page.textContent(".cq-table thead")) && /Source/.test(await page.textContent(".cq-table thead")), "curator: the Review queue is a table of product, list and source");

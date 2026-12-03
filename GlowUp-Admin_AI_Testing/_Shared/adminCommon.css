@@ -2674,7 +2674,9 @@ body:not(.layout-editing) .board.two-sides > .panel[data-side="side"] { grid-col
 .cq-ing.unknown { border-color: var(--bad, #b3261e); color: var(--text); background: color-mix(in srgb, var(--bad, #b3261e) 10%, var(--surface)); font-weight: 600; }
 .cq-ing:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 @media (pointer: coarse) { .cq-ing { min-height: 44px; } }
-@media (max-width: 640px) { .si-table th:nth-child(3), .si-table td:nth-child(3), .si-table th:nth-child(5), .si-table td:nth-child(5) { display: none; } .si-batch .save-btn { flex: 1 1 100%; } }
+@media (max-width: 640px) { .si-table .si-extra { display: none; } .si-batch .save-btn { flex: 1 1 100%; } }
+/* the batch bar takes its own space: stuck to the bottom it lay over the results */
+.search-import .si-batch { position: static; }
 
 /* QA 30 Nov 2026 (owner): "Find and import product details" — dark search field with the pink focus ring, result cards with
    a picture, brand, name, source, and View Source / Review & Edit */
@@ -2760,3 +2762,54 @@ body:not(.layout-editing) .board.two-sides > .panel[data-side="side"] { grid-col
     .qf-site-row .qf-hit-text { flex: 1 1 calc(160 * var(--u)); }
     .qf-site-row .qf-hit-actions { flex: 1 1 100%; }
 }
+
+.si-row { display: flex; gap: calc(10 * var(--u)); align-items: center; flex-wrap: wrap; margin-top: calc(10 * var(--u)); }
+.si-input { flex: 1 1 calc(280 * var(--u)); min-width: 0; min-height: calc(44 * var(--u)); }
+.si-run-head { display: flex; gap: calc(10 * var(--u)); align-items: center; flex-wrap: wrap; }
+.si-say { flex: 1 1 calc(260 * var(--u)); min-width: 0; font-weight: 600; }
+.si-status-line { margin-top: calc(10 * var(--u)); }
+.si-run-head [hidden], .si-batch[hidden], .si-results[hidden] { display: none; }
+@media (max-width: 767px) { .si-row > .save-btn { flex: 1 1 100%; } }
+/* 3 Dec 2026 (owner): Search and import is back: mode buttons beside the box, brand rows, content under its row. */
+.si-modes { display: inline-flex; flex: 0 0 auto; gap: calc(4 * var(--u)); padding: calc(3 * var(--u)); border: 1px solid var(--border); border-radius: 999px; }
+.si-modes .seg { min-height: calc(36 * var(--u)); padding-inline: calc(14 * var(--u)); }
+.si-note { margin-top: calc(8 * var(--u)); }
+.si-note[hidden] { display: none; }
+.si-scroll { max-height: min(60vh, calc(560 * var(--u))); overflow: auto; }
+.si-online { display: flex; justify-content: flex-start; margin-top: calc(10 * var(--u)); }
+
+.si-table td { vertical-align: middle; }
+.si-name { overflow-wrap: anywhere; min-width: calc(160 * var(--u)); }
+.si-status .chip, .si-status .btn { margin: calc(2 * var(--u)) 0; }
+.si-table .actions { text-align: right; white-space: nowrap; }
+.si-brand > td { background: var(--surface-2); }
+.si-in-brand .si-name { padding-left: calc(28 * var(--u)); }
+.si-detail { display: flex; gap: calc(14 * var(--u)); align-items: flex-start; flex-wrap: wrap; }
+.si-picture { width: calc(96 * var(--u)); height: calc(96 * var(--u)); object-fit: contain; border-radius: var(--radius-sm); border: 1px solid var(--border); }
+.si-detail-text { flex: 1 1 calc(240 * var(--u)); min-width: 0; display: grid; gap: calc(8 * var(--u)); overflow-wrap: anywhere; }
+.si-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(calc(140 * var(--u)), 1fr)); gap: calc(8 * var(--u)); margin: 0; }
+.si-facts dt { font-size: .8em; color: var(--muted); }
+.si-facts dd { margin: 0; }
+@media (max-width: 767px) {
+    .si-modes { flex: 1 1 100%; justify-content: stretch; }
+    .si-modes .seg { flex: 1; min-height: calc(44 * var(--u)); justify-content: center; }
+}
+/* phones: a result is a small card (tick | name, then status and View under it), so nothing is pushed off the side */
+@media (max-width: 640px) {
+    .search-import .si-scroll table.si-table, .search-import .si-table tbody { display: block; width: 100%; min-width: 0; }
+    .search-import .si-table thead { display: none; }
+    .search-import .si-table tr { display: grid; grid-template-columns: calc(36 * var(--u)) minmax(0, 1fr) auto; align-items: center; gap: calc(6 * var(--u)) calc(8 * var(--u)); padding: calc(10 * var(--u)); border-bottom: 1px solid var(--border); }
+    .search-import .si-table tr > td { display: block; width: auto; min-width: 0; padding: 0; border: 0; background: none; }
+    .search-import .si-table tr > td.si-extra { display: none; }
+    .search-import .si-table td.si-pick { grid-area: 1 / 1; }
+    .search-import .si-table td.si-name { grid-area: 1 / 2 / 2 / 4; padding-left: 0; }
+    .search-import .si-table td.si-status { grid-area: 2 / 2; }
+    .search-import .si-table td.si-status .chip { white-space: nowrap; }
+    .search-import .si-table td.actions { grid-area: 2 / 3; }
+    .search-import .si-table tr.si-brand { background: var(--surface-2); }
+    .search-import .si-table tr.si-in-brand { padding-left: calc(22 * var(--u)); }
+    .search-import .si-table tr.si-detail-row > td, .search-import .si-table td.table-message { grid-column: 1 / -1; }
+}
+/* a website being read: only its progress shows here; the products go into the results table */
+.si-site { margin-top: calc(10 * var(--u)); display: grid; gap: calc(8 * var(--u)); }
+.si-site[hidden], .si-site .qf-site-tools, .si-site .qf-site-list { display: none; }

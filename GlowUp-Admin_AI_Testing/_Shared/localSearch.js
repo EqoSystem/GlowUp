@@ -15,13 +15,11 @@ export function createRateLimit(max, windowMs, now = Date.now) {
     };
 }
 
-/** Products whose brand and name hold every typed word, or whose barcode is the typed digits (leading zeros ignored). */
+/** Products whose brand and name hold every typed word. */
 export function matchProducts(all, typed) {
     const words = flat(typed).split(" ").filter(Boolean);
     if (!words.length) return [];
-    const code = /^\s*\d{6,14}\s*$/.test(typed) ? String(typed).trim().replace(/^0+/, "") : "";
     return (all || []).filter((c) => {
-        if (code) return String(c.barcode || "").replace(/\D/g, "").replace(/^0+/, "") === code;
         const text = flat(`${c.brand} ${c.name}`), tight = text.replace(/ /g, "");
         return words.every((w) => text.includes(w)) || tight.includes(words.join(""));
     });

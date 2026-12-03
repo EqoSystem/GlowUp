@@ -67,6 +67,7 @@ import { autoFitPatch, autoDetailsPatch, suggestFit, refFunction, REF_CREDIT } f
 import { FIELD_GUIDE, SOURCES, linksFor, allSourcesFor, addReference, labelBareUrls, pubchemLookupUrl, firstCompoundId, pubchemPageUrl, insertPaste } from "../_Shared/fieldSources.js";
 import { parseSourceUrl, searchInci, nameOfCosingId, SITES } from "./ingredientSources.js";
 import { loadInciIndex, identify as identifyInci } from "../_Shared/inciNames.js";
+import { mountCuratorSearch } from "./curatorSearch.js";
 import { aliasesWithInci, firstAlias, needsClassification, MAX_PURPOSE, CLASSIFICATION_REQUIRED_ON_EXISTING, PURPOSE_REQUIRED_ON_EXISTING } from "../_Shared/classificationRules.js";
 
 const pageState = { page: 1, size: 10 };
@@ -438,6 +439,15 @@ document.addEventListener("DOMContentLoaded", async () => {
     el("ingredientsList").addEventListener("keydown", (event) => { if (event.key === "Enter" && event.target.matches(".ingredient-card")) { event.preventDefault(); toggleDetails(event.target.dataset.id); } });
 
 
+    mountCuratorSearch({
+        find: (name) => { const key = sameKey(name); return everyIngredient.find((item) => keysOf(item).includes(key)) || null; },
+        draft: (name) => draftIngredient(name, { strict: true }),
+        add: addSearched,
+        reload: () => loadIngredients(),
+        open: (item) => openIngredientForm(item),
+        show: showWaiting
+    });
+
     const askedFor = new URLSearchParams(window.location.search);
     loadIngredients().then(() => {
         startCuratorLive();
@@ -492,6 +502,25 @@ function narrow(source, risk) {
 
 
 
+
+// Search and import (3 Dec 2026): one ticked name becomes a Pending entry. "ai" source = nobody has checked it yet.
+async function addSearched(name, signal) {
+    const has = (list) => everyIngredient.some((item) => keysOf(item).some((k) => list.includes(k)));
+    if (has([sameKey(name)])) return "listed";
+    const draft = await draftIngredient(name, { strict: true });
+    if (!draft.identified) return "unknown";
+    if (has([draft.name, ...draft.aliases].map(sameKey))) return "listed";
+    if (signal.aborted) throw new Error("stopped");
+    await addDoc(collection(db, "ingredients"), ingredientRecord(draft, { uid: reviewer(), via: "search-import", stamp: serverTimestamp(), classes: classifications(), maxPurpose: MAX_PURPOSE }));
+    return "added";
+}
+
+// the new entries wait for review: the list shows only those
+function showWaiting() {
+    el("ingredientSearchInput").value = ""; el("ingredientRiskFilter").value = ""; el("ingredientSourceFilter").value = "review"; quick = "";
+    if (org.view.kind !== "all") org.show({ kind: "all" }); else fromFirstPage();
+    el("ingredientsList").closest(".panel").scrollIntoView({ block: "start" });
+}
 
 // PERFORMANCE (30 Nov 2026 owner QA): one save used to start up to three whole reloads in a row: the save's own reload, the
 // live watcher hearing that same save, and the watcher hearing the product flags the reload had just written. Now:

@@ -34,3 +34,7 @@ fdaCatalogue.json, obfMakeup.json, obfCategories.json, inciNames.json (all shipp
 
 ## Left to the builder
 Markup, file layout, test scenarios.
+
+## Change, same day (owner)
+Barcode search removed from the inventory panel. A pasted https website link is read with the existing brand website scan;
+its products show in the same results. Limit: 5 links per minute.

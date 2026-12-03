@@ -296,3 +296,34 @@ export async function lookupIngredient(name) {
     const a = aliasesFromPubchem(synonyms, typed), d = descriptionFromPubchem(description);
     return { cid: a.cid || d.cid, aliases: a.aliases, chemical: d.text };
 }
+
+// 3 December 2026 (Search and import): every product the site ships with, read once and then searched in memory.
+let localAll = null;
+export async function localProducts() {
+    if (localAll) return localAll;
+    const [list, dump] = await Promise.all([loadCatalogue(), loadObfDump()]);
+    if (!(list.products || []).length || !(dump.items || []).length) {
+        catalogue = null; obfDump = null;                                   // a failed read is asked again on Retry
+        throw new Error("The product lists did not load.");
+    }
+    // the same brand and name once (mergeCandidates compares every pair: seconds on the whole list); a later copy fills the gaps
+    const byKey = new Map();
+    for (const c of list.products.map(fromFdaCatalogue).concat(dump.items.map(fromObfDump)).filter(Boolean)) {
+        const key = compactName(c.brand) + "|" + compactName(c.name);
+        const kept = byKey.get(key);
+        if (!kept) { byKey.set(key, { ...c }); continue; }
+        ["cosmeticType", "barcode", "fdaNumber", "imageUrl", "ingredientsText"].forEach((k) => { if (!kept[k]) kept[k] = c[k]; });
+        if (!kept.ingredients.length) kept.ingredients = c.ingredients;
+        kept.sources = Array.from(new Set(kept.sources.concat(c.sources))).slice(0, 10);
+        if (kept.originLabel !== c.originLabel && !kept.originLabel.includes(c.originLabel)) kept.originLabel += " + " + c.originLabel;
+    }
+    localAll = Array.from(byKey.values());
+    return localAll;
+}
+
+// "Search online": Open Beauty Facts only, when the admin asks. Rejects when it cannot be reached.
+export async function onlineProducts(text) {
+    const [json, table] = await Promise.all([getJson(offSearchUrl(text)), loadCategoryTable()]);
+    if (!json || !Array.isArray(json.products)) throw new Error("Open Beauty Facts could not be reached.");
+    return mergeCandidates(json.products.map((p) => fromOpenBeautyFacts(p, table)).filter(Boolean));
+}

@@ -347,6 +347,7 @@ export function mountSiteScan({ host, token, brands, products, review, importRec
         chosen: () => items.filter((it) => selected.has(it.url) && canImport(it)).map(candidateOf),
         refresh: () => { if (host.firstElementChild) paintAll(); },
         found: () => items.slice(),
+        candidates: () => items.filter((it) => !it.out).map(candidateOf),   // Search and import: the scan's products in its own results
         running: () => scanning,
         reset: () => { run++; scanning = false; clearTimeout(typing); items = []; failures = []; site = null; selected = new Set(); lastUrl = ""; stage = -1; view.text = ""; view.category = ""; host.hidden = true; host.innerHTML = ""; }
     };

@@ -54,9 +54,39 @@
                 </div>
             </section>
 
-            <!-- 2 Dec 2026 (owner): the "Search and import" panel was removed. This holder only shows a file import or a batch
-                 while one runs (CSS hides it while everything in it is hidden); it has no title, menu or search box. -->
-            <section class="panel search-import si-host" id="siPanel">
+            <section class="panel search-import" id="siPanel" data-panel="searchImport" data-label="Search and import" data-w="12">
+                <div class="panel-head">
+                    <h3 class="panel-title">Search and import</h3>
+                </div>
+                <p class="panel-lead">Search a brand or a product name, or paste a brand's website. Tick what to import, from as many searches as you like, then import the batch.</p>
+                <div class="si-row">
+                    <label class="sr-only" for="siQuery">Brand, product name or website link</label>
+                    <input type="search" id="siQuery" class="si-input" placeholder="Brand, product name or website link" autocomplete="off" maxlength="400">
+                    <div class="si-modes" role="group" aria-label="What to show">
+                        <button type="button" class="seg" data-si-mode="all" aria-pressed="true">All</button>
+                        <button type="button" class="seg" data-si-mode="brand" aria-pressed="false">Brand</button>
+                        <button type="button" class="seg" data-si-mode="product" aria-pressed="false">Product</button>
+                    </div>
+                    <button type="button" class="save-btn" id="siRun" data-hint="Search: looks through the lists already on this page. Nothing is saved.">Search</button>
+                </div>
+                <p class="field-hint si-note" id="siNote" role="status" aria-live="polite">Loading the product lists...</p>
+                <div class="si-site" id="siSite" hidden></div>
+                <div class="si-results" id="siResults" hidden>
+                    <div class="si-results-head"><strong id="siResultsTitle"></strong><span class="spacer"></span><button type="button" class="btn" id="siPickAll" data-hint="Tick all new: every product found that is not in the inventory yet.">Tick all new</button></div>
+                    <div class="table-container si-scroll">
+                        <table class="admin-table si-table">
+                            <thead><tr><th><span class="sr-only">Pick</span></th><th>Name</th><th class="si-extra">Type</th><th class="si-extra">Ingredient list</th><th>Status</th><th><span class="sr-only">View</span></th></tr></thead>
+                            <tbody id="siBody"></tbody>
+                        </table>
+                    </div>
+                    <div class="si-online"><button type="button" class="btn" id="siOnline" data-hint="Search online: asks Open Beauty Facts for more. Your results stay.">Search online</button></div>
+                </div>
+                <div class="si-batch" id="siBatch" hidden>
+                    <span class="si-batch-words" id="siBatchWords" role="status" aria-live="polite"></span>
+                    <span class="spacer"></span>
+                    <button type="button" class="btn" id="siBatchClear" data-hint="Clear: unticks every product in the batch. Nothing was saved.">Clear</button>
+                    <button type="button" class="save-btn" id="siBatchImport" data-hint="Import batch: every ticked product is saved as Pending and waits in the Review queue below.">Import batch</button>
+                </div>
                 <div class="si-file" id="siFile" hidden>
                     <button type="button" class="btn" id="chooseInventoryFileBtn"><i data-icon="upload"></i>Choose file</button>
                     <input id="inventoryFileInput" type="file" accept=".pdf,.xlsx,.xls,.docx,.csv,.txt,text/csv,text/plain,application/pdf,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.wordprocessingml.document" hidden>

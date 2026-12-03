@@ -16,6 +16,8 @@ import { draftIngredient, ingredientRecord } from "../_Shared/draftIngredient.js
 import { classifications, loadClassifications } from "../_Shared/adminClassifications.js";
 import { runImport, reviewRows, countResults, STEPS, RESULT_WORDS, FLAGGED, NO_RULE, NOT_IDENTIFIED } from "../_Shared/importChain.js";
 import { matchRoute } from "../_Shared/capture.js";
+import { mountSiteScan } from "./siteScan.js";
+import { createRateLimit, matchProducts, groupBrands } from "../_Shared/localSearch.js";
 
 export const NEW_PRODUCT = "New product";
 const el = (id) => document.getElementById(id);
@@ -27,8 +29,10 @@ const hostOf = (url) => { try { return new URL(url).hostname.replace(/^www\./, "
 
 /**
  * deps (from the inventory page):
+ *   token(), brands(), products()   for reading a pasted website (siteScan.js, api/official-page.js)
+ *   localProducts()           every product the site ships with, loaded once (quickFill.localProducts)
+ *   onlineProducts(text)      "Search online": Open Beauty Facts only (quickFill.onlineProducts)
  *   lookup(text)              the page's product look-up (quickFill.lookupProduct)
- *   lookupBrand(text)         every product of one brand the sources know (quickFill.lookupBrand)
  *   inInventory(candidate)    the inventory product that is this candidate (same barcode, or same brand and name), or null
  *   brandProducts(text)       the inventory products of the brand typed (not in the bin)
  *   library()                 Curator entries { id, name, techName, aliases, allergenTags, avoidForSkinTypes, riskLevel, sources, identified }
@@ -40,23 +44,17 @@ const hostOf = (url) => { try { return new URL(url).hostname.replace(/^www\./, "
  *   openProduct(product)      opens the product form (to add a list by hand)
  *   reload()                  reads the lists again
  */
-// 2 Dec 2026 (owner): the search box, its results and the batch bar were removed from the page. The module still runs the
-// Review queue, the file import and the batch progress, so a removed element is a detached stand-in that is never shown.
-const standIns = new Map();
-function siEl(id) {
-    const there = el(id);
-    if (there) return there;
-    if (!standIns.has(id)) standIns.set(id, document.createElement(/Query/.test(id) ? "input" : /Run|Import|Clear|PickAll/.test(id) ? "button" : /Body/.test(id) ? "tbody" : "div"));
-    return standIns.get(id);
-}
-
 export function mountSearchImport(deps) {
-    const queryBox = siEl("siQuery"), run = siEl("siRun"), progress = el("siProgress");
-    const results = siEl("siResults"), body = siEl("siBody"), batchBar = siEl("siBatch");
+    const queryBox = el("siQuery"), run = el("siRun"), progress = el("siProgress");
+    const results = el("siResults"), body = el("siBody"), batchBar = el("siBatch");
     let busy = false, abort = null, fallback = null, fromReport = null, plan = null;
     const queueState = { page: 1, size: 10 };
     let reports = [];
-    let shown = [];                                   // the rows of the last search: { key, candidate, owner }
+    let shown = [];                                   // the products of the last search: { key, candidate, owner }
+    let brandRows = [];                               // the brands of the last search: { brand, rows, open }
+    const viewing = new Set();                        // product keys whose content is open
+    let mode = "all", lastTyped = "";
+    const searchRate = createRateLimit(20, 10000), onlineRate = createRateLimit(5, 60000), linkRate = createRateLimit(5, 60000);
     const batch = new Map();                          // ticked products, kept across searches and brands: key -> candidate
 
     // a file picked from the + menu (or a shortcut) shows its progress in this panel
@@ -66,86 +64,216 @@ export function mountSearchImport(deps) {
     queryBox.addEventListener("keydown", (event) => { if (event.key === "Enter") { event.preventDefault(); search(); } });
     run.addEventListener("click", search);
 
-    const lock = (on) => { busy = on; run.disabled = on; queryBox.readOnly = on; siEl("siBatchImport").disabled = on || batch.size === 0; siEl("siBatchClear").disabled = on; siEl("siPickAll").disabled = on; };
+    const lock = (on) => { busy = on; run.disabled = on; el("siOnline").disabled = on; queryBox.readOnly = on; el("siBatchImport").disabled = on || batch.size === 0; el("siBatchClear").disabled = on; el("siPickAll").disabled = on; };
     const keyOf = (c) => [compact(c.brand), compact(c.name), String(c.barcode || "").replace(/\D/g, "")].join("|");
     const compact = (t) => String(t || "").toLowerCase().replace(/[^a-z0-9]+/g, "");
 
-    // ---------- 1. Search: brand, product name, or several barcodes ----------
+    // ---------- 1. Search (3 Dec 2026): the lists on the page first; online only from "Search online" ----------
+    const note = (text) => { el("siNote").textContent = text; el("siNote").hidden = !text; };
+    const loadLocal = () => deps.localProducts().then((all) => { note(""); return all; }).catch((error) => { note("The product lists did not load. Press Search to try again."); throw error; });
+    loadLocal().catch(() => {});
+
+    const rowOf = (c) => ({ key: keyOf(c), candidate: c, owner: deps.inInventory(c) });
+    const newFirst = (rows) => rows.sort((a, b) => Number(!!a.owner) - Number(!!b.owner));
+    const allRows = () => shown.concat(...brandRows.map((b) => b.rows));
+    const findRow = (key) => allRows().find((r) => r.key === key);
+    const MOST = 60;
+
+    // products found -> the two lists on screen. Brand shows only brands, Product only products.
+    function arrange(found, typed) {
+        const brands = mode === "product" ? [] : groupBrands(found, typed);
+        brandRows = brands.slice(0, 20).map((b) => ({ brand: b.brand, rows: newFirst(b.products.map(rowOf)), open: false }));
+        shown = mode === "brand" ? [] : newFirst(matchProducts(found, typed).map(rowOf)).slice(0, MOST);
+    }
+    const title = (typed) => {
+        const parts = [];
+        if (brandRows.length) parts.push(`${brandRows.length} brand${brandRows.length === 1 ? "" : "s"}`);
+        if (shown.length) parts.push(`${shown.length}${shown.length === MOST ? "+" : ""} product${shown.length === 1 ? "" : "s"}`);
+        return parts.length ? `${parts.join(" and ")} for "${typed}"` : `Nothing found for "${typed}". Check the spelling, or press Search online.`;
+    };
+
     async function search() {
         if (busy) return;
-        if (!progress.hidden && !abort) { progress.hidden = true; runRows = []; }
         const typed = queryBox.value.trim();
-        if (!typed) { queryBox.focus(); notify("Type a brand, a product name or a barcode first.", "info"); return; }
+        if (!typed) { queryBox.focus(); notify("Type a brand or a product name, or paste a website link, first.", "info"); return; }
+        if (/^(https?:\/\/|www\.)/i.test(typed)) { readWebsite(typed); return; }
+        if (/^[\d\s,;]+$/.test(typed)) { note("Barcodes are not searched here. Type a name or paste a website link."); return; }
+        siteRun = false; site.reset(); el("siOnline").hidden = false;
+        const wait = searchRate();
+        if (wait) { note(`Too many searches. Wait ${wait} second${wait === 1 ? "" : "s"}.`); return; }
+        if (!progress.hidden && !abort) { progress.hidden = true; runRows = []; }
         lock(true);
         results.hidden = false;
-        siEl("siResultsTitle").textContent = `Searching for "${typed}"...`;
+        el("siResultsTitle").textContent = `Searching for "${typed}"...`;
         body.innerHTML = `<tr><td colspan="6" class="table-message"><span class="sk sk-line" aria-hidden="true"></span></td></tr>`;
         try {
-            const parts = typed.split(/[\s,;]+/).filter(Boolean);
-            const codes = parts.length > 1 && parts.every((t) => /^\d{6,14}$/.test(t)) ? parts.slice(0, 30) : null;
-            let found = [];
-            if (codes) {
-                for (const code of codes) { const r = await deps.lookup(code).catch(() => ({ candidates: [] })); if (r.candidates && r.candidates[0]) found.push(r.candidates[0]); }
-            } else {
-                const [brand, name] = await Promise.all([deps.lookupBrand(typed).catch(() => ({ candidates: [] })), deps.lookup(typed).catch(() => ({ candidates: [] }))]);
-                found = (brand.candidates || []).concat(name.candidates || []);
-            }
-            const seen = new Set();
-            shown = [];
-            found.forEach((c) => { const key = keyOf(c); if (!c || !c.name || seen.has(key)) return; seen.add(key); shown.push({ key, candidate: c, owner: deps.inInventory(c) }); });
-            // the brand's products that are in the inventory already, also when no source lists them (the admin can review them)
-            if (!codes) deps.brandProducts(typed).forEach((p) => {
-                const key = keyOf({ brand: p.brandName, name: p.name, barcode: p.barcode });
-                if (shown.some((r) => r.owner && r.owner.id === p.id) || seen.has(key)) return;
-                seen.add(key); shown.push({ key, candidate: { brand: p.brandName, name: p.name, cosmeticType: p.cosmeticType, ingredients: p.ingredients, originLabel: "GlowUp inventory" }, owner: p });
+            const all = await loadLocal();
+            note("");
+            lastTyped = typed; viewing.clear();
+            arrange(all, typed);
+            // the brand's products that are in the inventory already, also when no list has them (the admin can review them)
+            deps.brandProducts(typed).forEach((p) => {
+                if (mode === "brand" || allRows().some((r) => r.owner && r.owner.id === p.id)) return;
+                const c = { brand: p.brandName, name: p.name, cosmeticType: p.cosmeticType, ingredients: p.ingredients, originLabel: "GlowUp inventory" };
+                shown.push({ key: keyOf(c), candidate: c, owner: p });
             });
-            shown.sort((a, b) => Number(!!a.owner) - Number(!!b.owner));
-            siEl("siResultsTitle").textContent = shown.length ? `${shown.length} found for "${typed}"` : `Nothing found for "${typed}". Check the spelling, or try the brand alone.`;
+            el("siResultsTitle").textContent = title(typed);
             paintResults();
         } catch (error) {
-            siEl("siResultsTitle").textContent = "The search stopped. " + describeError(error);
-            body.innerHTML = `<tr><td colspan="6" class="table-message"><button type="button" class="btn" data-si-retry>Retry</button></td></tr>`;
+            results.hidden = true;
         } finally { lock(false); paintBatch(); }
     }
+
+    // ---------- a pasted website (3 Dec 2026): the brand website scan reads it; its products show in the same results ----------
+    let siteRun = false;
+    const site = mountSiteScan({
+        host: el("siSite"), token: deps.token, brands: deps.brands, products: deps.products, pick: true,
+        review: () => {}, importRecords: () => Promise.reject(new Error("Products are imported with Import batch.")),
+        onDone: () => showSite()
+    });
+    function showSite() {
+        if (!siteRun) return;
+        siteRun = false;
+        const found = site.candidates();
+        lock(false);
+        if (!found.length) return;                 // the scan's own line says why, with Retry
+        site.reset();
+        const rows = newFirst(found.map(rowOf));
+        brandRows = []; shown = mode === "brand" ? [] : rows;
+        if (mode === "brand") rows.forEach((r) => {
+            const group = brandRows.find((b) => compact(b.brand) === compact(r.candidate.brand));
+            if (group) group.rows.push(r); else brandRows.push({ brand: r.candidate.brand, rows: [r], open: false });
+        });
+        results.hidden = false;
+        el("siOnline").hidden = true;
+        el("siResultsTitle").textContent = `${rows.length} product${rows.length === 1 ? "" : "s"} read from the website`;
+        paintResults(); paintBatch();
+    }
+    function readWebsite(typed) {
+        let url = null;
+        try { url = new URL(/^www\./i.test(typed) ? "https://" + typed : typed); } catch (error) { url = null; }
+        if (!url || url.protocol !== "https:") { note("Paste the whole address, starting with https://"); return; }
+        const wait = linkRate();
+        if (wait) { note(`Too many website links. Wait ${wait} second${wait === 1 ? "" : "s"}.`); return; }
+        note(""); lastTyped = ""; viewing.clear(); results.hidden = true;
+        siteRun = true; lock(true);
+        site.start(url.href).catch((error) => { siteRun = false; lock(false); note("The website could not be read. " + describeError(error)); });
+    }
+    // Stop, or a scan that failed, ends the wait: whatever was read is shown
+    new MutationObserver(() => {
+        const stop = el("siSite").querySelector('[data-site="stop"]');
+        if (siteRun && stop && stop.hidden && !site.running()) showSite();
+    }).observe(el("siSite"), { subtree: true, attributes: true, childList: true });
+
+    async function searchOnline() {
+        if (busy || !lastTyped) return;
+        const wait = onlineRate();
+        if (wait) { note(`Too many online searches. Wait ${wait} second${wait === 1 ? "" : "s"}.`); return; }
+        const typed = lastTyped;
+        lock(true);
+        note("Asking Open Beauty Facts...");
+        try {
+            const online = await deps.onlineProducts(typed);
+            const known = new Set(allRows().map((r) => r.key));
+            const fresh = online.filter((c) => c && c.name && !known.has(keyOf(c)));
+            for (const c of fresh) {
+                if (mode !== "brand") shown.push(rowOf(c));
+                if (mode === "product") continue;
+                const group = brandRows.find((b) => compact(b.brand) === compact(c.brand));
+                if (group) group.rows.push(rowOf(c));
+                else if (compact(c.brand).includes(compact(typed))) brandRows.push({ brand: c.brand, rows: [rowOf(c)], open: false });
+            }
+            el("siResultsTitle").textContent = title(typed);
+            note(fresh.length ? `${fresh.length} more found online.` : "Nothing more was found online.");
+            paintResults();
+        } catch (error) {
+            note("The online search did not work. Your results are still here.");
+        } finally { lock(false); paintBatch(); }
+    }
+    el("siOnline").addEventListener("click", searchOnline);
+    el("siPanel").querySelectorAll("[data-si-mode]").forEach((button) => button.addEventListener("click", () => {
+        if (busy || mode === button.dataset.siMode) return;
+        mode = button.dataset.siMode;
+        el("siPanel").querySelectorAll("[data-si-mode]").forEach((b) => b.setAttribute("aria-pressed", String(b === button)));
+        if (queryBox.value.trim()) search();
+    }));
+
     body.addEventListener("click", (event) => {
-        if (event.target.closest("[data-si-retry]")) { search(); return; }
+        const view = event.target.closest("[data-si-view]");
+        if (view) { const key = view.dataset.siView; if (!viewing.delete(key)) viewing.add(key); paintResults(); return; }
+        const brand = event.target.closest("[data-si-brand-view]");
+        if (brand) { const group = brandRows[+brand.dataset.siBrandView]; if (group) { group.open = !group.open; paintResults(); } return; }
         const open = event.target.closest("[data-si-open]");
-        if (open) { const row = shown.find((r) => r.owner && r.owner.id === open.dataset.siOpen); if (row) openOwner(row.owner); }
+        if (open) { const row = allRows().find((r) => r.owner && r.owner.id === open.dataset.siOpen); if (row) openOwner(row.owner); }
     });
     body.addEventListener("change", (event) => {
-        const box = event.target.closest("[data-si-pick]");
-        if (!box) return;
-        const row = shown.find((r) => r.key === box.dataset.siPick);
-        if (!row) return;
-        if (box.checked) batch.set(row.key, row.candidate); else batch.delete(row.key);
-        paintBatch();
+        const whole = event.target.closest("[data-si-brand-pick]");
+        if (whole) {
+            const group = brandRows[+whole.dataset.siBrandPick];
+            if (group) group.rows.filter((r) => !r.owner).forEach((r) => { if (whole.checked) batch.set(r.key, r.candidate); else batch.delete(r.key); });
+        } else {
+            const box = event.target.closest("[data-si-pick]");
+            const row = box && findRow(box.dataset.siPick);
+            if (!row) return;
+            if (box.checked) batch.set(row.key, row.candidate); else batch.delete(row.key);
+        }
+        paintResults(); paintBatch();
     });
-    siEl("siPickAll").addEventListener("click", () => { shown.filter((r) => !r.owner).forEach((r) => batch.set(r.key, r.candidate)); paintResults(); paintBatch(); });
-    siEl("siBatchClear").addEventListener("click", () => { batch.clear(); paintResults(); paintBatch(); });
-    siEl("siBatchImport").addEventListener("click", () => importBatch());
+    el("siPickAll").addEventListener("click", () => { allRows().filter((r) => !r.owner).forEach((r) => batch.set(r.key, r.candidate)); paintResults(); paintBatch(); });
+    el("siBatchClear").addEventListener("click", () => { batch.clear(); paintResults(); paintBatch(); });
+    el("siBatchImport").addEventListener("click", () => importBatch());
 
     const openOwner = (p) => { if (p.needsReview && p.ingredients.length) openReview(p); else deps.openProduct(p); };
 
+    // what the product holds, from what is already loaded
+    function detail(c) {
+        const fact = (label, value) => `<div><dt>${label}</dt><dd>${value ? escapeHtml(value) : "-"}</dd></div>`;
+        const links = (c.sources || []).map((s) => lineUrl(s)).filter(Boolean).map((u) => `<a href="${escapeHtml(u)}" target="_blank" rel="noopener noreferrer">${escapeHtml(hostOf(u))} ↗</a>`).join(" ");
+        const list = Array.isArray(c.ingredients) ? c.ingredients : [];
+        const picture = /^https:\/\//i.test(c.imageUrl || "") ? `<img class="si-picture" src="${escapeHtml(c.imageUrl)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : "";
+        return `<div class="si-detail">${picture}<div class="si-detail-text"><dl class="si-facts">${fact("Brand", c.brand)}${fact("Type", c.cosmeticType)}${fact("Barcode", c.barcode)}${fact("FDA number", c.fdaNumber)}${fact("Found in", c.originLabel || c.origin)}</dl>
+            <p class="si-list"><strong>Ingredients (${list.length}):</strong> ${list.length ? escapeHtml(list.join(", ")) : "none in this list"}</p>
+            ${c.note ? `<p class="small muted">${escapeHtml(c.note)}</p>` : ""}<p class="small">Source: ${links || "-"}</p></div></div>`;
+    }
+
+    function productRow(r, inBrand = false) {
+        const c = r.candidate, n = Array.isArray(c.ingredients) ? c.ingredients.length : 0, open = viewing.has(r.key);
+        const pick = r.owner ? "" : `<input type="checkbox" data-si-pick="${escapeHtml(r.key)}" aria-label="Tick ${escapeHtml(c.name)}"${batch.has(r.key) ? " checked" : ""}>`;
+        const status = r.owner
+            ? `<span class="chip ${r.owner.needsReview ? "warn" : "good"}">In inventory · ${r.owner.needsReview ? "Pending" : escapeHtml(r.owner.status || "Active")}</span> <button type="button" class="btn" data-si-open="${escapeHtml(r.owner.id)}">${r.owner.needsReview ? "Review" : "Open"}</button>`
+            : `<span class="chip">New</span>`;
+        return `<tr class="si-product${inBrand ? " si-in-brand" : ""}"><td class="si-pick">${pick}</td><td class="si-name"><strong>${escapeHtml(c.name)}</strong><div class="small muted">${escapeHtml(c.brand || "")}${c.barcode ? " · " + escapeHtml(c.barcode) : ""}</div></td>
+            <td class="si-extra">${escapeHtml(c.cosmeticType || "-")}</td><td class="si-extra">${n ? `${n} ingredients` : `<span class="chip bad">None found</span>`}</td>
+            <td class="si-status">${status}</td><td class="actions"><button type="button" class="btn" data-si-view="${escapeHtml(r.key)}" aria-expanded="${open}">${open ? "Hide" : "View"}</button></td></tr>`
+            + (open ? `<tr class="si-detail-row"><td colspan="6">${detail(c)}</td></tr>` : "");
+    }
+
+    function brandRow(group, at) {
+        const fresh = group.rows.filter((r) => !r.owner), picked = fresh.filter((r) => batch.has(r.key)).length;
+        const pick = fresh.length ? `<input type="checkbox" data-si-brand-pick="${at}" aria-label="Tick every new product of ${escapeHtml(group.brand)}"${picked === fresh.length ? " checked" : ""}>` : "";
+        return `<tr class="si-brand"><td class="si-pick">${pick}</td><td class="si-name"><strong>${escapeHtml(group.brand)}</strong><div class="small muted">Brand · ${group.rows.length} product${group.rows.length === 1 ? "" : "s"}</div></td>
+            <td class="si-extra" colspan="2">${group.rows.length} product${group.rows.length === 1 ? "" : "s"}</td>
+            <td class="si-status"><span class="chip">${fresh.length} new</span>${picked ? ` <span class="chip good">${picked} ticked</span>` : ""}</td>
+            <td class="actions"><button type="button" class="btn" data-si-brand-view="${at}" aria-expanded="${group.open}">${group.open ? "Hide" : "View"}</button></td></tr>`
+            + (group.open ? group.rows.map((r) => productRow(r, true)).join("") : "");
+    }
+
     function paintResults() {
-        if (!shown.length) { body.innerHTML = `<tr><td colspan="6" class="table-message">No products to show.</td></tr>`; return; }
-        body.innerHTML = shown.map((r) => {
-            const c = r.candidate, n = Array.isArray(c.ingredients) ? c.ingredients.length : 0;
-            const pick = r.owner ? "" : `<input type="checkbox" data-si-pick="${escapeHtml(r.key)}" aria-label="Tick ${escapeHtml(c.name)}"${batch.has(r.key) ? " checked" : ""}>`;
-            const status = r.owner
-                ? `<span class="chip ${r.owner.needsReview ? "warn" : "good"}">In inventory · ${r.owner.needsReview ? "Pending" : escapeHtml(r.owner.status || "Active")}</span> <button type="button" class="btn" data-si-open="${escapeHtml(r.owner.id)}">${r.owner.needsReview ? "Review" : "Open"}</button>`
-                : `<span class="chip">New</span>`;
-            return `<tr><td class="si-pick">${pick}</td><td><strong>${escapeHtml(c.name)}</strong><div class="small muted">${escapeHtml(c.brand || "")}${c.barcode ? " · " + escapeHtml(c.barcode) : ""}</div></td>
-                <td>${escapeHtml(c.cosmeticType || "-")}</td><td>${n ? `${n} ingredients` : `<span class="chip bad">None found</span>`}</td>
-                <td class="small">${escapeHtml(c.originLabel || c.origin || "-")}</td><td class="actions">${status}</td></tr>`;
-        }).join("");
+        el("siPickAll").hidden = !allRows().some((r) => !r.owner);
+        body.innerHTML = (brandRows.map(brandRow).join("") + shown.map((r) => productRow(r)).join("")) || `<tr><td colspan="6" class="table-message">No products to show.</td></tr>`;
+        // a ticked whole brand with some ticks only shows as "partly"
+        body.querySelectorAll("[data-si-brand-pick]").forEach((box) => {
+            const fresh = brandRows[+box.dataset.siBrandPick].rows.filter((r) => !r.owner);
+            box.indeterminate = !box.checked && fresh.some((r) => batch.has(r.key));
+        });
     }
 
     function paintBatch() {
         batchBar.hidden = batch.size === 0;
         const brands = new Set(Array.from(batch.values()).map((c) => compact(c.brand)).filter(Boolean));
-        siEl("siBatchWords").textContent = batch.size ? `Batch: ${batch.size} product${batch.size === 1 ? "" : "s"} from ${brands.size || 1} brand${brands.size > 1 ? "s" : ""}, ready to import` : "";
-        siEl("siBatchImport").disabled = busy || batch.size === 0;
-        siEl("siBatchImport").textContent = batch.size ? `Import batch (${batch.size})` : "Import batch";
+        el("siBatchWords").textContent = batch.size ? `Batch: ${batch.size} product${batch.size === 1 ? "" : "s"} from ${brands.size || 1} brand${brands.size > 1 ? "s" : ""}, ready to import` : "";
+        el("siBatchImport").disabled = busy || batch.size === 0;
+        el("siBatchImport").textContent = batch.size ? `Import batch (${batch.size})` : "Import batch";
     }
 
     // ---------- 2. Import the batch (redesigned 28 Nov 2026) ----------
@@ -263,7 +391,7 @@ export function mountSearchImport(deps) {
             const failed = runRows.filter((r) => r.state === "failed").length;
             endRun((stopped ? "Cancelled. " : "Done. ") + `${done} saved as Pending in the Review queue.` + (skipped ? ` ${skipped} skipped (already there).` : "") + (failed ? ` ${failed} not saved: tick them and try again.` : "")
                 + (maybe ? " The product being saved when you pressed Cancel may still appear in the Review queue: bin it there if you do not want it." : ""));
-            shown.forEach((r) => { if (!r.owner) r.owner = deps.inInventory(r.candidate); });
+            allRows().forEach((r) => { if (!r.owner) r.owner = deps.inInventory(r.candidate); });
             lock(false); paintResults(); paintBatch();
         }
         return true;

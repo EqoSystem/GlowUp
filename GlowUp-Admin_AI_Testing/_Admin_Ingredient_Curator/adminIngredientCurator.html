@@ -84,6 +84,41 @@
                 </div>
             </section>
 
+            <section class="panel search-import" id="curSiPanel" data-panel="searchImport" data-label="Search and import" data-w="12">
+                <div class="panel-head">
+                    <h3 class="panel-title">Search and import</h3>
+                </div>
+                <p class="panel-lead">Search an ingredient name. Tick what to import, from as many searches as you like, then import the batch.</p>
+                <div class="si-row">
+                    <label class="sr-only" for="curSiQuery">Ingredient name</label>
+                    <input type="search" id="curSiQuery" class="si-input" placeholder="Ingredient name, e.g. niacinamide" autocomplete="off" maxlength="120">
+                    <button type="button" class="save-btn" id="curSiRun" data-hint="Search: looks through the lists already on this page. Nothing is saved.">Search</button>
+                </div>
+                <p class="field-hint si-note" id="curSiNote" role="status" aria-live="polite">Loading the ingredient list...</p>
+                <div class="si-results" id="curSiResults" hidden>
+                    <div class="si-results-head"><strong id="curSiTitle"></strong><span class="spacer"></span><button type="button" class="btn" id="curSiPickAll" data-hint="Tick all new: every name found that the Curator does not have yet.">Tick all new</button></div>
+                    <div class="table-container si-scroll">
+                        <table class="admin-table si-table">
+                            <thead><tr><th><span class="sr-only">Pick</span></th><th>Ingredient</th><th>Status</th><th><span class="sr-only">View</span></th></tr></thead>
+                            <tbody id="curSiBody"></tbody>
+                        </table>
+                    </div>
+                    <div class="si-online"><button type="button" class="btn" id="curSiOnline" data-hint="Search online: asks the outside sources about exactly the name typed.">Search online</button></div>
+                </div>
+                <div class="si-batch" id="curSiBatch" hidden>
+                    <span class="si-batch-words" id="curSiBatchWords" role="status" aria-live="polite"></span>
+                    <span class="spacer"></span>
+                    <button type="button" class="btn" id="curSiClear" data-hint="Clear: unticks every name in the batch. Nothing was saved.">Clear</button>
+                    <button type="button" class="save-btn" id="curSiImport" data-hint="Import batch: every ticked name is saved as Pending and waits in the Review queue below.">Import batch</button>
+                </div>
+                <div class="si-run-head si-status-line" id="curSiStatus" hidden>
+                    <span class="si-say" id="curSiSay" role="status" aria-live="polite"></span>
+                    <span class="spacer"></span>
+                    <button type="button" class="btn danger" id="curSiCancel" hidden>Cancel</button>
+                    <button type="button" class="btn" id="curSiShow" hidden>Show them</button>
+                </div>
+            </section>
+
             <section class="panel cur-queue" id="curQueuePanel" data-panel="reviewQueue" data-label="Review queue" data-w="12">
                 <div class="panel-head">
                     <h3 class="panel-title">Review queue</h3><span class="count-pill" id="cqCount"></span>

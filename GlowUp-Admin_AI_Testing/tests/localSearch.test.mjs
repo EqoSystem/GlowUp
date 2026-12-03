@@ -15,7 +15,7 @@ const all = [
     { brand: "Absidy", name: "Loose Powder", barcode: "" }
 ];
 assert.deepEqual(matchProducts(all, "tint careline").map((c) => c.name), ["Matte Lip Tint"]);
-assert.deepEqual(matchProducts(all, "480123").map((c) => c.name), ["Matte Lip Tint"]);
+assert.deepEqual(matchProducts(all, "480123"), []);                    // barcodes are not searched here
 assert.deepEqual(matchProducts(all, "  "), []);
 assert.deepEqual(groupBrands(all, "care").map((b) => [b.brand, b.products.length]), [["Careline", 2]]);
 assert.deepEqual(groupBrands(all, "powder"), []);
