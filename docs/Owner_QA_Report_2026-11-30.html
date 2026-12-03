@@ -1,0 +1,230 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GlowUp: Owner QA report, 30 November 2026</title>
+<style>
+  :root {
+    --bg: #faf7f8; --surface: #ffffff; --surface-2: #f5eff1; --border: #eadfe3;
+    --text: #2a2226; --text-2: #5d5157; --muted: #8b7f85;
+    --accent: #c94f74; --accent-soft: #fbe9ef; --ok: #2f7d5b; --ok-soft: #e7f4ee; --warn: #a8641a; --warn-soft: #fbf1e4;
+    --radius: 14px; --radius-sm: 10px;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.55 "Segoe UI", system-ui, -apple-system, Roboto, sans-serif; }
+  .page { max-width: 920px; margin: 0 auto; padding: 40px 24px 64px; }
+  @keyframes rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+  .rise { animation: rise .45s ease-out both; }
+  @media (prefers-reduced-motion: reduce) { .rise { animation: none; } }
+
+  header { margin-bottom: 28px; }
+  .eyebrow { color: var(--accent); font-weight: 700; font-size: 12px; letter-spacing: .08em; text-transform: uppercase; }
+  h1 { margin: 6px 0 6px; font-size: 28px; line-height: 1.2; }
+  .byline { color: var(--muted); font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .lead { margin: 16px 0 0; color: var(--text-2); max-width: 720px; }
+
+  .tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin: 24px 0 8px; }
+  .tile { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 12px 14px; min-width: 0; }
+  .tile b { display: block; font-size: 22px; line-height: 1.2; }
+  .tile span { display: block; color: var(--text-2); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tile.ok b { color: var(--ok); }
+
+  nav.jump { display: flex; flex-wrap: wrap; gap: 6px; margin: 18px 0 28px; }
+  nav.jump a { text-decoration: none; color: var(--text-2); font-size: 13px; padding: 6px 12px; border-radius: 999px; background: var(--surface); border: 1px solid var(--border); white-space: nowrap; }
+  nav.jump a:hover { border-color: var(--accent); color: var(--accent); }
+
+  section.card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 22px 24px; margin-bottom: 18px; }
+  .card-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 4px; }
+  h2 { margin: 0; font-size: 19px; }
+  .pill { flex: none; font-size: 12px; font-weight: 600; padding: 3px 10px; border-radius: 999px; white-space: nowrap; }
+  .pill.ok { background: var(--ok-soft); color: var(--ok); }
+  .pill.warn { background: var(--warn-soft); color: var(--warn); }
+  .asked { color: var(--muted); font-size: 14px; margin: 0 0 14px; }
+  h3 { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--accent); margin: 18px 0 6px; }
+  p { margin: 0 0 10px; }
+  ul { margin: 0 0 10px; padding-left: 20px; }
+  li { margin: 3px 0; }
+
+  .cause { background: var(--accent-soft); border-radius: var(--radius-sm); padding: 12px 14px; margin: 6px 0 4px; }
+  .cause b { color: var(--accent); }
+
+  table { width: 100%; border-collapse: collapse; font-size: 14px; margin: 6px 0 10px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--border); vertical-align: top; }
+  th { color: var(--text-2); font-weight: 600; background: var(--surface-2); }
+  td.num, th.num { text-align: right; white-space: nowrap; }
+  .good { color: var(--ok); font-weight: 600; }
+
+  .diff { border-left: 3px solid var(--warn); background: var(--warn-soft); border-radius: 0 var(--radius-sm) var(--radius-sm) 0; padding: 10px 14px; margin: 8px 0; }
+  .diff b { color: var(--warn); }
+
+  .checklist li { list-style: none; margin-left: -20px; padding-left: 26px; position: relative; }
+  .checklist li::before { content: ""; position: absolute; left: 0; top: 4px; width: 14px; height: 14px; border: 1.5px solid var(--accent); border-radius: 4px; }
+
+  footer { color: var(--muted); font-size: 13px; margin-top: 28px; }
+  @media (max-width: 640px) {
+    .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    section.card { padding: 18px; }
+    h1 { font-size: 24px; }
+  }
+  @media print {
+    body { background: #fff; }
+    .rise { animation: none; }
+    nav.jump { display: none; }
+    section.card { break-inside: avoid; }
+  }
+</style>
+</head>
+<body>
+<div class="page">
+
+  <header class="rise">
+    <div class="eyebrow">GlowUp · Owner QA follow-up</div>
+    <h1>What was done with your QA notes</h1>
+    <div class="byline">By Christian Joshua Alamares · 30 Nov 2026</div>
+    <p class="lead">All four requests from your QA document are finished. The admin website is live with the changes, and the mobile app is released as version 1.2.7. Below is what was wrong, what changed, the test results, and the few places where I chose a different approach than the one you described, with the reason for each.</p>
+  </header>
+
+  <div class="tiles rise" style="animation-delay:.05s">
+    <div class="tile ok"><b>4 of 4</b><span>Requests completed</span></div>
+    <div class="tile ok"><b>Live</b><span>Admin website updated</span></div>
+    <div class="tile ok"><b>v1.2.7</b><span>Mobile app released</span></div>
+    <div class="tile"><b>₱0</b><span>New service costs</span></div>
+  </div>
+
+  <nav class="jump rise" style="animation-delay:.1s" aria-label="Sections">
+    <a href="#quickfill">1. Quick Fill</a>
+    <a href="#inci">2. INCI parser</a>
+    <a href="#curator">3. Ingredient Curator</a>
+    <a href="#smartscan">4. AI Smart Scan</a>
+    <a href="#check">What to check</a>
+  </nav>
+
+  <!-- 1 -->
+  <section class="card rise" id="quickfill" style="animation-delay:.15s">
+    <div class="card-head"><h2>1. Quick Fill: import from a brand's website</h2><span class="pill ok">Done · Live</span></div>
+    <p class="asked">You asked: pasting https://www.maybelline.com.ph/ showed "The page could not be read this time." Fix the real cause, and let a brand website list all its products for review and import.</p>
+
+    <h3>Root cause</h3>
+    <div class="cause"><b>The Maybelline website was never the problem:</b> it answers in half a second. Quick Fill only knew how to read <em>one product page</em>. A home page was sent whole to the AI, and when that AI call failed or ran out of time, the form showed the generic error message.</div>
+
+    <h3>What changed</h3>
+    <ul>
+      <li>Quick Fill now accepts all three inputs: a <b>product name</b>, an <b>official product page</b>, or a <b>brand's whole website</b>.</li>
+      <li>For a brand website it finds the product pages itself: it reads the site's product list (sitemap), and for sites without one it walks the shop and category pages, including the "next page" links.</li>
+      <li>Each product is shown with its <b>picture, brand, name, category, shades (with their colours when the page prints them)</b>, a <b>View Official Source</b> button and a <b>Review &amp; Edit</b> button. You can search the list, filter by category, tick several products and <b>Import selected</b>.</li>
+      <li>A progress bar shows the four steps you asked for: Discovering, Retrieving, Extracting, Preparing. There is a Stop button, and a Retry if something fails.</li>
+      <li>Pages that cannot be read are listed with the reason, and the scan carries on with the others.</li>
+      <li>Imported products are saved as <b>Pending</b> for review, with every value marked as detected from the brand's page. Products already in the inventory are skipped, and non-make-up items are flagged instead of saved.</li>
+      <li>The site's robots rules (robots.txt) are respected, and private or internal addresses are refused.</li>
+    </ul>
+
+    <h3>Test on the official Maybelline Philippines website</h3>
+    <table>
+      <tr><th>Result</th><th class="num">Count</th></tr>
+      <tr><td>Product pages discovered</td><td class="num"><b>36</b></td></tr>
+      <tr><td>Products successfully retrieved</td><td class="num good">32</td></tr>
+      <tr><td>Failed (Maybelline's own sitemap still lists 4 removed products; their pages answer "not found")</td><td class="num">4</td></tr>
+      <tr><td>Retrieved with a full ingredient list</td><td class="num">31 of 32</td></tr>
+      <tr><td>Shades found / shades with their colour</td><td class="num">180 / 149</td></tr>
+      <tr><td>Time for the whole scan</td><td class="num">about 3 to 8 seconds</td></tr>
+    </table>
+    <p>The one product without an ingredient list (Fit Me Compact Powder) has no list printed on its page, so it is left empty rather than guessed. I also checked Maybelline's 19 category pages: they contain no product that the scan missed.</p>
+
+    <h3>Where I did it differently, and why</h3>
+    <div class="diff"><b>No Playwright (hidden browser).</b> Our free website hosting cannot run one reliably, and Maybelline does not need it: its product information is in the page itself. A site that only shows products through JavaScript is reported clearly instead.</div>
+    <div class="diff"><b>No AI for each product in a scan.</b> 36 AI calls would exceed the free AI limit and take minutes. Each page is read by fixed rules from the brand's own product data, so nothing can be invented. This follows your rule that the AI must never fabricate information even more closely than an AI-based scan could. The AI is still used for a single pasted product page, but only when the rules cannot find the name or the ingredients.</div>
+  </section>
+
+  <!-- 2 -->
+  <section class="card rise" id="inci" style="animation-delay:.2s">
+    <div class="card-head"><h2>2. INCI ingredient parser</h2><span class="pill ok">Done · Live</span></div>
+    <p class="asked">You asked: when an ingredient list is pasted into the Ingredients field, read, identify, parse and organise it automatically.</p>
+
+    <h3>What it does now</h3>
+    <ul>
+      <li><b>Reads</b> real labels as printed, removing the codes brands add (batch numbers, "(F.I.L. …)" formula codes) and keeping "[NANO]" with its ingredient.</li>
+      <li><b>Identifies</b> every ingredient against <b>28,280 official INCI names</b>, each with its EU CosIng reference number. It understands "AQUA / WATER / EAU", "Water (Aqua)" and colour codes such as "CI 77266 (NANO)".</li>
+      <li><b>Flags</b> names that are not official INCI names, and suggests the correct spelling for a typo (for example PHENOXYETANOL becomes PHENOXYETHANOL), with a one-click <b>Use</b> button.</li>
+      <li><b>Organises</b> the list: the label's order is kept, repeats are removed, and the "May contain" colours stay in their own group, marked ±.</li>
+      <li>Each ingredient chip shows whether it is in GlowUp's library, an official INCI name not in the library yet, or not recognised.</li>
+    </ul>
+
+    <h3>Result</h3>
+    <p>The ingredient list from your QA screenshot: <span class="good">all 27 ingredients are identified</span>, including Hydrolyzed Wheat Protein/PVP Crosspolymer, Sodium PCA and Urea, which your screenshot showed as unknown. Checking a full list takes a fraction of a second.</p>
+
+    <h3>Where I did it differently, and why</h3>
+    <div class="diff"><b>A built-in official INCI list instead of an online API.</b> There is no reliable free INCI parsing API, and paid ones would add a monthly cost. The free online service the system already uses (CosIng Checker) returned errors and 20-second waits during testing. The built-in list is free, instant, works even when a connection is poor, and comes from an open dataset (BEAUTEE, MIT licence) that cites the official EU CosIng database.</div>
+  </section>
+
+  <!-- 3 -->
+  <section class="card rise" id="curator" style="animation-delay:.25s">
+    <div class="card-head"><h2>3. Ingredient Curator: lag and freezing</h2><span class="pill ok">Done · Live</span></div>
+    <p class="asked">You asked: find the real cause of the lag and freezing, fix it without changing the design, and keep it fast with thousands of ingredients.</p>
+
+    <h3>Root cause</h3>
+    <div class="cause"><b>Every click redrew a hidden table that compared every ingredient of every product against the whole ingredient library, one by one.</b> On top of that, one save started up to three full reloads in a row, and a background step kept reloading the page by itself.</div>
+
+    <h3>Measured improvement (time the page was frozen per click)</h3>
+    <table>
+      <tr><th>Size of the catalogue</th><th class="num">Before</th><th class="num">After</th></tr>
+      <tr><td>100 products</td><td class="num">1.3 seconds</td><td class="num good">0.003 seconds</td></tr>
+      <tr><td>300 products</td><td class="num">4.5 seconds</td><td class="num good">0.010 seconds</td></tr>
+      <tr><td>1,000 products</td><td class="num">30 seconds</td><td class="num good">0.022 seconds</td></tr>
+    </table>
+    <p>Both versions give exactly the same results; only the speed changed.</p>
+
+    <h3>What changed</h3>
+    <ul>
+      <li>Ingredient names are prepared once and kept, instead of being recalculated on every click.</li>
+      <li>Only one reload runs at a time, and a save no longer triggers a chain of reloads.</li>
+      <li>Products are only re-read when a product actually changes.</li>
+      <li>Background updates run after the page is on screen, so they no longer block clicks.</li>
+      <li>No design change, no feature removed, no ingredient record changed, and the database structure is the same.</li>
+    </ul>
+
+    <h3>Where I did it differently, and why</h3>
+    <div class="diff"><b>No database pagination.</b> With about 720 ingredients, loading them once is fast, and the counts, filters and search need the full list. Loading page by page would have made search and counts slower or incomplete. The list on screen is still shown 10 at a time.</div>
+    <div class="diff"><b>Automatic PubChem fill-in: 8 ingredients per visit.</b> This background step used to keep reloading the page while you worked. It now fills at most 8 ingredients each time the Curator is opened, which is what it was originally designed to do.</div>
+  </section>
+
+  <!-- 4 -->
+  <section class="card rise" id="smartscan" style="animation-delay:.3s">
+    <div class="card-head"><h2>4. AI Smart Scan: photos, screenshots and catalog matching</h2><span class="pill ok">Done · App v1.2.7</span></div>
+    <p class="asked">You asked: recognise products from the camera, photos, website images and shop screenshots; match them to the catalog; let the user choose between several matches; and show "Product not found in GlowUp's catalog." without false information.</p>
+
+    <h3>Already in place before this round</h3>
+    <ul>
+      <li>The <b>Upload</b> button beside Type it in, for gallery photos and screenshots.</li>
+      <li>Reading text at any angle, and on screens and screenshots.</li>
+      <li>An <b>"Is it one of these?"</b> list when several catalog products match, for both the camera and uploaded photos.</li>
+      <li>A choice when one name exists as two kinds of make-up (for example, a foundation and a concealer).</li>
+    </ul>
+
+    <h3>What changed in version 1.2.7</h3>
+    <ul>
+      <li>Every "not in the catalog" case now says <b>"Product not found in GlowUp's catalog."</b>: camera, uploaded photo (with or without a barcode), Type it in, and Look it up.</li>
+      <li><b>Nothing is looked up on the web unless the user asks</b>, by tapping Look it up after a scan, or Analyse a second time in Type it in. A list found online stays labelled "looked up online, check it against your pack".</li>
+      <li>Fixed: a message wrongly said a web search had failed when none had run.</li>
+      <li>Fixed: after a miss, the Look it up button now appears, so the user always has a next step.</li>
+      <li>Fixed: a technical database name was shown to users while looking up a product.</li>
+    </ul>
+  </section>
+
+  <!-- checklist -->
+  <section class="card rise" id="check" style="animation-delay:.35s">
+    <div class="card-head"><h2>What to check on your side</h2><span class="pill warn">Needs a device</span></div>
+    <p>Everything above was tested with automated checks, and in a real browser for the website. These last checks need a real phone and an admin login:</p>
+    <ul class="checklist">
+      <li>Install app version 1.2.7 from the download page, and scan a product that is not in the catalog.</li>
+      <li>Scan or upload: a physical product, an official website image, a Shopee / Lazada / TikTok Shop screenshot, and a picture shown on another screen.</li>
+      <li>On the website, click, search and save in the Ingredient Curator: it should respond at once.</li>
+      <li>In Add Product → Quick Fill, paste https://www.maybelline.com.ph/ and import one or two products.</li>
+      <li>In Add Product → Ingredients, paste a full ingredient list from a pack.</li>
+    </ul>
+  </section>
+
+  <footer>GlowUp admin website: glowupapp.xyz · Mobile app: version 1.2.7 (released 30 November 2026)</footer>
+</div>
+</body>
+</html>

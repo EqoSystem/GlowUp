@@ -1,0 +1,333 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GlowUp: demo steps and presenter scripts</title>
+<style>
+:root { --bg:#faf7f8; --surface:#fff; --surface-2:#f5eff1; --border:#eadfe3; --text:#2a2226; --text-2:#5d5157; --muted:#8b7f85;
+  --accent:#c94f74; --accent-soft:#fbe9ef; --ok:#2f7d5b; --ok-soft:#e7f4ee; --warn:#a8641a; --warn-soft:#fbf1e4; --radius:14px; --radius-sm:10px; }
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--text); font:15px/1.55 "Segoe UI", system-ui, -apple-system, Roboto, sans-serif; }
+.page { max-width:940px; margin:0 auto; padding:36px 22px 64px; }
+@keyframes rise { from { opacity:0; transform:translateY(8px); } to { opacity:1; transform:none; } }
+.rise { animation:rise .4s ease-out both; }
+@media (prefers-reduced-motion: reduce) { .rise { animation:none; } }
+.eyebrow { color:var(--accent); font-weight:700; font-size:12px; letter-spacing:.08em; text-transform:uppercase; }
+h1 { margin:6px 0 4px; font-size:27px; line-height:1.2; }
+.byline { color:var(--muted); font-size:14px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.lead { margin:12px 0 0; color:var(--text-2); max-width:760px; }
+
+.bar { position:sticky; top:0; z-index:5; background:var(--bg); padding:14px 0 10px; margin-top:10px; display:flex; gap:10px; flex-wrap:wrap; align-items:center; }
+.switch { display:inline-flex; background:var(--surface-2); border:1px solid var(--border); border-radius:999px; padding:4px; gap:4px; }
+.switch button { border:0; background:transparent; color:var(--text-2); font:600 14px/1 inherit; font-family:inherit; padding:10px 16px; border-radius:999px; cursor:pointer; white-space:nowrap; }
+.switch button[aria-pressed="true"] { background:var(--accent); color:#fff; }
+.bar .spacer { flex:1; }
+.btn { border:1px solid var(--border); background:var(--surface); color:var(--text); font:600 14px/1 inherit; font-family:inherit; padding:11px 16px; border-radius:999px; cursor:pointer; white-space:nowrap; }
+.btn:hover { border-color:var(--accent); color:var(--accent); }
+
+.tiles { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:10px; margin:8px 0 14px; }
+.tile { background:var(--surface); border:1px solid var(--border); border-radius:var(--radius-sm); padding:10px 14px; min-width:0; }
+.tile b { display:block; font-size:21px; line-height:1.2; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.tile span { display:block; color:var(--text-2); font-size:13px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+
+.card { background:var(--surface); border:1px solid var(--border); border-radius:var(--radius); padding:18px 20px; margin-bottom:12px; }
+.card h2 { margin:0 0 8px; font-size:16px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.card ul { margin:0; padding-left:18px; color:var(--text-2); font-size:14px; } .card li { margin:3px 0; }
+
+.step { display:grid; grid-template-columns:40px minmax(0,1fr); gap:14px; }
+.num { width:36px; height:36px; border-radius:50%; background:var(--accent-soft); color:var(--accent); font-weight:700; display:flex; align-items:center; justify-content:center; font-size:15px; }
+.step-head { display:flex; align-items:center; justify-content:space-between; gap:12px; min-width:0; margin-bottom:8px; }
+.step-head h3 { margin:0; font-size:17px; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.pill { flex:none; font-size:12px; font-weight:600; padding:3px 10px; border-radius:999px; white-space:nowrap; background:var(--surface-2); color:var(--text-2); }
+.label { font-size:11px; font-weight:700; letter-spacing:.07em; text-transform:uppercase; margin:0 0 4px; }
+.do .label { color:var(--warn); } .say .label { color:var(--accent); }
+.do ol { margin:0; padding-left:18px; color:var(--text-2); font-size:14px; } .do li { margin:2px 0; }
+.say { margin-top:10px; background:var(--accent-soft); border-radius:var(--radius-sm); padding:12px 14px; }
+.say p { margin:0; font-size:15.5px; line-height:1.6; }
+.say p + p { margin-top:8px; }
+.tip { margin-top:8px; color:var(--muted); font-size:13px; }
+.tip b { color:var(--text-2); }
+
+.qa .q { font-weight:600; margin:10px 0 2px; font-size:14px; } .qa .q:first-of-type { margin-top:0; }
+.qa .a { color:var(--text-2); font-size:14px; margin:0; }
+.foot { color:var(--muted); font-size:13px; margin-top:18px; }
+
+@media (max-width:720px) {
+  .bar { gap:8px; } .switch { display:flex; width:100%; } .switch button { flex:1 1 0; padding:10px 4px; font-size:13px; }
+  .bar .spacer { display:none; } .bar .btn { width:100%; }
+  .tiles { grid-template-columns:repeat(2,minmax(0,1fr)); } h1 { font-size:23px; }
+  .step { grid-template-columns:1fr; gap:6px; } .byline .more { display:none; }
+}
+@media print {
+  .bar { position:static; } .switch, .btn { display:none; } .rise { animation:none; }
+  .card { break-inside:avoid; } body { background:#fff; }
+}
+</style>
+</head>
+<body>
+<main class="page">
+  <header class="rise">
+    <div class="eyebrow">GlowUp · presentation</div>
+    <h1>Demo steps and presenter scripts</h1>
+    <div class="byline">Christian Joshua Alamares · 2 December 2026<span class="more"> · app 1.2.9 · glowupapp.xyz</span></div>
+    <p class="lead">Pick the part (App or Website), the language and the length. Each step says what to <b>do</b> on screen and what to <b>say</b>. Summary is for a short slot; Detailed walks every screen. Print or save as PDF prints the version you are looking at.</p>
+  </header>
+
+  <div class="bar" role="toolbar" aria-label="Choose version">
+    <div class="switch" data-key="sys"><button data-v="app" aria-pressed="true">App</button><button data-v="web" aria-pressed="false">Website</button></div>
+    <div class="switch" data-key="lang"><button data-v="en" aria-pressed="true">English</button><button data-v="tl" aria-pressed="false">Taglish</button></div>
+    <div class="switch" data-key="len"><button data-v="sum" aria-pressed="true">Summary</button><button data-v="det" aria-pressed="false">Detailed</button></div>
+    <span class="spacer"></span>
+    <button class="btn" onclick="window.print()">Print or save as PDF</button>
+  </div>
+
+  <div id="out"></div>
+  <p class="foot">Times are a guide for speaking at a calm pace. Steps match app 1.2.9 and the website as of 2 December 2026; if a screen changes, update the step before the presentation.</p>
+</main>
+
+<script>
+/* Each step: id, mode ("both" | "sum" | "det"), sec (speaking time), title, do[] (stage directions),
+   en / tl: { s: summary script, l: detailed script }. A step with only one length uses the same text for both. */
+const DATA = {
+  app: {
+    name: "Mobile app",
+    prep: [
+      "Install GlowUp 1.2.9 from glowupapp.xyz (Download). Mirror the phone screen on the projector before you start.",
+      "Make a fresh test account, or sign out of the old one, so onboarding shows. Keep one account already set up as a backup.",
+      "Have 2–3 real make-up products on the table: one already in GlowUp (with lip shades for Try On), one that GlowUp does not have.",
+      "Good, even light on your face for Find My Tone and Try On. Phone at eye level.",
+      "Wi-Fi on. Scanning reads on the phone, but sign-in, saving and new catalogue data need the internet."
+    ],
+    steps: [
+      { id:"intro", mode:"both", sec:40, title:"Opening: what GlowUp is",
+        do:["Show the phone screen. Open GlowUp; the startup and loading screens play."],
+        en:{ s:"Good day, everyone. This is GlowUp, a make-up scanner for Android. You scan a make-up product, and GlowUp tells you which ingredients are safe, which need caution and which may be harmful, for your own skin. Then you can try the shade on with your camera.",
+             l:"Good day, everyone. Make-up labels list ingredients by their technical INCI names, in small print, and most users cannot tell which of them matter for their skin. GlowUp is our answer: a make-up scanner for Android. You build a skin profile once, you scan a product, and every ingredient is marked safe, caution or harmful for you specifically. Then you can try the shade on with your camera before you buy. GlowUp covers make-up and face products only. Let me show you, from the first launch." },
+        tl:{ s:"Magandang araw po sa lahat. Ito po ang GlowUp, isang make-up scanner para sa Android. I-scan mo lang yung make-up product, tapos sasabihin ng GlowUp kung aling ingredients ang safe, alin ang caution, at alin ang posibleng harmful para sa skin mo mismo. Pagkatapos, pwede mong i-try on yung shade gamit ang camera.",
+             l:"Magandang araw po sa lahat. Sa make-up, yung ingredients nakasulat sa technical na INCI names, maliit pa yung print, kaya karamihan hindi alam kung alin ang dapat bantayan para sa skin nila. Kaya ginawa namin ang GlowUp, isang make-up scanner para sa Android. Gagawa ka muna ng skin profile, isang beses lang. Tapos i-scan mo yung product, at bawat ingredient may label na safe, caution o harmful para sa'yo mismo. Pwede mo ring i-try on yung shade gamit ang camera bago ka bumili. Make-up at face products lang po ang sakop ng GlowUp. Ipapakita ko po mula sa unang bukas ng app." } },
+
+      { id:"profile-sum", mode:"sum", sec:50, title:"Skin profile in 5 short steps",
+        do:["Sign up, then go quickly through Steps 1 to 5: account, skin type, skin tone, allergens, summary.","On Step 4, search “paraben” and pick it.","Tap Generate Profile and accept the terms."],
+        en:{ s:"First, the user builds a skin profile in five short steps: account details, skin type and any skin conditions, skin tone, known allergens, and a summary to check everything. The allergen step cannot be skipped: you add at least one, or say you have none. This profile is what every scan is checked against." },
+        tl:{ s:"Una, gagawa ang user ng skin profile, limang maikling steps lang: account details, skin type at kung may skin condition, skin tone, mga allergen, tapos summary para i-check lahat. Hindi pwedeng i-skip yung allergen step: maglalagay ka ng kahit isa, o pipiliin mo yung “No known allergens”. Itong profile na ito ang basehan ng bawat scan." } },
+
+      { id:"signup", mode:"det", sec:35, title:"Sign up and Step 1: account details",
+        do:["On the login screen, create an account.","Fill Step 1. Point at the checklist turning green as each field becomes valid, and the age worked out from the birthday.","Continue only lights up when everything is valid."],
+        en:{ l:"We start by creating an account. Step 1 asks for the account details. Notice the checklist: each rule turns green as soon as the field is valid, so the user knows exactly what is missing. The age is calculated from the birthday, and Continue only becomes active when everything is correct." },
+        tl:{ l:"Magsisimula tayo sa pag-create ng account. Sa Step 1, account details muna. Tingnan niyo po yung checklist: nagiging green bawat rule kapag tama na yung field, kaya alam agad ng user kung ano pa ang kulang. Yung age, automatic na kinukuha sa birthday, at mag-a-activate lang yung Continue kapag tama na lahat." } },
+
+      { id:"skintype", mode:"det", sec:30, title:"Step 2: skin type and conditions",
+        do:["Pick a skin type tile (required).","Optionally tick a chronic skin condition, then Continue."],
+        en:{ l:"Step 2 is the skin type. This one is required, because it changes how ingredients are judged: something fine for normal skin may need caution on oily or sensitive skin. Below it, the user can add chronic skin conditions; that part is optional." },
+        tl:{ l:"Step 2, skin type. Required po ito, kasi nakadepende dito kung paano titingnan ang ingredients: yung okay sa normal skin, baka caution na sa oily o sensitive skin. Sa baba, pwede ring ilagay kung may chronic skin condition, pero optional yun." } },
+
+      { id:"tone", mode:"det", sec:55, title:"Step 3: skin tone with Find My Tone",
+        do:["Open the Find My Tone camera. Tap Take photo.","Press and drag the sampling box to the cheek, then the forehead. “Skin colour found” and “Closest tone” update while dragging.","Tap Use tone. Mention Delete my selfie."],
+        en:{ l:"Step 3 is skin tone. The user can pick a tile, or use Find My Tone. I take a selfie, then drag this sampling box over my cheek. While I drag, GlowUp shows the skin colour it found and the closest tone. I tap Use tone, and that's it. For privacy, the selfie can be deleted right here with Delete my selfie. The tone is later used for shade recommendations in Try On." },
+        tl:{ l:"Step 3, skin tone. Pwedeng pumili ng tile, o gamitin yung Find My Tone. Magse-selfie ako, tapos ida-drag ko itong sampling box sa pisngi ko. Habang dina-drag, pinapakita ng GlowUp yung skin colour na nakita niya at yung pinakamalapit na tone. Tap Use tone, tapos na. Para sa privacy, pwedeng burahin agad yung selfie gamit ang Delete my selfie. Gagamitin itong tone mamaya sa shade recommendations sa Try On." } },
+
+      { id:"allergen", mode:"det", sec:45, title:"Step 4: allergens",
+        do:["Tap Add allergen, search “paraben”, pick one.","Try typing “Hotdog”: it is refused.","Show the No known allergens option."],
+        en:{ l:"Step 4 is the most important for safety: known allergens and sensitivities. I search “paraben” and add it from the list. If I type a random word like “hotdog”, it is refused, so the profile only holds real ingredient names. This step cannot be skipped: the user adds at least one allergen or ticks No known allergens. That way the profile always shows the user really answered." },
+        tl:{ l:"Step 4, ito yung pinaka-importante para sa safety: mga allergen at sensitivity. Hahanapin ko yung “paraben” at idadagdag ko galing sa list. Kapag nag-type ako ng random na word, halimbawa “hotdog”, hindi niya tatanggapin, kaya totoong ingredient names lang ang nasa profile. Hindi rin ito pwedeng i-skip: maglalagay ka ng kahit isang allergen, o iti-tick mo yung No known allergens. Para sigurado na sumagot talaga ang user." } },
+
+      { id:"summary", mode:"det", sec:25, title:"Step 5: summary and terms",
+        do:["Show the summary lines. Tap Edit to show fields can be changed, then Done.","Tap Generate Profile, then accept the Privacy Policy and Terms."],
+        en:{ l:"Step 5 shows everything on one page. If something is wrong, Edit opens the fields right here. Generate Profile saves it, and the user accepts the Privacy Policy and Terms before reaching the dashboard." },
+        tl:{ l:"Sa Step 5, makikita lahat sa isang page. Kung may mali, i-tap lang ang Edit para ma-ayos dito mismo. Pag pinindot ang Generate Profile, naka-save na, tapos ia-accept ng user yung Privacy Policy at Terms bago pumunta sa dashboard." } },
+
+      { id:"dash", mode:"det", sec:25, title:"Dashboard",
+        do:["Point at the greeting by first name, the notification bell and the bottom bar: Recent · Start Scan · Try On."],
+        en:{ l:"This is the dashboard. It greets the user by first name. At the bottom are the three main actions: Recent scans, Start Scan and Try On. The bell at the top shows notifications, for example when an ingredient rule in GlowUp changes." },
+        tl:{ l:"Ito na po ang dashboard, binabati ang user gamit ang first name niya. Sa baba, nandito yung tatlong main actions: Recent, Start Scan at Try On. Yung bell sa taas, para sa notifications, halimbawa kapag may nagbago sa ingredient rules ng GlowUp." } },
+
+      { id:"scan", mode:"both", sec:45, title:"Scan a product",
+        do:["Tap Start Scan.","Point the camera at the ingredient list on the pack (or the barcode). Hold steady until it finds the product."],
+        en:{ s:"Now the main feature. I tap Start Scan and point the camera at the ingredient list on the pack. GlowUp reads the label on the phone itself, or the barcode, and finds the product in our catalogue.",
+             l:"Now the main feature. I tap Start Scan and point the camera at the ingredient list printed on the pack. The text is read on the phone itself; it can also use the barcode. GlowUp checks each camera frame for blur, then matches what it read against the brands and products in our catalogue, which is kept on the phone for offline use. If the match is not clear, it shows a short list to choose from, or the user can type the name or start over." },
+        tl:{ s:"Ngayon, yung main feature. Tap Start Scan, tapos itutok ko yung camera sa ingredient list sa pack. Binabasa ng GlowUp yung label sa phone mismo, o yung barcode, tapos hahanapin niya yung product sa catalogue namin.",
+             l:"Ngayon, yung main feature. Tap ko yung Start Scan, tapos itututok ko yung camera sa ingredient list na nakaprint sa pack. Sa phone mismo binabasa yung text, at pwede rin yung barcode. Chine-check ng GlowUp kung malabo yung frame, tapos itutugma niya yung nabasa sa mga brand at product sa catalogue namin, na naka-save din sa phone kaya gumagana kahit offline. Kung hindi sigurado yung match, magpapakita siya ng maikling list para pumili, o pwedeng i-type yung pangalan, o mag-Start over." } },
+
+      { id:"result", mode:"both", sec:60, title:"Read the result",
+        do:["Show the result: counts of Safe, Caution and Harmful, and anything flagged for your profile.","Open the ingredient list. Tap More about this ingredient on one entry."],
+        en:{ s:"Here's the result. Every ingredient is marked safe, caution or harmful, and anything that clashes with my profile, like the paraben I added as an allergen, is flagged at the top. I can tap any ingredient to see what it does and why it has that rating.",
+             l:"Here's the result. At the top: how many ingredients are safe, caution and harmful, and whether this product is a good fit for me. Anything that clashes with my profile, such as an allergen I listed, is flagged with a safety alert. Below is the full ingredient list in the printed order. If I tap More about this ingredient, I see its purpose, its rating and a short explanation. A harmful rating in GlowUp must be backed by a regulator's page, such as the EU Cosmetics Regulation or FDA Philippines, not just an opinion. An ingredient we have not reviewed yet shows Not checked, and it counts neither for nor against the result. And as the screen says, this is a guide for buying decisions, not medical advice." },
+        tl:{ s:"Ito na po yung result. Bawat ingredient may label: safe, caution o harmful. At kung may tumama sa profile ko, gaya nung paraben na nilagay ko as allergen, naka-flag siya sa taas. Pwede kong i-tap ang kahit anong ingredient para makita kung ano ang gamit niya at bakit ganun ang rating.",
+             l:"Ito na po yung result. Sa taas, makikita kung ilan ang safe, caution at harmful, at kung bagay ba yung product sa akin. Kapag may tumama sa profile ko, halimbawa yung allergen na nilagay ko, may lalabas na safety alert. Sa baba, buong ingredient list, same order sa pack. Pag tinap ko yung More about this ingredient, makikita yung purpose, rating at maikling paliwanag. Sa GlowUp, ang harmful na rating ay kailangang may basehan na page ng regulator, gaya ng EU Cosmetics Regulation o FDA Philippines, hindi lang opinyon. Kapag hindi pa namin na-review ang isang ingredient, Not checked ang lalabas, at hindi siya kasama sa pag-judge ng result. At gaya ng nakasulat sa screen, guide ito para sa pagbili, hindi medical advice." } },
+
+      { id:"missing", mode:"det", sec:35, title:"Product not in GlowUp yet",
+        do:["Scan the product that GlowUp does not have.","Show that it can be sent for review."],
+        en:{ l:"What if the product is not in GlowUp yet? I scan this one. GlowUp still reads the label, and the user can send it for review. It goes to our admin website as Pending. Nothing the app adds is shown to other users until an admin checks it against the pack and approves it. I'll show that side in the website demo." },
+        tl:{ l:"Paano kung wala pa sa GlowUp yung product? I-scan ko itong isa. Binabasa pa rin ng GlowUp yung label, at pwede itong i-send for review ng user. Papasok ito sa admin website namin as Pending. Walang lalabas sa ibang users hangga't hindi ito chine-check at ina-approve ng admin. Ipapakita ko po yun mamaya sa website demo." } },
+
+      { id:"tryon", mode:"both", sec:60, title:"AR Try-On",
+        do:["From a lip product's result, tap Try On. Face in the camera box, good light.","Tap 2–3 shades; move the Strength slider; turn your head slowly.","Open Recommended for you and try one card."],
+        en:{ s:"Before buying, I can try the shade on. I tap Try On, and the colour goes on my lips live and follows my face. I can switch shades and change the strength. Recommended for you suggests shades for my skin tone.",
+             l:"Before buying, I can try the shade on. From the result I tap Try On. The camera finds my face, and the shade goes on my lips live and follows when I turn my head. Each product type goes to the right place: lipstick on the lips, blush on the cheeks, eyeshadow on the lids, foundation as a light tint over the skin. The Strength slider makes it lighter or stronger. Very pale shades look faint, which is expected. In Recommended for you, GlowUp suggests products based on my skin tone, and one tap tries that card on." },
+        tl:{ s:"Bago bumili, pwede kong i-try on yung shade. Tap ko yung Try On, at lalabas agad yung kulay sa labi ko, sumusunod pa sa mukha ko. Pwede magpalit ng shade at i-adjust yung strength. Sa Recommended for you, may suggested shades para sa skin tone ko.",
+             l:"Bago bumili, pwede kong i-try on yung shade. Galing sa result, tap ko yung Try On. Hahanapin ng camera yung mukha ko, at lalabas yung shade sa labi ko nang live, at sumusunod kahit igalaw ko yung ulo ko. Bawat klase ng product napupunta sa tamang parte: lipstick sa labi, blush sa pisngi, eyeshadow sa eyelids, foundation as light tint sa skin. Yung Strength slider, para gawing mas light o mas matapang. Yung sobrang light na shades, talagang faint tingnan, normal yun. Sa Recommended for you, nagsa-suggest ang GlowUp base sa skin tone ko, at isang tap lang para i-try on." } },
+
+      { id:"recent", mode:"det", sec:20, title:"Recent scans",
+        do:["Press Back to the dashboard. Tap Recent. Open a past scan."],
+        en:{ l:"Every scan is saved under Recent, so the user can open a past result again without scanning. These records belong to the user's account only." },
+        tl:{ l:"Lahat ng na-scan, naka-save sa Recent, kaya pwedeng buksan ulit yung lumang result nang hindi na nag-i-scan. Sa account lang ng user makikita ang mga ito." } },
+
+      { id:"settings", mode:"det", sec:35, title:"Settings",
+        do:["Open Settings. Show: retake the skin quiz, notifications, safety alerts, theme, Contact support."],
+        en:{ l:"In Settings, the user can retake the skin quiz if their skin changes, choose notifications and safety alerts, switch light or dark mode, and adjust AR quality for older phones. Contact support sends a bug report or suggestion straight to our admin dashboard, where we can reply." },
+        tl:{ l:"Sa Settings, pwedeng ulitin ang skin quiz kung nagbago ang skin, i-set ang notifications at safety alerts, mag-light o dark mode, at i-adjust ang AR quality para sa mas lumang phones. Yung Contact support, diretso sa admin dashboard namin yung bug report o suggestion, at doon kami sumasagot." } },
+
+      { id:"close", mode:"both", sec:25, title:"Closing",
+        do:["Return to the dashboard. Leave the result or Try On screen on display."],
+        en:{ s:"So in under a minute: set up your skin once, scan, and see what's inside, made for you. Thank you. Next, the admin website that keeps this data correct.",
+             l:"To sum up: the user sets up a skin profile once, scans a make-up product, sees every ingredient rated for their own skin, and tries the shade on before buying. All in under a minute. Thank you. Next, we'll show the admin website, which is where this ingredient and product data is checked and kept correct." },
+        tl:{ s:"Kaya in less than a minute: i-set up ang skin isang beses, i-scan, at makikita mo kung ano ang laman, para sa'yo mismo. Salamat po. Susunod, yung admin website na nagbabantay sa data.",
+             l:"Bilang buod: isang beses lang gagawa ng skin profile ang user, i-scan ang make-up product, makikita ang rating ng bawat ingredient para sa skin niya, at i-try on ang shade bago bumili. Lahat in less than a minute. Salamat po. Susunod, ipapakita namin ang admin website, kung saan chine-check at inaayos ang ingredient at product data." } }
+    ],
+    qa: [
+      ["Does it work offline?", "Scanning and matching use the catalogue saved on the phone, so a known product can be checked offline. Sign-in, saving to the account and new catalogue data need the internet."],
+      ["Where do the ratings come from?", "From GlowUp's ingredient list, checked by admins. A Harmful rating needs a regulator's page (EU Cosmetics Regulation, ASEAN, FDA Philippines or US FDA) as its reference."],
+      ["Is this medical advice?", "No. The result screen says it: a guide for buying decisions, not medical advice. Ingredients without reviewed information show Not checked instead of a guess."],
+      ["Is the selfie stored?", "Find My Tone only needs the colour. The user can delete the selfie on the same screen with Delete my selfie."],
+      ["Why make-up only?", "That is the scope of the study. Skin care, hair, body, nail and fragrance products are refused by the website's import and forms."]
+    ]
+  },
+
+  web: {
+    name: "Admin website",
+    prep: [
+      "Open glowupapp.xyz in a browser, zoom to 110–125% so the room can read it.",
+      "Have an admin account ready (signed in in another tab as a backup). Never show the password on screen.",
+      "Keep a pack with a printed ingredient list, and a small import file in the GlowUp format, on the desktop.",
+      "Before the demo, check there is at least one Pending item (for example one sent from the app) to approve live.",
+      "Use test entries for Add product; delete them afterwards via the Recycle bin."
+    ],
+    steps: [
+      { id:"landing", mode:"both", sec:30, title:"Public landing page",
+        do:["Show glowupapp.xyz: “Scan make-up. Know what's inside.”, Download for Android, How it works."],
+        en:{ s:"This is our public website, glowupapp.xyz. Users learn how GlowUp works in three steps and download the Android app here. Behind it is the admin side, which I'll show now.",
+             l:"This is our public website, glowupapp.xyz. It explains GlowUp in three steps: set up your skin, scan the product, see your result. Users download the Android app from here. The same site also hosts the admin portal, the part our team uses to keep the brands, products and ingredients correct. Both the app and the website share one Firestore database, so what admins approve here is what the app uses." },
+        tl:{ s:"Ito po ang public website namin, glowupapp.xyz. Dito makikita ng users kung paano gumagana ang GlowUp in three steps, at dito rin dina-download ang Android app. Sa likod nito, yung admin side, na ipapakita ko ngayon.",
+             l:"Ito po ang public website namin, glowupapp.xyz. Pinapaliwanag dito ang GlowUp in three steps: i-set up ang skin, i-scan ang product, tingnan ang result. Dito rin dina-download ang Android app. Nandito rin ang admin portal, yung ginagamit ng team namin para siguraduhing tama ang brands, products at ingredients. Iisang Firestore database ang gamit ng app at website, kaya kung ano ang ina-approve dito, yun ang ginagamit ng app." } },
+
+      { id:"login", mode:"det", sec:25, title:"Admin login",
+        do:["Open the admin login. Sign in with the admin account (password off screen)."],
+        en:{ l:"Only admins can enter. After signing in with email and password, the website checks that the account is listed as an admin in the database. Any other account is signed out right away and shown a denied message. The database rules enforce the same thing on the server side." },
+        tl:{ l:"Admins lang po ang pwedeng pumasok. Pagka-sign in gamit ang email at password, chine-check ng website kung naka-list ang account as admin sa database. Kapag hindi, automatic na sina-sign out at may denied message. Ganun din ang rules sa database mismo, sa server side." } },
+
+      { id:"dash", mode:"both", sec:55, title:"Operations dashboard",
+        do:["Point at the tiles: Scans today, Allergen matches today, Brands, Products, Ingredients.","Show Waiting for review, Recent activity, Most scanned brands.","Open Reports: Bug reports, Wrong scan results, Suggestions. Show Reply."],
+        en:{ s:"This is the operations dashboard: today's scans, allergen matches, and how many brands, products and ingredients we have. Here's what's waiting for review, and the reports users send from the app, which we can reply to.",
+             l:"This is the operations dashboard. The top tiles show today's scans, allergen matches, and the size of our catalogue: brands, products and ingredients. Scan activity is anonymous; it carries no user id, only the result counts. Waiting for review lists what needs an admin's decision. Most scanned brands tells us where to focus. And Reports collects what users send from the app: bug reports, wrong scan results and suggestions. We can reply directly from here." },
+        tl:{ s:"Ito po ang operations dashboard: ilan ang scans today, allergen matches, at ilan ang brands, products at ingredients namin. Nandito rin kung ano ang waiting for review, at yung reports na pinapadala ng users galing sa app, na pwede naming replyan.",
+             l:"Ito po ang operations dashboard. Sa taas, makikita ang scans today, allergen matches, at laki ng catalogue: brands, products at ingredients. Anonymous ang scan activity; walang user id, counts lang ng result. Sa Waiting for review, nandun lahat ng kailangang desisyunan ng admin. Sa Most scanned brands, alam namin kung saan magfo-focus. At sa Reports, nandito yung pinapadala ng users galing sa app: bug reports, wrong scan results at suggestions. Pwede kaming mag-reply dito mismo." } },
+
+      { id:"add", mode:"both", sec:70, title:"Add a product",
+        do:["Open Brand & Product Inventory → Add → Product.","Pick the brand and the Cosmetic Type. Paste the ingredient list from the pack in printed order.","Add a shade colour, a source link, Status, then Save."],
+        en:{ s:"To add a product, I open the inventory, pick the brand and the make-up type, and paste the ingredient list from the pack. I add the shades and the source, and save. The make-up type tells Try-On where the colour goes.",
+             l:"To add a product, I open Brand & Product Inventory and choose Add Product. I pick the brand and the cosmetic type; there are 17 make-up kinds, and the type tells AR Try-On where the colour goes. Then I paste the ingredient list from the pack, in the printed order. The pack in hand is our best source; a shop page is only a fallback, and FDA Philippines tells us whether a product is notified, not what is in it. I add each shade as a colour, the source link, and the status, then Save. Non-make-up products like skin care are refused." },
+        tl:{ s:"Para mag-add ng product, bubuksan ko ang inventory, pipiliin ang brand at make-up type, tapos ipe-paste ang ingredient list galing sa pack. Lalagyan ko ng shades at source, tapos Save. Yung make-up type, siya ang nagsasabi sa Try-On kung saan ilalagay ang kulay.",
+             l:"Para mag-add ng product, bubuksan ko ang Brand & Product Inventory, tapos Add Product. Pipiliin ko ang brand at cosmetic type; may 17 klase ng make-up, at yung type ang nagsasabi sa AR Try-On kung saan ilalagay ang kulay. Tapos ipe-paste ko ang ingredient list galing sa pack, same order sa print. Ang pack mismo ang pinaka-reliable na source namin; yung shop page, backup lang. Yung FDA Philippines naman, sinasabi lang kung notified yung product, hindi kung ano ang laman. Ilalagay ko ang shades, source link at status, tapos Save. Hindi tinatanggap ang hindi make-up, gaya ng skin care." } },
+
+      { id:"quick", mode:"det", sec:40, title:"Quick fill and the phone scanner",
+        do:["In Add Product, use Quick fill with a barcode or name. Point at the “Detected” label on filled fields.","Optional: open the Phone scanner on a phone; it connects to the computer. Scan a barcode or photograph the ingredient list."],
+        en:{ l:"Typing is slow, so there are faster ways. Quick fill finds a product from its barcode or name and fills the form; fields filled this way are labelled Detected, so the admin knows to compare them with the pack. An admin can also use a phone as the scanner: it connects to this computer, scans the barcode or takes a photo of the ingredient list, and the text lands in the form here." },
+        tl:{ l:"Matagal mag-type, kaya may mas mabilis na paraan. Sa Quick fill, hahanapin ang product gamit ang barcode o pangalan at pupunuin ang form; yung mga field na napuno nito may label na Detected, para alam ng admin na kailangan pang i-compare sa pack. Pwede ring gawing scanner ang phone ng admin: kumokonekta siya dito sa computer, i-scan ang barcode o picturan ang ingredient list, at papasok ang text dito sa form." } },
+
+      { id:"import", mode:"det", sec:40, title:"Import a file",
+        do:["Drop the prepared import file on the import box.","Show that the new rows arrive as Pending / not reviewed."],
+        en:{ l:"For many products at once, we drop a file on the import box: Word, PDF, Excel, CSV or text. A file in the GlowUp import format is read directly, with no AI. Other documents are read by the AI, within the free quota. A scanned PDF is read with text recognition in the browser. Most important: everything imported arrives as Pending and not reviewed. Nothing reaches the app until an admin approves it." },
+        tl:{ l:"Kapag marami, nagda-drop kami ng file sa import box: Word, PDF, Excel, CSV o text. Kapag GlowUp import format, diretso itong binabasa, walang AI. Ibang documents, AI ang nagbabasa, sakop pa rin ng free quota. Yung scanned na PDF, binabasa gamit ang text recognition sa browser. Pinaka-importante: lahat ng na-import, papasok as Pending at not reviewed. Walang makakarating sa app hangga't hindi ina-approve ng admin." } },
+
+      { id:"review", mode:"both", sec:50, title:"Review and approve",
+        do:["Open the Pending items in the inventory (include one sent from the app, id starting scan_).","Compare with the pack, then Approve."],
+        en:{ s:"Remember the product I sent for review from the app? Here it is, Pending. The admin compares it with the pack and approves it. Only then do users see it.",
+             l:"Remember the product I sent for review from the app? Here it is, marked Pending. Entries the app creates start with “scan_”, so we can tell them apart. The admin compares the list with the pack, fixes anything misread, and presses Approve. Their account is recorded as the reviewer. The app can only create Pending entries and add to the scan count; it can never approve anything by itself." },
+        tl:{ s:"Naaalala niyo po yung product na sinend for review ko sa app? Ito na siya, Pending. Ico-compare ng admin sa pack at ia-approve. Saka pa lang siya makikita ng users.",
+             l:"Naaalala niyo po yung product na sinend for review ko sa app? Ito na siya, naka-Pending. Yung mga galing sa app, nagsisimula sa “scan_”, para madaling makilala. Ico-compare ng admin sa pack, aayusin kung may mali ang basa, tapos Approve. Naka-record ang account niya as reviewer. Ang app ay pwede lang gumawa ng Pending at magdagdag sa scan count; hindi siya pwedeng mag-approve mag-isa." } },
+
+      { id:"curator", mode:"both", sec:60, title:"Ingredient Curator",
+        do:["Open Ingredient Curator. Open one ingredient: INCI name, classification, purpose, risk level, references.","Show Import from URL or Search INCI (press Cancel, do not Save)."],
+        en:{ s:"The Ingredient Curator holds every ingredient's rating: safe, caution or harmful, with its purpose and references. A harmful rating can only be saved with a regulator's page as proof.",
+             l:"The Ingredient Curator is the heart of the safety check. Each ingredient has its INCI name, classification, purpose, risk level and references. A Harmful rating can only be saved with a regulator's page among the references: the EU Cosmetics Regulation, ASEAN, FDA Philippines or US FDA. Ingredient databases explain what an ingredient is, but they are not a reason for a rating. To add entries faster, we can Import from URL or Search INCI, and the result still goes through review. Ingredients the app's AI found also wait here for an admin." },
+        tl:{ s:"Sa Ingredient Curator nakalagay ang rating ng bawat ingredient: safe, caution o harmful, kasama ang purpose at references. Ang harmful na rating, hindi masa-save hangga't walang page ng regulator bilang patunay.",
+             l:"Ang Ingredient Curator ang puso ng safety check. Bawat ingredient may INCI name, classification, purpose, risk level at references. Ang Harmful na rating, masa-save lang kapag may page ng regulator sa references: EU Cosmetics Regulation, ASEAN, FDA Philippines o US FDA. Yung ingredient databases, pinapaliwanag lang kung ano ang ingredient, pero hindi sila basehan ng rating. Para mas mabilis, may Import from URL at Search INCI, pero dadaan pa rin sa review. Yung mga ingredient na nakita ng AI sa app, dito rin naghihintay ng admin." } },
+
+      { id:"users", mode:"det", sec:30, title:"User and Admin Management",
+        do:["Open User Management: tiles, Filter, Export, row actions.","Open Admin Management briefly."],
+        en:{ l:"User Management shows the app's users: totals, who is online and active, with filter and export. An account can be archived or moved to the recycle bin. Admin Management works the same way for the admin team itself." },
+        tl:{ l:"Sa User Management, makikita ang users ng app: totals, sino ang online at active, may filter at export. Pwedeng i-archive o ilipat sa recycle bin ang account. Ganun din sa Admin Management, para naman sa admin team mismo." } },
+
+      { id:"bin", mode:"det", sec:30, title:"Recycle bin and Archive",
+        do:["Open Recycle bin: Restore or Archive.","Open Archive: kept 30 days, then deleted."],
+        en:{ l:"Nothing is lost by one wrong click. Deleted entries go to the Recycle bin, where they can be restored. From there they can be archived; the Archive keeps them for 30 days, after which a daily job deletes them for good." },
+        tl:{ l:"Walang mawawala sa isang maling click. Ang na-delete, napupunta muna sa Recycle bin, at pwedeng i-restore. Mula doon, pwedeng i-archive; 30 days ito itatago sa Archive, tapos may daily job na magde-delete nang tuluyan." } },
+
+      { id:"close", mode:"both", sec:30, title:"Closing: how it connects to the app",
+        do:["Go back to the dashboard. Optional: open the app on the phone and scan the product you just approved."],
+        en:{ s:"So the website is where data is checked; the app is where it's used. Once an admin approves an entry, the app downloads it and uses it in the next scan. Thank you.",
+             l:"To close the loop: the app reads the label and creates Pending entries; the admins check them against the pack and approve them here; then the app downloads only the changed records into its offline catalogue and uses them in the very next scan. The website keeps the data correct, and the app puts it in the user's hand. Thank you, we're happy to take questions." },
+        tl:{ s:"Kaya ang website, dito chine-check ang data; ang app, doon ginagamit. Kapag na-approve ng admin, dina-download ito ng app at gagamitin sa susunod na scan. Salamat po.",
+             l:"Para ikonekta lahat: binabasa ng app ang label at gumagawa ng Pending entries; chine-check ito ng admins laban sa pack at ina-approve dito; tapos dina-download ng app yung mga nagbago lang papunta sa offline catalogue niya at ginagamit sa susunod na scan. Ang website ang nagpapanatiling tama ng data, at ang app ang nagdadala nito sa kamay ng user. Salamat po, open kami sa mga tanong." } }
+    ],
+    qa: [
+      ["Who can become an admin?", "Only accounts added by hand in the Firebase console. Signing up on the website does not make anyone an admin."],
+      ["Can wrong AI data reach users?", "No. AI and imported data always arrive as Pending / not reviewed, and the app only shows approved, active entries."],
+      ["Does the website cost money to run?", "It runs on the free tiers of Vercel and Firebase, and AI help uses the free quota."],
+      ["Where is user data kept?", "Each user's profile and scans can be read only by that user. The dashboard's scan activity is anonymous."]
+    ]
+  }
+};
+
+const UI = {
+  en: { steps:"Steps", time:"Speaking time", part:"Part", lang:"Language", prep:"Before you present", qa:"If the panel asks", doL:"Do on screen", sayL:"Say", min:"min" },
+  tl: { steps:"Steps", time:"Speaking time", part:"Part", lang:"Language", prep:"Bago mag-present", qa:"Kung magtanong ang panel", doL:"Gawin sa screen", sayL:"Sabihin", min:"min" }
+};
+
+const state = { sys:"app", lang:"en", len:"sum" };
+try { Object.assign(state, JSON.parse(localStorage.getItem("glowup.demo") || "{}")); } catch (e) {}
+
+function esc(s) { return String(s).replace(/[&<>"]/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;" }[c])); }
+
+function render() {
+  document.querySelectorAll(".switch").forEach(sw => {
+    sw.querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.v === state[sw.dataset.key])));
+  });
+  const d = DATA[state.sys], t = UI[state.lang];
+  const steps = d.steps.filter(s => s.mode === "both" || s.mode === state.len);
+  const secs = steps.reduce((a, s) => a + s.sec, 0);
+  const mins = Math.max(1, Math.round(secs / 60));
+  let h = `<div class="tiles rise">
+    <div class="tile"><b>${esc(d.name)}</b><span>${t.part}</span></div>
+    <div class="tile"><b>${steps.length}</b><span>${t.steps}</span></div>
+    <div class="tile"><b>~${mins} ${t.min}</b><span>${t.time}</span></div>
+    <div class="tile"><b>${state.lang === "en" ? "English" : "Taglish"}</b><span>${t.lang} · ${state.len === "sum" ? "Summary" : "Detailed"}</span></div>
+  </div>`;
+  h += `<section class="card rise"><h2>${t.prep}</h2><ul>${d.prep.map(p => `<li>${esc(p)}</li>`).join("")}</ul></section>`;
+  steps.forEach((s, i) => {
+    const sc = s[state.lang];
+    const text = state.len === "sum" ? (sc.s || sc.l) : (sc.l || sc.s);
+    h += `<section class="card rise" style="animation-delay:${Math.min(i, 8) * 40}ms"><div class="step">
+      <div class="num">${i + 1}</div>
+      <div>
+        <div class="step-head"><h3>${esc(s.title)}</h3><span class="pill">~${s.sec}s</span></div>
+        <div class="do"><p class="label">${t.doL}</p><ol>${s.do.map(x => `<li>${esc(x)}</li>`).join("")}</ol></div>
+        <div class="say"><p class="label">${t.sayL}</p><p>${esc(text)}</p></div>
+      </div></div></section>`;
+  });
+  h += `<section class="card qa rise"><h2>${t.qa}</h2>${d.qa.map(([q, a]) => `<p class="q">${esc(q)}</p><p class="a">${esc(a)}</p>`).join("")}</section>`;
+  document.getElementById("out").innerHTML = h;
+  document.title = `GlowUp demo · ${d.name} · ${state.lang === "en" ? "English" : "Taglish"} · ${state.len === "sum" ? "Summary" : "Detailed"}`;
+}
+
+document.querySelectorAll(".switch").forEach(sw => sw.addEventListener("click", e => {
+  const b = e.target.closest("button"); if (!b) return;
+  state[sw.dataset.key] = b.dataset.v;
+  try { localStorage.setItem("glowup.demo", JSON.stringify(state)); } catch (e) {}
+  render();
+}));
+render();
+</script>
+</body>
+</html>

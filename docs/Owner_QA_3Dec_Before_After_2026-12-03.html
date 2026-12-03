@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GlowUp: owner QA of 3 December 2026, before and after</title>
+<style>
+  :root {
+    --bg: #faf7f8; --surface: #ffffff; --surface-2: #f5eff1; --border: #eadfe3;
+    --text: #2a2226; --text-2: #5d5157; --muted: #8b7f85;
+    --accent: #c94f74; --ok: #2f7d5b; --ok-soft: #e7f4ee; --bad: #b4384a; --bad-soft: #fbe8eb; --wait: #2f7d5b; --wait-soft: #e7f4ee;
+    --radius: 14px; --radius-sm: 10px;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.55 "Segoe UI", system-ui, -apple-system, Roboto, sans-serif; }
+  .page { max-width: 1040px; margin: 0 auto; padding: 40px 24px 64px; }
+  @keyframes rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+  .rise { animation: rise .45s ease-out both; }
+  @media (prefers-reduced-motion: reduce) { .rise { animation: none; } }
+  .eyebrow { color: var(--accent); font-weight: 700; font-size: 12px; letter-spacing: .08em; text-transform: uppercase; }
+  h1 { margin: 6px 0; font-size: 28px; line-height: 1.2; }
+  .byline { color: var(--muted); font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .lead { margin: 14px 0 0; color: var(--text-2); max-width: 780px; }
+  .tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin: 22px 0 4px; }
+  .tile { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 12px 14px; min-width: 0; }
+  .tile b { display: block; font-size: 22px; line-height: 1.2; color: var(--ok); }
+  .tile span { display: block; color: var(--text-2); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .switch { display: inline-flex; background: var(--surface-2); border: 1px solid var(--border); border-radius: 999px; padding: 4px; gap: 4px; margin: 22px 0 14px; }
+  .switch button { border: 0; background: transparent; color: var(--text-2); font: 600 14px/1 inherit; font-family: inherit; padding: 10px 20px; border-radius: 999px; cursor: pointer; white-space: nowrap; }
+  .switch button[aria-selected="true"] { background: var(--accent); color: #fff; }
+  .switch button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .part[hidden] { display: none; }
+  section.card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 20px 24px; margin-bottom: 14px; }
+  .card-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-width: 0; }
+  h2 { margin: 0; font-size: 18px; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .pill { flex: none; font-size: 12px; font-weight: 600; padding: 3px 10px; border-radius: 999px; white-space: nowrap; background: var(--wait-soft); color: var(--wait); }
+  .where { color: var(--muted); font-size: 13px; margin: 2px 0 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ba { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .side { border-radius: var(--radius-sm); padding: 12px 14px; min-width: 0; }
+  .side.before { background: var(--bad-soft); }
+  .side.after { background: var(--ok-soft); }
+  .side b { display: block; font-size: 11px; letter-spacing: .06em; text-transform: uppercase; margin-bottom: 4px; }
+  .side.before b { color: var(--bad); } .side.after b { color: var(--ok); }
+  .side ul { margin: 0; padding-left: 18px; color: var(--text-2); font-size: 14px; }
+  .note { font-size: 13px; color: var(--text-2); margin: 10px 0 0; }
+  footer { color: var(--muted); font-size: 13px; margin-top: 24px; }
+  @media (max-width: 760px) { .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } .ba { grid-template-columns: 1fr; } }
+  @media print { .switch { display: none; } .part[hidden] { display: block; } section.card { break-inside: avoid; } .rise { animation: none; } }
+</style>
+</head>
+<body>
+<main class="page">
+  <div class="rise">
+    <div class="eyebrow">Owner QA · 3 December 2026</div>
+    <h1>Eight requests, before and after</h1>
+    <div class="byline">Christian Joshua Alamares · 3 December 2026 · website live · app v1.3.0 released</div>
+    <p class="lead">Each request was changed on its own, with nothing else moved. The website changes are live on glowupapp.xyz. The app changes are in GlowUp 1.3.0, which the landing page's Download button now serves.</p>
+    <div class="tiles">
+      <div class="tile"><b>8 / 8</b><span>Requests done</span></div>
+      <div class="tile"><b>4</b><span>Website changes</span></div>
+      <div class="tile"><b>4</b><span>App changes</span></div>
+      <div class="tile"><b>511 / 515</b><span>App checks passed (4 old)</span></div>
+    </div>
+  </div>
+
+  <div class="switch" role="tablist">
+    <button role="tab" aria-selected="true" data-part="web">Admin website</button>
+    <button role="tab" aria-selected="false" data-part="app">Mobile app</button>
+  </div>
+
+  <div class="part" id="web">
+    <section class="card rise">
+      <div class="card-head"><h2>1. Rounded search boxes</h2><span class="pill">Live</span></div>
+      <div class="where">Every admin page with a pill-shaped search</div>
+      <div class="ba">
+        <div class="side before"><b>Before</b><ul><li>Clicking a search box drew a square outline around the rounded pill.</li></ul></div>
+        <div class="side after"><b>After</b><ul><li>The focus ring follows the pill's rounded shape, including in the new Brand and Ingredient find boxes.</li><li>Keyboard users still see a ring.</li></ul></div>
+      </div>
+    </section>
+    <section class="card rise">
+      <div class="card-head"><h2>2. Ingredient chips in Add Product</h2><span class="pill">Live</span></div>
+      <div class="where">Brand &amp; Product Inventory · Add Product</div>
+      <div class="ba">
+        <div class="side before"><b>Before</b><ul><li>A summary line under the chips counted matched and unmatched ingredients.</li></ul></div>
+        <div class="side after"><b>After</b><ul><li>Green chip = matched, read-only. Red chip = needs fixing, with a pencil to edit.</li><li>No summary line. The only line left is "The app needs 4 or more ingredients." when that applies.</li><li>Chips are checked again as you type.</li></ul></div>
+      </div>
+    </section>
+    <section class="card rise">
+      <div class="card-head"><h2>3. Review Queue "Received" column</h2><span class="pill">Live</span></div>
+      <div class="where">Brand &amp; Product Inventory · Review queue</div>
+      <div class="ba">
+        <div class="side before"><b>Before</b><ul><li>There was no way to see when an entry arrived.</li></ul></div>
+        <div class="side after"><b>After</b><ul><li>A "Received" column in Philippine time, for example "3 Dec 2026, 8:36 AM".</li><li>"Not recorded" when the entry has no saved time.</li><li>Newest first. On a phone, the time shows under the product name.</li></ul></div>
+      </div>
+    </section>
+    <section class="card rise">
+      <div class="card-head"><h2>4. Add New Brand: find and import</h2><span class="pill">Live</span></div>
+      <div class="where">Brand &amp; Product Inventory · Add New Brand</div>
+      <div class="ba">
+        <div class="side before"><b>Before</b><ul><li>Every brand detail was typed by hand, and its products were added one at a time.</li></ul></div>
+        <div class="side after"><b>After</b><ul><li>Type a brand name, or paste its https website, then press Find Brand.</li><li>The name, website and (when a source says it) the market are filled. The ownership box is never ticked for you.</li><li>Its products are listed with tick boxes. "Already in inventory" and "Already pending" cannot be ticked.</li><li>Save Brand saves the brand once, then imports the ticked products as Pending, with progress and Cancel.</li><li>If the brand already exists, it opens instead of making a copy. Typing by hand still works.</li></ul></div>
+      </div>
+      <p class="note">What the search can find: a brand name searches the FDA Philippines list and Open Beauty Facts, so smaller brands may show few products or none. A website scan finds more, but some sites block it. The market is filled only from the FDA list. No paid service is used.</p>
+    </section>
+    <section class="card rise">
+      <div class="card-head"><h2>5. Ingredient Curator: one find box</h2><span class="pill">Live</span></div>
+      <div class="where">Ingredient Curator · Add Ingredient</div>
+      <div class="ba">
+        <div class="side before"><b>Before</b><ul><li>An "Import from URL" button in the page header.</li><li>Three mode buttons: Manual, Search INCI, From URL.</li><li>"Fill from the name" could be pressed even when every box was full.</li></ul></div>
+        <div class="side after"><b>After</b><ul><li>One box, "Ingredient name or page link", with a Find Ingredient button. A link imports from that page; a name searches the INCI list.</li><li>Picking a result fills the INCI name and classification. Picking another result replaces an automatic classification, but keeps one you chose.</li><li>"Fill from the name" greys out with "All boxes are filled." Enter in the name box still fills.</li><li>An ingredient already in the Curator opens its entry instead of making a copy.</li></ul></div>
+      </div>
+    </section>
+  </div>
+
+  <div class="part" id="app" hidden>
+    <section class="card rise">
+      <div class="card-head"><h2>6. Onboarding Step 3 spacing</h2><span class="pill">In app 1.3.0</span></div>
+      <div class="where">Onboarding · Step 3 (skin tone tiles)</div>
+      <div class="ba">
+        <div class="side before"><b>Before</b><ul><li>The tile grid sat too close to the buttons at the bottom.</li></ul></div>
+        <div class="side after"><b>After</b><ul><li>The grid ends higher, which leaves more room above the footer. The tiles shrink a little to fit.</li></ul></div>
+      </div>
+    </section>
+    <section class="card rise">
+      <div class="card-head"><h2>7. AI Smart Scan pop-ups</h2><span class="pill">In app 1.3.0</span></div>
+      <div class="where">AI Smart Scan</div>
+      <div class="ba">
+        <div class="side before"><b>Before</b><ul><li>"Not in GlowUp's catalog" could open on top of the list of similar products.</li><li>"None of these" just went back to scanning.</li></ul></div>
+        <div class="side after"><b>After</b><ul><li>Only one pop-up at a time. The second one waits until the first closes.</li><li>"Not in GlowUp's catalog" shows only after "None of these".</li><li>New title: "Similar products in GlowUp", with "Is yours one of these?" beneath it.</li></ul></div>
+      </div>
+      <p class="note">The title is split over a title line and a message line because the title line holds only one line of text.</p>
+    </section>
+    <section class="card rise">
+      <div class="card-head"><h2>8. Log-In lock message</h2><span class="pill">In app 1.3.0</span></div>
+      <div class="where">Log-In, after too many wrong passwords</div>
+      <div class="ba">
+        <div class="side before"><b>Before</b><ul><li>A long message near the bottom of the screen, with its own Forgot Password link that crowded the text.</li></ul></div>
+        <div class="side after"><b>After</b><ul><li>The message sits right under the Locked button, at the same width.</li><li>"Too many wrong passwords. Locked for this email. Use Forgot Password." In two lines or fewer, with no link.</li><li>The "Locked 4:51" countdown stays in the button, and the message goes away when the lock ends.</li><li>Other messages in the app are unchanged.</li></ul></div>
+      </div>
+    </section>
+  </div>
+
+  <footer>The app checks: 515 automatic tests ran; the 4 that fail were already failing before this work. Version 1.3.0 was released without a phone test. Please check the three app changes on a phone, especially the Log-In lock message (enter a wrong password 5 times with a test email).</footer>
+</main>
+<script>
+  document.querySelectorAll(".switch button").forEach((b) => b.addEventListener("click", () => {
+    document.querySelectorAll(".switch button").forEach((x) => x.setAttribute("aria-selected", String(x === b)));
+    document.querySelectorAll(".part").forEach((p) => { p.hidden = p.id !== b.dataset.part; });
+  }));
+</script>
+</body>
+</html>
