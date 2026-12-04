@@ -192,7 +192,7 @@ th .th-line small { font-weight: 500; letter-spacing: 0; text-transform: none; m
 .si-now.muted { font-weight: 400; }
 .count-pill:empty { display: none; }
 .count-pill { display: inline-block; margin-left: calc(6 * var(--u)); padding: 0 calc(8 * var(--u)); border-radius: 999px; background: var(--surface-3); color: var(--text-2); font-size: .8em; vertical-align: middle; }
-.rq-table td.actions, .rv-table td.actions { text-align: right; white-space: nowrap; }
+.rv-table td.actions { text-align: right; white-space: nowrap; }
 .plan-view { display: grid; gap: calc(16 * var(--u)); align-content: start; padding: calc(20 * var(--u)) calc(26 * var(--u)); }
 .plan-view > .panel { padding: calc(16 * var(--u)) calc(18 * var(--u)); min-width: 0; }
 .si-file { margin-top: calc(10 * var(--u)); display: grid; gap: calc(8 * var(--u)); justify-items: start; }

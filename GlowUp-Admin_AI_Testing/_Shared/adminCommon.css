@@ -2671,10 +2671,6 @@ body:not(.layout-editing) .board.two-sides > .panel[data-side="side"] { grid-col
     padding: calc(10 * var(--u)) calc(14 * var(--u)); border: 1px solid var(--accent); border-radius: calc(12 * var(--u)); background: color-mix(in srgb, var(--accent) 8%, var(--surface)); }
 .si-batch-words { font-weight: 600; font-size: var(--fs-sm); }
 .rq-why { margin-top: calc(4 * var(--u)); max-width: calc(280 * var(--u)); line-height: 1.4; }
-/* QA 3 Dec 2026 (owner): Received date and time in the Review queue. Narrow screens show it under the product name instead. */
-.rq-table td.rq-when { white-space: nowrap; }
-.rq-table .rq-when-line { display: none; }
-@media (max-width: 640px) { .rq-table th.rq-when, .rq-table td.rq-when { display: none; } .rq-table .rq-when-line { display: block; } }
 .cq-table td { vertical-align: top; }
 .cq-table.by-product { width: 100%; }
 .cq-table.by-product .cq-product { width: 18%; min-width: calc(150 * var(--u)); overflow-wrap: break-word; }
@@ -2869,5 +2865,19 @@ body:not(.layout-editing) .board.two-sides > .panel[data-side="side"] { grid-col
 #curQueuePanel .cq-tools #cqFill { margin-left: auto; }
 .cq-table .cq-when, .rq-table td.rq-by .who-kind { white-space: nowrap; }
 .who-kind { margin-left: calc(4 * var(--u)); }
-.rq-table .rq-by-line { display: none; }
-@media (max-width: 640px) { .rq-table th.rq-by, .rq-table td.rq-by { display: none; } .rq-table .rq-by-line { display: block; } }
+
+/* Review queue (4 Dec 2026): Product, Ingredients, Submitted by, Action; a phone shows each row as a card */
+.rq-table td { vertical-align: top; }
+.rq-table .rq-product { width: 22%; min-width: calc(160 * var(--u)); overflow-wrap: break-word; }
+.rq-tags { display: flex; flex-wrap: wrap; gap: calc(6 * var(--u)); align-items: center; }
+.rq-tags .chip { max-width: 100%; white-space: normal; overflow-wrap: anywhere; height: auto; }
+.rq-text { max-width: calc(520 * var(--u)); overflow-wrap: anywhere; }
+@media (max-width: 640px) {
+  .rq-table, .rq-table tbody, .rq-table tr, .rq-table td { display: block; width: auto; min-width: 0; }
+  .rq-table thead { display: none; }
+  .rq-table tr { border-bottom: 1px solid var(--border); padding: calc(6 * var(--u)) 0; }
+  .rq-table td, .rq-table .rq-product { border: 0; padding: calc(4 * var(--u)) calc(12 * var(--u)); width: auto; }
+  .rq-table td[data-label]::before { content: attr(data-label) ": "; color: var(--text-2); }
+  .rq-table td.actions { text-align: left; white-space: normal; }
+}
+.rq-table th:last-child { text-align: right; }

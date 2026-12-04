@@ -21,25 +21,17 @@ try {
         ok(fmt.none === "" && fmt.bad === "", `${width}px: no saved time gives no date`);
 
         const head = await page.$$eval("#rqPanel thead th", (ths) => ths.map((t) => t.textContent.trim()));
-        ok(head[0] === "Product" && head[1] === "Received", `${width}px: Received is beside Product (${head.slice(0, 3).join(", ")})`);
-
-        const rows = await page.$$eval("#rqBody tr[data-rq]", (trs) => trs.map((tr) => {
-            const cell = tr.querySelector("td.rq-when"), line = tr.querySelector(".rq-when-line");
-            return { cell: cell ? cell.textContent.trim() : null, cellShown: !!cell && getComputedStyle(cell).display !== "none",
-                line: line ? line.textContent.trim() : null, lineShown: !!line && getComputedStyle(line).display !== "none", cols: tr.children.length };
-        }));
-        ok(rows.length > 0, `${width}px: the queue has rows (${rows.length})`);
-        ok(rows.every((r) => r.cols === 8), `${width}px: every row has 8 cells`);
-        ok(rows.every((r) => WHEN.test(r.cell) || r.cell === "Not recorded"), `${width}px: every row has a date or "Not recorded": ` + rows.map((r) => r.cell).join(" | "));
-        ok(rows.every((r) => r.line === "Received " + r.cell), `${width}px: the phone line says the same time`);
-        if (width > 640) ok(rows.every((r) => r.cellShown && !r.lineShown), `${width}px: wide screen uses the column`);
-        else ok(rows.every((r) => !r.cellShown && r.lineShown), `${width}px: phone shows the time under the name, no column`);
-
+        ok(head.join() === "Product,Ingredients,Submitted by,Action", `${width}px: four columns (${head.join()})`);
         await settle(900);
-        const by = await page.$$eval("#rqBody tr[data-rq]", (trs) => trs.map((tr) => { const cell = tr.querySelector("td.rq-by"), line = tr.querySelector(".rq-by-line"); return { cell: cell.textContent.trim(), line: line.textContent.trim(), cellShown: getComputedStyle(cell).display !== "none", lineShown: getComputedStyle(line).display !== "none" }; }));
-        ok(head[2] === "Added by", `${width}px: Added by is after Received (${head.slice(0, 4).join(", ")})`);
-        ok(by.every((r) => r.cell && !/@/.test(r.cell) && r.line.startsWith("Added by")), `${width}px: every row says who, no e-mail: ` + by.map((r) => r.cell).join(" | "));
-        ok(by.every((r) => width > 640 ? r.cellShown && !r.lineShown : !r.cellShown && r.lineShown), `${width}px: column on wide, line on phone`);
+        const rows = await page.$$eval("#rqBody tr[data-rq]", (trs) => trs.map((tr) => ({ cols: tr.children.length, by: tr.querySelector("td.rq-by").textContent.trim() })));
+        ok(rows.length > 0 && rows.every((r) => r.cols === 4), `${width}px: every row has 4 cells`);
+        ok(rows.every((r) => r.by && !/@/.test(r.by)), `${width}px: every row says who, no e-mail`);
+        // the date is in the detail window
+        await page.click('#rqBody [data-rq-open^="report:"]');
+        const report = await page.textContent(".review-window");
+        const got = (report.match(/Received (\d{1,2} [A-Z][a-z]{2} \d{4}, \d{1,2}:\d{2} (AM|PM)|Not recorded)/) || [])[1];
+        ok(!!got && (got === "Not recorded" || WHEN.test(got)), `${width}px: the report window says when it arrived`);
+        await page.keyboard.press("Escape");
         if (process.env.SHOTS) await page.locator("#rqPanel").screenshot({ path: `${process.env.SHOTS}/inv-queue-${width}.png` });
 
         // newest first: read the saved times back from the page's own data, in the order shown

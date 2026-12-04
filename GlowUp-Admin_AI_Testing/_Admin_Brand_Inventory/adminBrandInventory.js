@@ -724,6 +724,7 @@ async function loadInventory() {
                 sources: Array.isArray(data.sources) ? data.sources.map((s) => String(s)) : [],
                 reviewed: data.reviewed === true,
                 needsReview: data.reviewed === false,
+                reviewQueueSkip: data.reviewQueueSkip === true,
                 autoApproved: data.autoApproved === true,
                 barcode: String(data.barcode || ""),
                 fdaNumber: String(data.fdaNumber || "").replace(/\s+/g, " ").trim().slice(0, 40),

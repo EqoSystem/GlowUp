@@ -6,10 +6,11 @@
 // next item or "No pending items"; unsaved edits ask "Discard changes?"; the search is locked while it runs; Cancel saves nothing.
 import { db, auth } from "../_Database/firebase-console.js";
 import { collection, doc, getDoc, query, where, serverTimestamp, addDoc as rawAddDoc } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
-import { updateDoc, onSnapshot } from "../_Shared/adminStore.js";
+import { updateDoc, onSnapshot, writeBatch } from "../_Shared/adminStore.js";
 import { escapeHtml, notify, describeError, formatManila } from "../_Shared/adminCommon.js";
 import { createWhoAdded, addedByHtml } from "../_Shared/whoAdded.js";
 import { askConfirm, askText, icon, paginate, renderPager } from "../_Shared/adminShell.js";
+import { setPanelActions } from "../_Shared/adminLayouts.js";
 import { openReplyDrawer } from "../_Shared/replyDrawer.js";
 import { popWindow } from "../_Shared/planViews.js";
 import { mountHints } from "../_Shared/buttonHints.js";
@@ -427,7 +428,7 @@ export function mountSearchImport(deps) {
             row.state = "saved";
             if (!plan.names.length) row.why = "No ingredient list was found: add it from the pack or the brand's page.";
             endRun("Saved as Pending. It is in the Review queue.");
-            if (fromReport) { await closeReport(fromReport, true); fromReport = null; }
+            if (fromReport) { await markReportImported(fromReport); fromReport = null; }
             fallback = null;
         } catch (error) {
             row.state = error && error.stopped ? "cancelled" : "failed";
@@ -465,7 +466,7 @@ export function mountSearchImport(deps) {
     // ---------- the Review queue: imports, app scans and user reports ----------
     function queueItems() {
         const lib = deps.library();
-        const items = deps.pending().map((p) => {
+        const items = deps.pending().filter((p) => !p.reviewQueueSkip).map((p) => {
             const rows = reviewRows(p.ingredients, lib);
             return { kind: "product", product: p, rows, counts: countResults(rows), at: p.addedAt || 0 };
         });
@@ -475,20 +476,32 @@ export function mountSearchImport(deps) {
         return items.sort((a, b) => b.at - a.at || nameOf(a).localeCompare(nameOf(b)));
     }
 
-    // QA 3 Dec 2026 (owner): when each item arrived, from its saved time only (never made up), in Philippine time
+    // when each item arrived, from its saved time only (never made up), in Philippine time: shown in the detail windows
     const receivedText = (item) => formatManila(item.at) || "Not recorded";
-    const receivedCell = (item) => `<td class="rq-when small${item.at ? "" : " muted"}">${escapeHtml(receivedText(item))}</td>`;
-    const receivedLine = (item) => `<div class="small muted rq-when-line">Received ${escapeHtml(receivedText(item))}</div>`;
-    // 3 Dec 2026 (owner): who added it (the app user or the admin), from the account id saved on the entry
+    // who submitted it (the app user or the admin), from the account id saved on the entry
     const who = createWhoAdded(async (name, id) => { const snap = await getDoc(doc(db, name, id)); return snap.exists() ? snap.data() : null; });
     const uidOf = (item) => (item.kind === "product" ? item.product.addedBy : item.report.uid) || "";
-    const byCell = (item) => `<td class="rq-by small">${addedByHtml(who, uidOf(item), escapeHtml)}</td>`;
-    const byLine = (item) => `<div class="small muted rq-by-line">Added by ${addedByHtml(who, uidOf(item), escapeHtml)}</div>`;
+    const byCell = (item) => `<td class="rq-by small" data-label="Submitted by">${addedByHtml(who, uidOf(item), escapeHtml)}</td>`;
+    const rqKey = (item) => `${item.kind}:${item.kind === "product" ? item.product.id : item.report.id}`;
+    const nameOfItem = (item) => (item.kind === "product" ? item.product.name : [item.report.brand, item.report.productName].filter(Boolean).join(", ")) || "Unnamed product";
 
     // the queue repaints with every inventory render: rows that did not change are left alone, so buttons stay in place
     // (and a repaint that changes nothing cannot start the page's resize work again)
     let lastQueue = "";
     const put = (body, html) => { if (html === lastQueue && body.innerHTML) return; lastQueue = html; body.innerHTML = html; };
+
+    const TAGS = 12;
+    function ingredientCell(item) {
+        if (item.kind === "report") {
+            const text = item.report.ingredientText;
+            return text ? `<div class="rq-text small">${escapeHtml(text.length > 160 ? text.slice(0, 160) + "..." : text)}</div>` : '<span class="muted small">None sent</span>';
+        }
+        if (!item.product.ingredients.length) return `<span class="chip bad">No list found</span><div class="small muted rq-why">${escapeHtml(noListReason(item.product))}</div>`;
+        // problems first, so a flagged or unknown name is never hidden behind "more"
+        const weight = (r) => (r.result === NOT_IDENTIFIED ? 0 : r.result === FLAGGED ? 1 : 2);
+        const rows = item.rows.slice().sort((a, b) => weight(a) - weight(b));
+        return `<div class="rq-tags">${rows.slice(0, TAGS).map((r) => `<span class="chip ${TONE[r.result]}">${escapeHtml(r.name)}</span>`).join("")}${rows.length > TAGS ? `<span class="small muted">+${rows.length - TAGS} more</span>` : ""}</div>`;
+    }
 
     function paintQueue() {
         const body = el("rqBody");
@@ -496,26 +509,46 @@ export function mountSearchImport(deps) {
         const items = queueItems();
         const count = el("rqCount");
         if (count) count.textContent = items.length ? String(items.length) : "";
-        if (!items.length) { put(body, `<tr><td colspan="8" class="table-message">No pending items.</td></tr>`); renderPager(el("rqPager"), queueState, 0, paintQueue, "items"); return; }
+        if (!items.length) { put(body, `<tr><td colspan="4" class="table-message">No pending items.</td></tr>`); renderPager(el("rqPager"), queueState, 0, paintQueue, "items"); return; }
         const shown = paginate(items, queueState);
         put(body, shown.map((item) => {
-            const key = `${item.kind}:${item.kind === "product" ? item.product.id : item.report.id}`;
-            if (item.kind === "report") {
-                const r = item.report;
-                return `<tr data-rq="${escapeHtml(key)}"><td><strong>User report: new product</strong><div class="small muted">${escapeHtml([r.brand, r.productName].filter(Boolean).join(", ") || (r.barcode ? "Barcode " + r.barcode : ""))}</div>${receivedLine(item)}${byLine(item)}</td>
-                    ${receivedCell(item)}${byCell(item)}<td>-</td><td>-</td><td>-</td><td><span class="chip warn">From a user</span></td><td class="actions"><button type="button" class="btn" data-rq-open="${escapeHtml(key)}" data-hint="Open report: read what the user sent, then import it, reply or close it.">Open report</button></td></tr>`;
-            }
-            const p = item.product, c = item.counts;
-            const both = `<button type="button" class="btn" data-rq-open="${escapeHtml(key)}" data-hint="Review: check the ingredients in a window, then approve, save for later or bin.">Review</button><button type="button" class="btn" data-rq-add="${escapeHtml(key)}" data-hint="Add the list: open the product form and type or correct the ingredients from the pack.">Add the list</button>`;
-            if (!p.ingredients.length) return `<tr data-rq="${escapeHtml(key)}"><td><strong>${escapeHtml(p.name)}</strong><div class="small muted">${escapeHtml(p.brandName)}</div>${receivedLine(item)}${byLine(item)}</td>
-                ${receivedCell(item)}${byCell(item)}<td>0</td><td>-</td><td>-</td><td><span class="chip bad">No list found</span><div class="small muted rq-why">${escapeHtml(noListReason(p))}</div></td><td class="actions">${both}</td></tr>`;
-            return `<tr data-rq="${escapeHtml(key)}"><td><strong>${escapeHtml(p.name)}</strong><div class="small muted">${escapeHtml(p.brandName)}</div>${receivedLine(item)}${byLine(item)}</td>
-                ${receivedCell(item)}${byCell(item)}<td>${c.all}</td><td><span class="chip warn">${c[FLAGGED]}</span></td><td><span class="chip">${c[NO_RULE]}</span></td><td><span class="chip ${c[NOT_IDENTIFIED] ? "bad" : ""}">${c[NOT_IDENTIFIED]}</span></td>
-                <td class="actions">${both}</td></tr>`;
+            const key = escapeHtml(rqKey(item));
+            const sub = item.kind === "report" ? "User report: new product" : item.product.brandName;
+            const open = item.kind === "report"
+                ? `<button type="button" class="btn" data-rq-open="${key}" data-hint="Open report: read what the user sent, then import it or reply.">Open report</button>`
+                : `<button type="button" class="btn" data-rq-open="${key}" data-hint="Review: check the ingredients in a window, then approve, save for later or bin.">Review</button><button type="button" class="btn" data-rq-add="${key}" data-hint="Add the list: open the product form and type or correct the ingredients from the pack.">Add the list</button>`;
+            return `<tr data-rq="${key}"><td class="rq-product"><strong>${escapeHtml(nameOfItem(item))}</strong><div class="small muted">${escapeHtml(sub)}</div></td>
+                <td class="rq-ings">${ingredientCell(item)}</td>${byCell(item)}
+                <td class="actions">${open}<button type="button" class="btn" data-rq-remove="${key}" data-hint="Remove from Queue: the product or report is kept.">Remove from Queue</button></td></tr>`;
         }).join(""));
         renderPager(el("rqPager"), queueState, items.length, paintQueue, "items");
         who.need(shown.map(uidOf)).then((fresh) => { if (fresh) paintQueue(); });
     }
+
+    // ---------- taking entries out of the queue: only a queue mark is written, nothing is deleted ----------
+    // a product gets products/{id}.reviewQueueSkip (it stays Pending); a user report is marked handled (it is kept)
+    async function takeOut(items, title, message, confirmLabel) {
+        if (!items.length || !(await askConfirm({ title, message, items: items.map(nameOfItem), confirmLabel, danger: true }))) return;
+        let done = 0;
+        try {
+            for (let at = 0; at < items.length; at += 400) {
+                const part = items.slice(at, at + 400), batch = writeBatch(db);
+                part.forEach((item) => (item.kind === "product"
+                    ? batch.update(doc(db, "products", item.product.id), { reviewQueueSkip: true })
+                    : batch.update(doc(db, "supportReports", item.report.id), { status: "handled", handledAt: serverTimestamp() })));
+                await batch.commit();
+                part.forEach((item) => { if (item.kind === "product") item.product.reviewQueueSkip = true; else reports = reports.filter((x) => x.id !== item.report.id); });
+                done += part.length;
+            }
+            notify(`${done} removed from the Review queue. Nothing was deleted.`, "ok");
+        } catch (error) { notify("Not everything was removed from the queue. " + describeError(error), "error"); }
+        paintQueue();
+    }
+    const removeFromQueue = (item) => takeOut([item], "Remove from the Review queue?",
+        item.kind === "report" ? "The report is marked handled and leaves the queue. It is not deleted." : "The product leaves the queue. It is not deleted and stays Pending in the inventory.", "Remove from queue");
+    const clearReviewQueue = () => { const items = queueItems(); return takeOut(items, `Clear the Review queue (${items.length})?`,
+        "Every pending entry leaves the queue. User reports are marked handled. Products stay Pending in the inventory. Nothing is deleted.", "Clear Review Queue"); };
+    setPanelActions("reviewQueue", () => [{ label: "Clear Review Queue", icon: "trash", danger: true, disabled: !queueItems().length, run: clearReviewQueue }]);
 
     // why a waiting product has no ingredient list, from where it came from (the admin then knows to add it by hand)
     function noListReason(p) {
@@ -529,6 +562,8 @@ export function mountSearchImport(deps) {
 
     const itemByKey = (key) => queueItems().find((item) => `${item.kind}:${item.kind === "product" ? item.product.id : item.report.id}` === key) || null;
     el("rqBody").addEventListener("click", (event) => {
+        const removeBtn = event.target.closest("[data-rq-remove]");
+        if (removeBtn) { const item = itemByKey(removeBtn.dataset.rqRemove); if (item) removeFromQueue(item); return; }
         const openBtn = event.target.closest("[data-rq-open]"), addBtn = event.target.closest("[data-rq-add]");
         if (addBtn) { const item = itemByKey(addBtn.dataset.rqAdd); if (item) deps.openProduct(item.product); return; }
         if (!openBtn) return;
@@ -564,6 +599,8 @@ export function mountSearchImport(deps) {
         const chips = make("div", "rv-filter"); chips.setAttribute("role", "tablist");
         const tableWrap = make("div", "table-container");
         const foot = frame.foot;
+        const added = product.addedAt || 0;
+        sources.insertAdjacentHTML("beforeend", `<br>Received: ${escapeHtml(receivedText({ at: added }))}`);
         frame.body.append(sources, chips, tableWrap);
 
         const paint = () => {
@@ -624,16 +661,15 @@ export function mountSearchImport(deps) {
 
     // ---------- User report: a "New product" sent from the app ----------
     function openReport(r) {
-        const leave = () => { frame.close(); paintQueue(); };
-        const frame = popWindow("User report: new product", leave, { subtitle: "Sent by an app user. Not verified." });
+        // X, Escape and Close report only close the window: nothing is written
+        const closeReportModal = () => { frame.close(); paintQueue(); };
+        const frame = popWindow("User report: new product", closeReportModal, { subtitle: "Sent by an app user. Not verified." });
         frame.box.classList.add("review-window");
         const body = make("div", "ur-body");
-        body.innerHTML = `<div class="ur-grid">
-                <div><div class="field-label">Barcode</div><div class="ur-value">${escapeHtml(r.barcode || "-")}</div></div>
-                <div><div class="field-label">Brand and product name</div><div class="ur-value">${escapeHtml([r.brand, r.productName].filter(Boolean).join(", ") || "-")}</div></div>
-            </div>
+        body.innerHTML = `<div class="field-label">Brand and product name</div><div class="ur-value">${escapeHtml([r.brand, r.productName].filter(Boolean).join(", ") || "-")}</div>
             <div class="field-label">Ingredient text</div><div class="ur-value ur-text">${escapeHtml(r.ingredientText || "-")}</div>
-            <p class="small muted">Reported by a user. Not verified.${r.note ? " Note: " + escapeHtml(r.note) : ""}</p>`;
+            <div class="field-label">Report description</div><div class="ur-value ur-text">${escapeHtml(r.note || r.message || "-")}</div>
+            <p class="small muted">Received ${escapeHtml(receivedText({ at: r.createdAtUnix }))}. Sent from the app by a user. Not verified.</p>`;
         const actions = make("div", "pw-actions");
         const closeBtn = make("button", "btn", "Close report"); closeBtn.type = "button";
         const reply = make("button", "btn", "Reply"); reply.type = "button"; reply.disabled = !r.uid;
@@ -641,7 +677,7 @@ export function mountSearchImport(deps) {
         actions.append(closeBtn, make("span", "spacer"), reply, importBtn);
         frame.body.append(body);
         frame.foot.append(actions);
-        closeBtn.addEventListener("click", async () => { closeBtn.disabled = true; await closeReport(r, false); frame.close(); paintQueue(); openNext(`report:${r.id}`); });
+        closeBtn.addEventListener("click", closeReportModal);
         reply.addEventListener("click", () => { frame.close(); openReplyDrawer({ id: r.id, uid: r.uid, category: NEW_PRODUCT, message: r.message, userName: r.userName }, { onSent: () => paintQueue() }); });
         importBtn.addEventListener("click", () => {
             frame.close();
@@ -653,10 +689,13 @@ export function mountSearchImport(deps) {
         });
     }
 
-    async function closeReport(r, imported) {
-        try { await updateDoc(doc(db, "supportReports", r.id), { status: "handled", handledAt: serverTimestamp() }); reports = reports.filter((x) => x.id !== r.id); }
-        catch (error) { notify("The report was not closed. " + describeError(error), "error"); }
-        if (imported) notify("The report was imported and closed. Reply to the user from the bell if you like.", "ok");
+    // after "Search and import this" saved the product: the report is done
+    async function markReportImported(r) {
+        try {
+            await updateDoc(doc(db, "supportReports", r.id), { status: "handled", handledAt: serverTimestamp() });
+            reports = reports.filter((x) => x.id !== r.id);
+            notify("The report was imported and closed. Reply to the user from the bell if you like.", "ok");
+        } catch (error) { notify("The report was not closed. " + describeError(error), "error"); }
     }
 
     // the "New product" reports, live
