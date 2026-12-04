@@ -59,6 +59,12 @@ const MNY = "2056730 - INGREDIENTS: AQUA / WATER / EAU • VP/VA COPOLYMER • A
 const tidy = crawl.tidyStatement(MNY);
 ok(tidy === "AQUA / WATER / EAU • VP/VA COPOLYMER • ALCOHOL • AQUA / WATER / EAU • GLYCERIN • TRIISOPROPANOLAMINE • +/- MAY CONTAIN: CI 77266 (NANO) / BLACK 2 • CI 16035 / RED 40", "codes and brackets removed, both parts and the colourants kept: " + tidy);
 ok(crawl.tidyStatement("Ingredients: Aqua, Glycerin, Mica.") === "Aqua, Glycerin, Mica", "a plain statement");
+// 4 Dec 2026 (Maybelline US, Fit Me Matte + Poreless): a "Key Ingredients" blurb before the list, a batch code with no dash,
+// and the formula code without brackets
+const US = "Key Ingredients: Blurring Micro-Powders (silica): absorb oil. Fragrance-Free, Oil-Free: formulated for sensitive skin. Full Ingredient List: G853331 INGREDIENTS: AQUA / WATER / EAU CYCLOHEXASILOXANE GLYCERIN [+/- MAY CONTAIN / PEUT CONTENIR CI 77891 / TITANIUM DIOXIDE ] F.I.L. D166390/3";
+const usTidy = crawl.tidyStatement(US);
+ok(usTidy.startsWith("AQUA / WATER / EAU CYCLOHEXASILOXANE GLYCERIN") && !/Key|Blurring|Fragrance-Free|G853331|D166390/.test(usTidy), "blurb, batch code and formula code removed: " + usTidy);
+ok(crawl.tidyStatement("Key ingredients: Hyaluronic acid and vitamin E for glow.") === "", "a blurb alone is not an ingredient statement");
 ok(crawl.shadeOf("01-Soft Brown").code === "01" && crawl.shadeOf("130 BUFF BEIGE").code === "130" && crawl.shadeOf("N20 Warm").code === "N20" && crawl.shadeOf("BLACK").code === "", "shade numbers");
 
 // ---------- one product page ----------

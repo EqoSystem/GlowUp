@@ -1,7 +1,7 @@
 // node tests/inciNames.test.mjs  -  the INCI parser's "identify" step (_Shared/inciNames.js) against the shipped list of
 // official INCI names (_Shared/data/inciNames.json, BEAUTEE, built by tools/buildInciNames.mjs). No network.
 import { readFileSync } from "node:fs";
-import { buildIndex, identify, suggest } from "../_Shared/inciNames.js";
+import { buildIndex, identify, suggest, isInciName, inciOptions } from "../_Shared/inciNames.js";
 import { splitIngredientList } from "../_Shared/ingredientPaste.js";
 
 let checks = 0, failed = 0;
@@ -37,6 +37,23 @@ ok(identify(index, "PHENOXYETANOL").suggestion === "PHENOXYETHANOL", "a typo aga
 const t = Date.now();
 for (let i = 0; i < 20; i++) names.forEach((n) => identify(index, n));
 ok(Date.now() - t < 1500, `fast enough to run on every keystroke (${Date.now() - t} ms for 540 names)`);
+
+// ---- 4 Dec 2026 (owner QA): Maybelline US prints its list with only spaces between the names (Fit Me Matte + Poreless) ----
+const SPACES = "Full Ingredient List: G853331 INGREDIENTS: AQUA / WATER / EAU CYCLOHEXASILOXANE NYLON-12 ISODODECANE ALCOHOL DENAT. CYCLOPENTASILOXANE PEG-10 DIMETHICONE CETYL PEG/PPG-10/1 DIMETHICONE PEG-20 POLYGLYCERYL-4 ISOSTEARATE DISTEARDIMONIUM HECTORITE PHENOXYETHANOL MAGNESIUM SULFATE DISODIUM STEAROYL GLUTAMATE HDI/TRIMETHYLOL HEXYLLACTONE CROSSPOLYMER TITANIUM DIOXIDE METHYLPARABEN ACRYLATES COPOLYMER TOCOPHEROL BUTYLPARABEN ALUMINUM HYDROXIDE ALUMINA SILICA GLYCERIN [+/- MAY CONTAIN / PEUT CONTENIR CI 77891 / TITANIUM DIOXIDE CI 77491, CI 77492, CI 77499 / IRON OXIDES ] F.I.L. D166390/3";
+const opts = inciOptions(index);
+const spaced = splitIngredientList(SPACES, opts);
+ok(spaced.names.length === 28, `28 names from a list with no commas (got ${spaced.names.length})`);
+ok(spaced.names[0] === "AQUA / WATER / EAU" && spaced.names[4] === "ALCOHOL DENAT" && spaced.names[7] === "CETYL PEG/PPG-10/1 DIMETHICONE"
+    && spaced.names[14] === "HDI/TRIMETHYLOL HEXYLLACTONE CROSSPOLYMER" && spaced.names[23] === "GLYCERIN", "multi-word names kept whole, in the printed order");
+ok(spaced.mayContainFrom === 24 && spaced.names[24] === "CI 77891 / TITANIUM DIOXIDE" && spaced.names[27] === "CI 77499 / IRON OXIDES", "the May contain colours, each with its other name");
+ok(!spaced.names.some((n) => /G853331|D166390|F\.I\.L/.test(n)), "batch code and formula code are not ingredients");
+ok(splitIngredientList(SPACES).names.length < 10, "without the INCI list loaded, commas only (as before)");
+// nothing changes for a list that has commas, a mixed-case name, or a sentence
+const commas = splitIngredientList(owner, opts).names;
+ok(commas.length === 27 && commas.includes("PEG-9 POLYDIMETHYLSILOXYETHYL DIMETHICONE"), "a comma list reads the same as before");
+ok(splitIngredientList("Water (Aqua), Mica, Titanium Dioxide", opts).names.join("|") === "Water (Aqua)|Mica|Titanium Dioxide", "mixed-case names are never split by spaces");
+ok(splitIngredientList("This foundation gives a smooth matte finish that lasts all day long for oily skin", opts).names.length === 0, "a sentence is not cut into names");
+ok(isInciName(index, "alcohol denat.") && !isInciName(index, "AQUA / WATER CYCLOHEXASILOXANE"), "isInciName: one whole name only");
 
 console.log(`checks made: ${checks}`);
 console.log(failed ? `${failed} FAILED` : "ALL PASSED");

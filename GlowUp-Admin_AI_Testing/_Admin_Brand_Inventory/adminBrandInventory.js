@@ -77,7 +77,7 @@ import { parseBarcodes, lookupBatch, batchSummary } from "../_Shared/batchBarcod
 import { mountSearchImport } from "./searchImport.js";
 import { mountBrandFind } from "./brandFind.js";
 import { splitIngredientList, joinIngredientList, isKnownName } from "../_Shared/ingredientPaste.js";
-import { identify as identifyInci, loadInciIndex } from "../_Shared/inciNames.js";
+import { identify as identifyInci, loadInciIndex, inciOptions } from "../_Shared/inciNames.js";
 import { canPickFromScreen, pickFromScreen } from "../_Shared/swatchColour.js";
 import { draftIngredient, ingredientRecord, MAX_NAMES, stableIngredientId } from "../_Shared/draftIngredient.js";
 import { attentionLabel } from "../_Shared/planViews.js";
@@ -407,10 +407,12 @@ document.addEventListener("DOMContentLoaded", async () => {
     el("productBrandInput").addEventListener("change", showBrandHint);
     el("productIngredientsInput").addEventListener("input", showIngredientSummary);
     el("productIngredientsInput").addEventListener("paste", onIngredientPaste);
+    // the INCI names are ready before the first paste (a list with only spaces between the names needs them)
+    el("productIngredientsInput").addEventListener("focus", wantInciNames);
     ingredientPicker = mountIngredientPicker({
         textarea: el("productIngredientsInput"), search: el("productIngredientSearch"), results: el("productIngredientResults"), pills: el("productIngredientPills"),
-        split: (text) => splitIngredientList(text).names,
-        read: (text) => splitIngredientList(text),
+        split: (text) => readList(text).names,
+        read: (text) => readList(text),
         join: joinIngredientList,
         // INCI parser (30 Nov 2026): each chip says whether its name is an official INCI name (local list, no network)
         identify: (name) => (inciIndex ? identifyInci(inciIndex, name) : null),
@@ -1283,7 +1285,9 @@ function notCurated(ingredientNames) {
 // ---- the ingredient box (29 Nov 2026, panel revision) ----
 // The box is read with the label reader (ingredientPaste.js): "Ingredients:" headings, May contain lists, 1,2-Hexanediol and
 // commas inside ( ) are handled. A paste is cleaned at once; the text as pasted is kept under "As given by the source".
-const readIngredientBox = () => splitIngredientList(el("productIngredientsInput").value).names;
+// 4 Dec 2026: once the official INCI names are loaded, a list with only spaces between the names is split too
+const readList = (text) => splitIngredientList(text, inciOptions(inciIndex));
+const readIngredientBox = () => readList(el("productIngredientsInput").value).names;
 // the official INCI names (_Shared/data/inciNames.json), read the first time the ingredient box is used
 let inciIndex = null;
 function wantInciNames() {
@@ -1295,10 +1299,13 @@ let pasteSkipped = [];
 function onIngredientPaste(event) {
     const box = event.target;
     const pasted = event.clipboardData ? event.clipboardData.getData("text") : "";
-    if (!pasted || !/[,;\n:]/.test(pasted)) return;                 // a single word: let the browser paste it as usual
+    if (!pasted) return;
+    // one name, or words that are not a list: let the browser paste them as usual. A list with only spaces between the
+    // names (Maybelline US prints them so) is read when it splits into at least two names
+    if (!/[,;\n:]/.test(pasted) && readList(pasted).names.length < 2) return;
     event.preventDefault();
     const before = box.value.slice(0, box.selectionStart), after = box.value.slice(box.selectionEnd);
-    const read = splitIngredientList([before, pasted, after].filter((t) => t.trim()).join("\n"));
+    const read = readList([before, pasted, after].filter((t) => t.trim()).join("\n"));
     box.value = joinIngredientList(read.names, read.mayContainFrom);
     pasteSkipped = read.skipped;
     if (!before.trim() && !after.trim()) { ingredientsRaw = { text: pasted.slice(0, 4000), from: "the pasted text" }; paintRawIngredients(); }

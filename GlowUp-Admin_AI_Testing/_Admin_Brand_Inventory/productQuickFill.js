@@ -12,6 +12,7 @@ import { brandFor, existingProduct, queryKind, officialLinks } from "../_Shared/
 import { planFill, chosenValues, matchRoute, ROUTE_WORDS, fieldLabel } from "../_Shared/capture.js";
 import { barcodeKey, compactName } from "../_Shared/glowupRules.js";
 import { splitIngredientList } from "../_Shared/ingredientPaste.js";
+import { loadInciIndex, inciOptions } from "../_Shared/inciNames.js";
 import { swatchColours } from "../_Shared/swatchColour.js";
 import { mountSiteScan } from "./siteScan.js";
 
@@ -121,7 +122,8 @@ export function mountProductQuickFill({ brands, products, readForm, fill, openEx
     async function fillFromPage(answer, mine, list) {
         const form = readForm();
         const official = officialNote(answer.host, form.brand || answer.brand);
-        const read = splitIngredientList(answer.ingredientsText || "");
+        // 4 Dec 2026: with the official INCI names, a list printed with only spaces between the names is split too
+        const read = splitIngredientList(answer.ingredientsText || "", inciOptions(await loadInciIndex()));
         const c = {
             name: answer.name || "", brand: form.brand || answer.brand || "", cosmeticType: answer.cosmeticType || "", barcode: "", fdaNumber: "",
             imageUrl: /^https:\/\//i.test(String(answer.imageUrl || "")) ? answer.imageUrl : "",

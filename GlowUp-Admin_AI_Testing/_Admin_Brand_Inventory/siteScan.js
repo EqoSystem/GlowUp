@@ -15,6 +15,10 @@ import { icon } from "../_Shared/adminShell.js";
 import { brandFor, existingProduct } from "../_Shared/smartAdd.js";
 import { makeupType } from "../_Shared/glowupRules.js";
 import { splitIngredientList } from "../_Shared/ingredientPaste.js";
+import { loadInciIndex, inciOptions } from "../_Shared/inciNames.js";
+
+// the official INCI names, so a list printed with only spaces between the names is still split (4 Dec 2026)
+let inciIndex = null;
 
 const el = (id) => document.getElementById(id);
 // short enough never to be cut off; the line under the bar says each step in full ("Discovering product pages: ...")
@@ -188,7 +192,7 @@ export function mountSiteScan({ host, token, brands, products, review, importRec
         const known = brandFor(r.brand, brands()) || (site && site.brandGuess ? brandFor(site.brandGuess, brands()) : null);
         const brand = known ? known.name : r.brand;
         const cosmeticType = makeupType(r.category, r.name) || makeupType(r.path || "", r.name) || "";
-        const ingredients = splitIngredientList(r.ingredientsText || "").names;
+        const ingredients = splitIngredientList(r.ingredientsText || "", inciOptions(inciIndex)).names;
         const kind = productScope(cosmeticType || r.category, r.name);
         const existing = existingProduct({ name: r.name, brand, barcode: "" }, products(), brands());
         return { url: r.url, link: r.url, name: r.name, brand, brandKnown: !!known, category: r.category || "Other", path: r.path || "", cosmeticType, imageUrl: r.imageUrl || "",
@@ -235,6 +239,8 @@ export function mountSiteScan({ host, token, brands, products, review, importRec
         }
         stats();
 
+        if (!inciIndex) inciIndex = await loadInciIndex();
+        if (mine !== run) return;
         const total = site.products.length;
         for (let i = 0; i < total; i += PER_CALL) {
             if (mine !== run) return;

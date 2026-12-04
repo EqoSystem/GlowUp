@@ -163,8 +163,12 @@ const firstLink = (v, base) => {
  *  Several statements (a 2-in-1 product, one per shade) are joined with " • "; nothing is added. */
 function tidyStatement(text) {
     const parts = String(text || "")
+        // 4 Dec 2026 (Maybelline US): "Key Ingredients: Blurring Micro-Powders (silica): absorb oil ..." is a sales blurb, not
+        // the list: it is dropped up to the real "Full Ingredient List:" / "INGREDIENTS:" heading (all of it if none follows)
+        .replace(/\bkey\s+ingredients?\s*[:：][\s\S]*?(?=\b(?:full\s+)?ingredients?\s*(?:list)?\s*[:：]|$)/gi, " ")
         .replace(/\(\s*F\.?\s*I\.?\s*L\.?[^)]*\)\.?/gi, " ")
-        .replace(/(^|[\s.;])[A-Z]?\d{5,}\s*[-–]\s*(?=INGREDIENTS?\b)/gi, "$1")
+        .replace(/\bF\.\s*I\.\s*L\.?\s*(?:N°?\s*)?[A-Z]{0,2}\d[\w/.-]*/gi, " ")
+        .replace(/(^|[\s.;:])[A-Z]{0,2}\d{5,}\s*[-–]?\s*(?=INGREDIENTS?\b)/gi, "$1")
         .replace(/\[\s*NANO\s*\]/gi, "(NANO)")
         .replace(/\s*\??\s*\[?\s*\+\s*\/\s*-\s*\]?\s*/g, " • +/- ")
         .replace(/[\[\]]/g, " ")

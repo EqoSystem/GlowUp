@@ -45,7 +45,10 @@ function splitTop(text) {
 export function tidyLabel(text) {
     return String(text || "")
         .replace(/\(\s*F\.?\s*I\.?\s*L\.?[^)]*\)\.?/gi, " ")
-        .replace(/(^|[\s.;,])[A-Z]{0,2}\d{5,}\s*[-–]\s*(?=(?:full\s+)?ingr[ée]dients?\b|composition\b|inci\b)/gi, "$1 ")
+        // 4 Dec 2026 (Maybelline US): the formula code without brackets ("F.I.L. D166390/3") and a batch code with no dash
+        // ("G853331 INGREDIENTS:") are not ingredients either
+        .replace(/\bF\.\s*I\.\s*L\.?\s*(?:N°?\s*)?[A-Z]{0,2}\d[\w/.-]*/gi, " ")
+        .replace(/(^|[\s.;,:])[A-Z]{0,2}\d{5,}\s*[-–]?\s*(?=(?:full\s+)?ingr[ée]dients?\b|composition\b|inci\b)/gi, "$1 ")
         .replace(/\[\s*nano\s*\]/gi, "(NANO)")
         .replace(/\s\?\s/g, " , ");
 }
@@ -69,7 +72,42 @@ function cleanName(raw) {
  * skipped = pieces that were not kept because they read like a sentence or a footnote, so the admin can see them.
  * mayContainFrom = the place in names where the "May contain" (+/-) part starts, or -1: those colours are in some shades only.
  */
-export function splitIngredientList(text) {
+/**
+ * 4 Dec 2026 (owner QA, Maybelline US): some labels print the names with ONLY spaces between them:
+ * "AQUA / WATER / EAU CYCLOHEXASILOXANE NYLON-12 ISODODECANE ALCOHOL DENAT ...". Commas cannot split that, so the words are
+ * read left to right and the longest official name that starts at each word is taken (known(phrase) says if a phrase is one).
+ * " / " joins two spellings of the same ingredient ("CI 77891 / TITANIUM DIOXIDE"). Words that start no known name stay
+ * together as one name of their own. Returns { names, unknown, words }.
+ */
+function splitBySpaces(piece, known) {
+    const words = piece.replace(/\s*\/\s+|\s+\/\s*/g, " / ").trim().split(/\s+/).filter(Boolean);
+    const names = [];
+    let unknown = 0, count = 0, glue = false, loose = [];
+    const push = (name) => {
+        if (glue && names.length) names[names.length - 1] += " / " + name; else names.push(name);
+        glue = false;
+    };
+    const flush = () => { if (loose.length) { push(loose.join(" ")); loose = []; } };
+    for (let i = 0; i < words.length;) {
+        if (words[i] === "/") { flush(); glue = names.length > 0; i++; continue; }
+        let end = -1;
+        for (let j = Math.min(words.length, i + MAX_WORDS); j > i; j--) {
+            const run = words.slice(i, j);
+            if (!run.includes("/") && known(run.join(" "))) { end = j; break; }
+        }
+        if (end < 0) { loose.push(words[i]); unknown++; count++; i++; continue; }
+        flush();
+        push(words.slice(i, end).join(" "));
+        count += end - i;
+        i = end;
+    }
+    flush();
+    return { names, unknown, words: count };
+}
+
+/** text: the list; options.known(phrase) -> true for an official INCI name (inciNames.js isInciName), when it is loaded. */
+export function splitIngredientList(text, options = {}) {
+    const known = typeof options.known === "function" ? options.known : null;
     let source = tidyLabel(String(text || "").replace(/\r\n?/g, "\n").replace(/ /g, " "));
     // footnote LINES go first: "*Organic ingredient", "† Natural origin"
     const skipped = [];
@@ -81,7 +119,20 @@ export function splitIngredientList(text) {
     source = source.replace(HEADINGS, ",").replace(MAY_CONTAIN, "," + MAY_MARK + ",").replace(/[[\]{}|•·]/g, ",");
     const names = [], seen = new Set();
     let mayContainFrom = -1;
+    const pieces = [];
     for (const piece of splitTop(source)) {
+        const name = piece.trim() === MAY_MARK ? "" : cleanName(piece.split(MAY_MARK).join(" "));
+        const wordCount = name.split(" ").length;
+        // a run of names with only spaces between them: a long piece, or a short ALL-CAPS one that is not itself one name.
+        // It is split only when the words are (almost) all official names, so a sentence is never cut into "names".
+        if (known && wordCount >= 2 && !known(name) && (wordCount > MAX_WORDS || !/[a-z]/.test(name))) {
+            const run = splitBySpaces(name, known);
+            const allowed = wordCount > MAX_WORDS ? Math.floor(run.words / 5) : 0;
+            if (run.names.length >= 2 && run.unknown <= allowed) { pieces.push(...run.names); continue; }
+        }
+        pieces.push(piece);
+    }
+    for (const piece of pieces) {
         // a second statement (another shade, the other end of a 2-in-1) starts again without "May contain"
         if (piece.trim() === MAY_MARK) { if (mayContainFrom < 0) mayContainFrom = names.length; continue; }
         const name = cleanName(piece.split(MAY_MARK).join(" "));

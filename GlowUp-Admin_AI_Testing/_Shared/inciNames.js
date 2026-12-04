@@ -77,6 +77,18 @@ export function suggest(index, name) {
     return best <= 2 && found.length === 1 ? index.byKey.get(found[0]).name.toUpperCase() : "";
 }
 
+// official INCI names the BEAUTEE list is missing (CosIng lists "ALCOHOL DENAT." itself)
+const EXTRA_NAMES = new Set(["alcoholdenat"]);
+
+/** true when phrase, exactly as written, is one official INCI name (no partial spellings): the label reader uses it to
+ *  split a list printed with only spaces between the names (ingredientPaste.js splitIngredientList, options.known). */
+export function isInciName(index, phrase) {
+    return !!index && (EXTRA_NAMES.has(flat(phrase)) || !!lookup(index, phrase));
+}
+
+/** The options splitIngredientList takes once the list is loaded ({} before: it then reads commas only). */
+export const inciOptions = (index) => (index ? { known: (phrase) => isInciName(index, phrase) } : {});
+
 export function identify(index, name) {
     for (const spelling of nameVariants(name)) {
         const hit = lookup(index, spelling);
