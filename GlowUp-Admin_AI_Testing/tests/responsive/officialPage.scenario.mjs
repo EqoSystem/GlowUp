@@ -57,7 +57,12 @@ try {
     ok(await page.inputValue("#productNameInput") === "Velvet Lip Tint", "the name is filled");
     ok(await page.inputValue("#productTypeInput") === "Lipstick", "the cosmetic type is filled");
     const box = await page.inputValue("#productIngredientsInput");
-    ok(box === "Aqua, Dimethicone, 1,2-Hexanediol, Mica (CI 77019), Glycerin, CI 15850", `the ingredients are read with the label reader: "${box}"`);
+    // 4 Dec 2026 (owner PDF): the colours under "May contain" keep their own group, and the chips are matched with no extra button
+    ok(box === "Aqua, Dimethicone, 1,2-Hexanediol, Mica (CI 77019), Glycerin, May contain: CI 15850", `the ingredients are read with the label reader: "${box}"`);
+    const pills = await page.evaluate(() => Array.from(document.querySelectorAll("#productForm .ing-pill")).map((p) => p.className));
+    ok(pills.length === 6, "every ingredient gets a chip by itself (" + pills.length + ")");
+    ok(pills.filter((c) => /\bmaybe\b/.test(c)).length === 1, "only CI 15850 is marked May contain");
+    ok(pills.every((c) => /\b(linked|unlinked)\b/.test(c)), "each chip is matched (in the Curator) or not, with no button pressed");
     ok(await page.isVisible("#productIngredientsRaw"), "the statement as printed on the page is kept");
     await page.waitForFunction(() => /still needs a colour/.test(document.getElementById("productQuickStatus").textContent), null, { timeout: 8000 }).catch(() => {});
     const hexes = () => page.evaluate(() => Array.from(document.querySelectorAll("#productShadeEditor .shade-item:not(.shade-new) .shade-hex")).map((i) => i.value.toUpperCase()));
@@ -87,13 +92,27 @@ try {
     await page.fill("#productQuickInput", "https://www.maybelline.example/products/other");
     await page.click("#productQuickFind");
     await page.waitForFunction(() => /refused automatic reading/.test(document.getElementById("productQuickStatus").textContent), null, { timeout: 5000 }).catch(() => {});
-    ok(/refused automatic reading/.test(await page.textContent("#productQuickStatus")), "a refused page says what to do instead");
+    ok(/refused automatic reading/.test(await page.textContent("#productQuickStatus")), "a refused page says why");
+    ok(/^No ingredient list found\. Please provide the ingredient list manually\./.test(await page.textContent("#productQuickStatus")), "and asks for the list in the owner's words");
+    ok(!/paste it in the Ingredients box/.test(await page.textContent("#productQuickStatus")), "the request is not said twice");
     ok(await page.inputValue("#productNameInput") === "Velvet Lip Tint", "the form keeps what it had");
 
     reply = { status: 429, body: { error: "wait" } };
     await page.click("#productQuickFind");
     await page.waitForFunction(() => /Six pages a minute/.test(document.getElementById("productQuickStatus").textContent), null, { timeout: 5000 }).catch(() => {});
     ok(/Six pages a minute/.test(await page.textContent("#productQuickStatus")), "the per-minute limit is explained");
+
+    // a product page with no ingredient list: the owner's words, and nothing is made up
+    await page.evaluate(() => { for (const id of ["productNameInput", "productIngredientsInput"]) { const n = document.getElementById(id); n.value = ""; n.dispatchEvent(new Event("input", { bubbles: true })); } });
+    reply = { status: 200, body: { ...ANSWER, url: LINK + "-blush", name: "Cheek Glow", ingredientsText: "", shades: [] } };
+    await page.fill("#productQuickInput", LINK + "-blush");
+    await page.click("#productQuickFind");
+    await page.waitForFunction(() => /No ingredient list found/.test(document.getElementById("productQuickStatus").textContent), null, { timeout: 5000 }).catch(() => {});
+    const noList = await page.textContent("#productQuickStatus");
+    ok(/^No ingredient list found\. Please provide the ingredient list manually\./.test(noList), "a page with no list says so: " + noList);
+    ok(!/Still missing: the ingredient list/.test(noList), "the missing list is not said twice");
+    ok(await page.inputValue("#productIngredientsInput") === "", "no list is made up");
+    ok(await page.inputValue("#productNameInput") === "Cheek Glow", "the rest of the page still fills the form");
 
     // a name still goes to the old look-up, not to the page reader
     const before = asked.length;

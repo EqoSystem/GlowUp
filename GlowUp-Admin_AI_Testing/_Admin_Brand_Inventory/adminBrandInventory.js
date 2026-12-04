@@ -2878,7 +2878,7 @@ function fillProductFromQuick(found, { partial } = {}) {
         el("productTypeOtherInput").value = known ? "" : found.cosmeticType;
         showOtherTypeBox();
     }
-    if (has("ingredients")) { el("productIngredientsInput").value = found.ingredients.join(", "); el("productIngredientsInput").dispatchEvent(new Event("input", { bubbles: true })); showIngredientSummary(); }
+    if (has("ingredients")) { el("productIngredientsInput").value = joinIngredientList(found.ingredients, found.mayContainFrom ?? -1); el("productIngredientsInput").dispatchEvent(new Event("input", { bubbles: true })); showIngredientSummary(); }
     if (has("barcode")) { el("productBarcodeInput").value = found.barcode; showBarcodeCheck(); }
     if (has("fdaNumber")) el("productFdaInput").value = found.fdaNumber;
     if (has("imageUrl") && !el("productImageInput").value) el("productImageInput").value = found.imageUrl;

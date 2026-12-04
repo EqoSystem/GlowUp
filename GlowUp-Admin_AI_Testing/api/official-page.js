@@ -190,11 +190,41 @@ function pageParts(html, pageUrl) {
         return "";
     });
 
-    const visible = decode(raw
-        .replace(/<!--[\s\S]*?-->/g, " ")
-        .replace(/<(script|style|svg|noscript|template|iframe)[^>]*>[\s\S]*?<\/\1>/gi, " ")
-        .replace(/<(br|\/p|\/li|\/div|\/tr|\/h[1-6]|\/section|\/dd|\/dt)[^>]*>/gi, "\n")
-        .replace(/<[^>]+>/g, " "))
+    const markup = raw.replace(/<!--[\s\S]*?-->/g, " ").replace(/<(script|style|svg|noscript|template|iframe)[^>]*>[\s\S]*?<\/\1>/gi, " ");
+    const toText = (html) => decode(html.replace(/<(br|\/p|\/li|\/div|\/tr|\/h[1-6]|\/section|\/dd|\/dt|\/summary|\/button)[^>]*>/gi, "\n").replace(/<[^>]+>/g, " "));
+
+    // 4 Dec 2026 (owner PDF, maybelline.com): accordions, tabs and dropdowns often name their section only in an attribute
+    // (<accordion-item showtext="Ingredients">, <div id="tab-ingredients">, aria-label="Ingredients"), so the visible text
+    // has the list without its heading. The list is the first line after such a tag with 5 or more names between commas.
+    // Only a label that is just "Ingredients" (or "...-ingredients" as an id/class word) counts: never "Key Ingredients".
+    const label = /<[a-z][\w-]*\b[^>]*?\s(showtext|aria-label|title|name|data-[\w-]+|id|class)\s*=\s*["']([^"']{1,80})["'][^>]*>/gi;
+    for (let m = label.exec(markup); m && statements.length < 12; m = label.exec(markup)) {
+        const value = m[2].trim();
+        const named = /^(id|class)$/i.test(m[1])
+            ? value.split(/\s+/).some((w) => /(?:^|[-_])(?:full[-_])?ingredients?(?:[-_](?:list|tab|panel|content|section|body))?$/i.test(w) && !/key|hero|star|highlight/i.test(w))
+            : /^(?:full\s+|all\s+)?ingredients?(?:\s+list)?$/i.test(value);
+        if (!named) continue;
+        // only what is INSIDE that element (up to its own closing tag), never the text that follows it on the page
+        const tag = /^<([a-z][\w-]*)/i.exec(m[0])[1].toLowerCase();
+        const from = m.index + m[0].length, nest = new RegExp(`<(/?)${tag}\\b[^>]*>`, "gi");
+        nest.lastIndex = from;
+        let depth = 1, end = -1;
+        for (let n = nest.exec(markup); n && n.index - from < 8000; n = nest.exec(markup)) {
+            if (n[0].endsWith("/>")) continue;
+            depth += n[1] ? -1 : 1;
+            if (depth === 0) { end = n.index; break; }
+        }
+        if (end < 0) continue;
+        const after = toText(markup.slice(from, end));
+        // exactly one list: none = nothing to read; several = one list per shade, and picking one would be a guess
+        const lists = after.split("\n").map((s) => s.replace(/\s+/g, " ").trim()).filter(crawl.looksLikeList);
+        if (lists.length !== 1) continue;
+        const line = lists[0];
+        const t = "Ingredients: " + line.slice(0, 3000);
+        if (!seenStatement.has(t.toLowerCase())) { seenStatement.add(t.toLowerCase()); statements.push(t); }
+    }
+
+    const visible = toText(markup)
         .replace(/[ \t\f\v]+/g, " ").replace(/\s*\n\s*/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
     // the statements go first, so a long page never cuts them off
     const text = (statements.length ? "INGREDIENT STATEMENTS IN THE PAGE DATA:\n" + statements.join("\n") + "\n\n" : "") + visible;

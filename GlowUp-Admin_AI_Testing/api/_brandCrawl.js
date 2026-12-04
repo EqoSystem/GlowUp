@@ -200,13 +200,26 @@ function fromShopify(json) {
     };
 }
 
+/** 4 Dec 2026 (owner PDF): true for a line that reads like an ingredient list (5 or more names between commas), false for a
+ *  sales sentence with commas ("Made with our blend of lotus, gardenia, and water lily to help soothe, calm, and nourish skin"). */
+function looksLikeList(line) {
+    const pieces = String(line || "").split(/,(?!\d)/).map((s) => s.trim()).filter(Boolean);
+    if (pieces.length < 5 || String(line).length < 20) return false;
+    const wordy = pieces.filter((s) => s.split(/\s+/).length > 8 || /\b(?:our|your|with|to|helps?|the|is|are|for|that|this|you)\b/i.test(s)).length;
+    return wordy <= Math.floor(pieces.length * 0.15);
+}
+
 /** Everything the rules can read from one product page. parts = pageParts(html, url) of official-page.js (its swatch
  *  colours, pictures and ingredient statements). shop = fromShopify(...) or null. isProduct is false for a page that
  *  is not about one product (no product record, no ingredient statement). */
 function readProductPage(html, url, parts = { colours: [], swatches: [], text: "" }, shop = null) {
     const raw = String(html || "");
     const ld = ldObjects(raw);
-    const product = ld.find((o) => typeIs(o, "Product") || typeIs(o, "ProductGroup")) || null;
+    // 4 Dec 2026 (owner PDF, maybelline.com): a page can carry several product records; the first may be a stub (name and
+    // "isSimilarTo" only) while a later one has the brand, offers and the ingredient property. The fullest record is used,
+    // and the ingredient property is looked for in every record.
+    const products = ld.filter((o) => typeIs(o, "Product") || typeIs(o, "ProductGroup"));
+    const product = products.reduce((best, o) => (!best || Object.keys(o).length > Object.keys(best).length ? o : best), null);
     const crumbs = ld.find((o) => typeIs(o, "BreadcrumbList"));
     const crumbNames = crumbs && Array.isArray(crumbs.itemListElement)
         ? crumbs.itemListElement.slice().sort((a, b) => (Number(a.position) || 0) - (Number(b.position) || 0)).map((i) => clean(i.name || (i.item && i.item.name), 60)).filter(Boolean)
@@ -215,7 +228,8 @@ function readProductPage(html, url, parts = { colours: [], swatches: [], text: "
     const ogType = meta(raw, "og:type").toLowerCase();
     const site = meta(raw, "og:site_name");
 
-    const props = product && Array.isArray(product.additionalProperty) ? product.additionalProperty : [];
+    const props = [].concat(product && Array.isArray(product.additionalProperty) ? product.additionalProperty : [],
+        ...products.filter((o) => o !== product && Array.isArray(o.additionalProperty)).map((o) => o.additionalProperty));
     const prop = (re) => { const p = props.find((x) => re.test(String(x && x.name || ""))); return p ? String(p.value || "") : ""; };
 
     // the ingredient statement: the product record's own, else the printed "Ingredients: ..." block of the page
@@ -223,7 +237,9 @@ function readProductPage(html, url, parts = { colours: [], swatches: [], text: "
     if (!statement) {
         const text = String(parts.text || "");
         const m = /(?:^|\n)[^\n]{0,40}ingredients?\s*[:：][^\n]{20,6000}/i.exec(text);
-        statement = m ? m[0] : "";
+        // 4 Dec 2026 (owner PDF): an accordion, tab or dropdown titled just "Ingredients" (no colon), the list on the next line
+        const heading = /(?:^|\n)[ \t]*(?:full\s+)?ingredients?(?:\s+list)?[ \t]*\n+([^\n]{20,6000})/i.exec(text);
+        statement = m ? m[0] : heading && looksLikeList(heading[1]) ? heading[1] : "";
     }
     const ingredientsText = tidyStatement(decode(statement));
 
@@ -267,4 +283,4 @@ function readProductPage(html, url, parts = { colours: [], swatches: [], text: "
     return { isProduct, name, brand, category, path, imageUrl, description, ingredientsText, shades, url };
 }
 
-module.exports = { parseRobots, robotsAllows, sitemapLocs, sitemapRank, pickProductUrls, linksOf, listingLinks, readProductPage, fromShopify, tidyStatement, shadeOf, decode, bareHost, MAX_PRODUCTS };
+module.exports = { parseRobots, robotsAllows, sitemapLocs, sitemapRank, pickProductUrls, linksOf, listingLinks, readProductPage, fromShopify, tidyStatement, looksLikeList, shadeOf, decode, bareHost, MAX_PRODUCTS };

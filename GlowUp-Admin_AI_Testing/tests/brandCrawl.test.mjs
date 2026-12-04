@@ -137,6 +137,46 @@ const closed = await discover("https://closed.example/", { lookup: publicDns, fe
     : { status: 200, ok: true, headers: { get: () => null }, text: async () => "<html></html>" } });
 ok(!closed.ok && closed.why === "robots", "a site closed to robots is not scanned");
 
+// ---------- 4 Dec 2026 (owner PDF): maybelline.com product page shapes ----------
+{
+    const LIST = "AQUA / WATER, DIMETHICONE, ISODODECANE, ALCOHOL DENAT., BIS- PEG/PPG-14/14 DIMETHICONE, GLYCERIN, [+/- MAY CONTAIN CI 77891 / TITANIUM DIOXIDE, CI 77491, MICA";
+    const ld = (o) => '<script type="application/ld+json">' + JSON.stringify(o) + "</script>";
+    // two product records: a stub first, the full one (brand, offers, ingredient property) second
+    const two = "<html><head><title>Super Stay Lumi-Matte | Maybelline</title>"
+        + ld({ "@context": "https://schema.org", "@type": "Product", name: "Super Stay Lumi-Matte", isSimilarTo: [] })
+        + ld({ "@context": "https://schema.org", "@type": "Product", name: "Super Stay Lumi-Matte", brand: { "@type": "Brand", name: "Maybelline" }, offers: { price: "15.99" },
+            additionalProperty: [{ "@type": "PropertyValue", name: "Benefits", value: "Up to 30-hour wear" }, { "@type": "PropertyValue", name: "Ingredients", value: LIST }] })
+        + "</head><body></body></html>";
+    const r = crawl.readProductPage(two, "https://www.maybelline.com/face-makeup/foundation-makeup/super-stay-lumi-matte-foundation?variant=128");
+    ok(/^AQUA \/ WATER, DIMETHICONE/.test(r.ingredientsText) && /MICA$/.test(r.ingredientsText), "the ingredient property of the second product record is read (" + r.ingredientsText.slice(0, 40) + ")");
+    ok(r.brand === "Maybelline" && r.name === "Super Stay Lumi-Matte", "name and brand come from the fullest record");
+
+    // an accordion that names its section only in an attribute; the visible text has the list without a heading
+    const accordion = (open) => "<html><head><title>Lip Cream</title>" + ld({ "@type": "Product", name: "Lip Cream" }) + "</head><body>"
+        + '<div class="key-ingredients"><p>Hyaluronic acid, vitamin E, shea butter, jojoba oil, rose oil and more</p></div>'
+        + open + "<p>" + LIST + "</p></accordion-item></body></html>";
+    const { pageParts } = require("../api/official-page.js").helpers;
+    const readWith = (html) => crawl.readProductPage(html, "https://brand.example/p/lip-cream", pageParts(html, "https://brand.example/p/lip-cream")).ingredientsText;
+    ok(/^AQUA \/ WATER/.test(readWith(accordion('<accordion-item showtext="Ingredients" hidetext="Ingredients">'))), "an accordion titled by its showtext attribute is read");
+    ok(/^AQUA \/ WATER/.test(readWith(accordion('<accordion-item aria-label="Full ingredient list">'))), "an aria-label title is read");
+    ok(/^AQUA \/ WATER/.test(readWith(accordion('<accordion-item id="tab-ingredients">'))), "an id like tab-ingredients is read");
+    ok(!/Hyaluronic/i.test(readWith(accordion('<accordion-item id="tab-ingredients">'))), "the Key Ingredients blurb is not taken for the list");
+    // a <details> or tab whose visible title is just "Ingredients", no colon
+    const details = "<html><head>" + ld({ "@type": "Product", name: "Blush" }) + "</head><body><details><summary>Ingredients</summary><p>" + LIST + "</p></details></body></html>";
+    ok(/^AQUA \/ WATER/.test(readWith(details)), "a <details> titled Ingredients (no colon) is read");
+    // a page with no list: nothing is made up
+    const none = "<html><head>" + ld({ "@type": "Product", name: "Blush" }) + '</head><body><div id="ingredients-tab"><p>See the pack.</p></div><a title="Ingredient glossary">Glossary</a><p>Soft, buildable, blendable, long-wearing, radiant colour.</p></body></html>';
+    ok(readWith(none) === "", "a page without a list gives no list (" + readWith(none) + ")");
+    // Rare Beauty's shape: a sales sentence with commas, then one list per shade: never a sentence, never a guessed shade
+    const perShade = "<html><head>" + ld({ "@type": "Product", name: "Soft Pinch Liquid Blush" }) + '</head><body><aside class="modal modal--ingredients"><h2>Full Ingredients</h2>'
+        + "<p>Made with our Botanical Blend of lotus, gardenia, and white water lily to help soothe, calm, and nourish skin.</p>"
+        + "<p>GRACE:</p><p>Isododecane, Silica, Dimethicone, Methyl Trimethicone, Mica, Tocopherol</p><p>BLISS:</p><p>Isododecane, Silica, Dimethicone, Mica, Diphenyl Dimethicone, CI 77491</p></aside></body></html>";
+    ok(readWith(perShade) === "", "a sales sentence or one shade picked from several is not taken (" + readWith(perShade) + ")");
+    const oneShade = perShade.replace(/<p>BLISS:<\/p><p>[^<]*<\/p>/, "");
+    ok(/^Isododecane, Silica/.test(readWith(oneShade)), "the single list after the sales sentence is read (" + readWith(oneShade).slice(0, 30) + ")");
+    ok(!crawl.looksLikeList("Made with our Botanical Blend of lotus, gardenia, and white water lily to help soothe, calm, and nourish skin.") && crawl.looksLikeList(LIST), "a sentence is not a list; a list is");
+}
+
 console.log(`checks made: ${checks}`);
 console.log(failed ? `${failed} FAILED` : "ALL PASSED");
 process.exit(failed ? 1 : 0);

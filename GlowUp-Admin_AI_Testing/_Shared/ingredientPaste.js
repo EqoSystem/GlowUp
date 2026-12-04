@@ -50,6 +50,8 @@ export function tidyLabel(text) {
         .replace(/\bF\.\s*I\.\s*L\.?\s*(?:N°?\s*)?[A-Z]{0,2}\d[\w/.-]*/gi, " ")
         .replace(/(^|[\s.;,:])[A-Z]{0,2}\d{5,}\s*[-–]?\s*(?=(?:full\s+)?ingr[ée]dients?\b|composition\b|inci\b)/gi, "$1 ")
         .replace(/\[\s*nano\s*\]/gi, "(NANO)")
+        // 4 Dec 2026 (owner PDF, maybelline.com): a name broken after its hyphen ("BIS- PEG/PPG-14/14 DIMETHICONE") is one name
+        .replace(/([A-Za-z])-[ \t]+(?=[A-Za-z])/g, "$1-")
         .replace(/\s\?\s/g, " , ");
 }
 

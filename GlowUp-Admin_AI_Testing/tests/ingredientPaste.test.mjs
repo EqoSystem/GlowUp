@@ -56,6 +56,15 @@ same(joinIngredientList(["Talc", "Mica"], 0), "Talc, Mica", "May contain at the 
 same(nameVariants("CI 77266 (NANO) / BLACK 2").includes("CI 77266"), true, "the nano form is tried as its CI number");
 same(nameVariants("CI 77266 (NANO)").includes("NANO"), false, "NANO is never a name of its own");
 
+// 4 Dec 2026 (owner PDF, maybelline.com): a name broken after its hyphen is one name; "May contain" is its own group
+{
+    const r = splitIngredientList("AQUA / WATER, BIS- PEG/PPG-14/14 DIMETHICONE, GLYCERIN, • +/- MAY CONTAIN CI 77891 / TITANIUM DIOXIDE, CI 77491, MICA");
+    same(r.names, ["AQUA / WATER", "BIS-PEG/PPG-14/14 DIMETHICONE", "GLYCERIN", "CI 77891 / TITANIUM DIOXIDE", "CI 77491", "MICA"], "BIS- PEG joined, order kept");
+    same(r.mayContainFrom, 3, "May contain starts at the colours");
+    same(joinIngredientList(r.names, r.mayContainFrom), "AQUA / WATER, BIS-PEG/PPG-14/14 DIMETHICONE, GLYCERIN, May contain: CI 77891 / TITANIUM DIOXIDE, CI 77491, MICA", "the box shows the May contain group");
+    same(names("Aqua - Water, Peg-10 Dimethicone, 1,2-Hexanediol"), ["Aqua - Water", "Peg-10 Dimethicone", "1,2-Hexanediol"], "other hyphens are left as printed");
+}
+
 console.log(`checks made: ${checks}`);
 console.log(failed ? `${failed} FAILED` : "ALL PASSED");
 process.exit(failed ? 1 : 0);

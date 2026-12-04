@@ -86,6 +86,10 @@ export function mountProductQuickFill({ brands, products, readForm, fill, openEx
     // ---- "Fill from the brand's page" (29 Nov 2026, panel revision): one official link in, a filled form out ----
     // api/official-page.js reads the page; every value it returns was checked to be printed on that page.
     const hostOf = (url) => { try { return new URL(url).hostname.toLowerCase().replace(/^www\./, ""); } catch (error) { return ""; } };
+    // 4 Dec 2026 (owner PDF): the words shown whenever a product link gives no ingredient list (never a made-up list)
+    const NO_LIST = "No ingredient list found. Please provide the ingredient list manually.";
+    const LIST_NOT_READ = new Set(["blocked", "slow", "nothing-on-page", "no-answer", "dead"]);
+    const withoutPasteHint = (text) => String(text || "").replace(/\s*(?:Copy|Try again, or paste|Paste)[^.]*ingredient list[^.]*\.\s*$/i, "").trim();
     const sameSite = (a, b) => !!a && !!b && (a === b || a.endsWith("." + b) || b.endsWith("." + a));
     function officialNote(pageHost, brandName) {
         const brand = brandFor(brandName, brands());
@@ -109,10 +113,10 @@ export function mountProductQuickFill({ brands, products, readForm, fill, openEx
             if (response.status === 401) { status("Sign in again, then try the link once more.", "warn"); return; }
             if (response.status === 429) { status("Six pages a minute at most. Wait a minute, then try again.", "warn"); return; }
             if (response.status === 503) { status("Reading pages is not set up on this website yet.", "warn"); return; }
-            if (!response.ok) { status("The page could not be read this time. Try again in a minute, or paste the ingredient list from the page.", "warn"); return; }
+            if (!response.ok) { status(`${NO_LIST} The page could not be read this time: try again in a minute.`, "warn"); return; }
             // 30 Nov 2026: a home page or a category page is a whole site, not one product: scan it for products
             if (!answer.found && answer.why === "site") { paint([]); status(""); siteScan.start(answer.url || url); return; }
-            if (!answer.found) { paint([]); status(answer.message || "Nothing could be read from that page.", "warn"); return; }
+            if (!answer.found) { paint([]); status(LIST_NOT_READ.has(answer.why) ? `${NO_LIST} ${withoutPasteHint(answer.message)}`.trim() : answer.message || "Nothing could be read from that page.", "warn"); return; }
             await fillFromPage(answer, mine, true);
         } finally { if (mine === run) busy(false); }
     }
@@ -127,7 +131,7 @@ export function mountProductQuickFill({ brands, products, readForm, fill, openEx
         const c = {
             name: answer.name || "", brand: form.brand || answer.brand || "", cosmeticType: answer.cosmeticType || "", barcode: "", fdaNumber: "",
             imageUrl: /^https:\/\//i.test(String(answer.imageUrl || "")) ? answer.imageUrl : "",
-            ingredients: read.names, ingredientsText: answer.ingredientsText || "", score: 1, makeup: "makeup",
+            ingredients: read.names, mayContainFrom: read.mayContainFrom, ingredientsText: answer.ingredientsText || "", score: 1, makeup: "makeup",
             origins: [`the brand's page (${answer.host})`], sources: [`${(answer.title || answer.name || answer.host).slice(0, 100)} | ${answer.url}`],
             note: official.text, conflicts: [], fieldFrom: {}, shades: answer.shades || [], fromLink: true
         };
@@ -160,9 +164,11 @@ export function mountProductQuickFill({ brands, products, readForm, fill, openEx
             needColour(plain.map((s) => ({ name: s.name, code: s.code })));
             shadeText = ` ${plain.length} shade${plain.length === 1 ? "" : "s"} found without a colour: pick ${plain.length === 1 ? "it" : "each"} under Shades.`;
         }
-        const left = [answer.dropped && answer.dropped.ingredients ? "the ingredient list (it was not printed as read: paste it from the page)" : "",
-            answer.dropped && answer.dropped.name ? "the name" : ""].filter(Boolean);
-        status(`${before} ${official.text}${shadeText}${left.length ? " Not taken: " + left.join("; ") + "." : ""}`.trim(), official.tone === "ok" && !left.length ? "ok" : "warn");
+        // no list on the page (or the AI's list was not printed on it): the form says so in the owner's words
+        const noList = !readForm().ingredients.length;
+        const left = [answer.dropped && answer.dropped.name ? "the name" : ""].filter(Boolean);
+        const said = noList ? before.replace(/\s*Still missing: the ingredient list\.?/, "").replace(/Still missing: the ingredient list, /, "Still missing: ") : before;
+        status(`${noList ? NO_LIST + " " : ""}${said} ${official.text}${shadeText}${left.length ? " Not taken: " + left.join("; ") + "." : ""}`.replace(/\s+/g, " ").trim(), official.tone === "ok" && !left.length && !noList ? "ok" : "warn");
     }
 
     // ---- a whole brand website (30 Nov 2026, owner QA): siteScan.js lists its products ----
@@ -263,7 +269,8 @@ export function mountProductQuickFill({ brands, products, readForm, fill, openEx
             if (!rows) { status("Nothing was changed."); return; }
         }
         const values = chosenValues(rows, c);
-        fill({ ...values, sources: c.sources }, { partial: true });
+        // 4 Dec 2026 (owner PDF): the colours a page lists under "May contain" keep their own group in the box
+        fill({ ...values, sources: c.sources, ...(values.ingredients && c.mayContainFrom > 0 ? { mayContainFrom: c.mayContainFrom } : {}) }, { partial: true });
         noteOrigins(rows, rows.some((r) => r.key === "barcode" && r.apply) && c.score === 1 ? "barcode" : "lookup", c.score);
         if (values.ingredients) noteRaw(c.ingredientsText || c.ingredients.join(", "), c.fieldFrom && c.fieldFrom.ingredients ? c.fieldFrom.ingredients : c.origins[0]);
         const brand = brandFor(c.brand, brands());
