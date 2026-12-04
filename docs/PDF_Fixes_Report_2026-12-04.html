@@ -3,143 +3,282 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>GlowUp – PDF fixes report, 4 Dec 2026</title>
+<title>GlowUp: fixes report, 4 Dec 2026</title>
 <style>
-  :root { --bg:#faf7f8; --card:#fff; --ink:#1f1a1c; --mute:#6b6266; --line:#e7dfe2; --pass:#1f7a4d; --fix:#2457a6; --need:#a86a00; --fail:#b3261e; --block:#6b4fa0; }
-  * { box-sizing:border-box; }
-  body { margin:0; font:15px/1.55 system-ui, "Segoe UI", sans-serif; background:var(--bg); color:var(--ink); }
-  main { max-width:980px; margin:0 auto; padding:28px 18px 60px; animation:rise .35s ease-out both; }
-  @keyframes rise { from { opacity:0; transform:translateY(8px); } to { opacity:1; transform:none; } }
-  h1 { font-size:24px; margin:0 0 4px; } h2 { font-size:18px; margin:30px 0 10px; } h3 { font-size:15px; margin:18px 0 6px; }
-  .sub { color:var(--mute); margin:0 0 18px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-  .tiles { display:grid; grid-template-columns:repeat(auto-fit, minmax(150px, 1fr)); gap:10px; }
-  .tile { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:12px 14px; }
-  .tile b { display:block; font-size:22px; } .tile span { color:var(--mute); font-size:13px; white-space:nowrap; }
-  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:14px 16px; margin:10px 0; }
-  table { width:100%; border-collapse:collapse; background:var(--card); border:1px solid var(--line); border-radius:12px; overflow:hidden; }
-  th, td { text-align:left; padding:8px 10px; border-bottom:1px solid var(--line); vertical-align:top; font-size:14px; }
-  th { background:#f3eef0; font-weight:600; } tr:last-child td { border-bottom:0; }
-  .st { display:inline-block; padding:2px 8px; border-radius:999px; font-size:12px; font-weight:600; color:#fff; white-space:nowrap; }
-  .PASSED { background:var(--pass); } .FIXED { background:var(--fix); } .NEEDS { background:var(--need); } .FAILED { background:var(--fail); } .BLOCKED { background:var(--block); }
-  code { background:#f3eef0; padding:1px 5px; border-radius:5px; font-size:13px; }
-  pre { background:#1f1a1c; color:#f3eef0; padding:12px; border-radius:10px; overflow:auto; font-size:13px; }
-  .warn { border-left:0; background:#fff6e6; border:1px solid #f0d9a8; }
-  ul { margin:6px 0; padding-left:20px; }
+  :root {
+    --bg: #121014; --panel: #1b181e; --panel2: #231f27; --line: #332d38;
+    --ink: #ece7ef; --mute: #a59cab; --dim: #7d7483;
+    --pink: #e07a9c; --pass: #4fc48a; --fix: #6aa8ff; --need: #f0b45a; --fail: #ff6b6b; --block: #b393f0;
+    --before: #ff8a8a; --after: #5fd39a;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; scroll-padding-top: 70px; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.6 system-ui, "Segoe UI", Roboto, sans-serif; }
+  .wrap { max-width: 1000px; margin: 0 auto; padding: 0 20px 80px; }
+  @keyframes rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+  .rise { animation: rise .45s ease-out both; }
+
+  header { padding: 36px 0 18px; }
+  .eyebrow { color: var(--pink); font-size: 12px; letter-spacing: .12em; text-transform: uppercase; font-weight: 700; }
+  h1 { font-size: 28px; margin: 6px 0 4px; letter-spacing: -.01em; }
+  .sub { color: var(--mute); margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  nav { position: sticky; top: 0; z-index: 5; background: rgba(18,16,20,.92); backdrop-filter: blur(8px); border-bottom: 1px solid var(--line); margin: 0 -20px; padding: 10px 20px; }
+  .pills { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; background: var(--panel); border: 1px solid var(--line); border-radius: 999px; padding: 4px; width: max-content; max-width: 100%; }
+  .pills a { color: var(--mute); text-decoration: none; padding: 6px 14px; border-radius: 999px; font-size: 13px; font-weight: 600; white-space: nowrap; }
+  .pills a:hover { background: var(--panel2); color: var(--ink); }
+
+  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px; margin: 22px 0 6px; }
+  .tile { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; }
+  .tile b { display: block; font-size: 24px; line-height: 1.2; }
+  .tile span { color: var(--mute); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; }
+
+  section { margin-top: 40px; }
+  h2 { font-size: 20px; margin: 0 0 4px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .lead { color: var(--mute); margin: 0 0 16px; }
+  h3 { font-size: 15px; margin: 22px 0 8px; color: var(--ink); }
+
+  .st { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: 11px; font-weight: 700; letter-spacing: .03em; white-space: nowrap; border: 1px solid; }
+  .s-pass { color: var(--pass); border-color: color-mix(in srgb, var(--pass) 45%, transparent); background: color-mix(in srgb, var(--pass) 12%, transparent); }
+  .s-fix { color: var(--fix); border-color: color-mix(in srgb, var(--fix) 45%, transparent); background: color-mix(in srgb, var(--fix) 12%, transparent); }
+  .s-need { color: var(--need); border-color: color-mix(in srgb, var(--need) 45%, transparent); background: color-mix(in srgb, var(--need) 12%, transparent); }
+  .s-fail { color: var(--fail); border-color: color-mix(in srgb, var(--fail) 45%, transparent); background: color-mix(in srgb, var(--fail) 12%, transparent); }
+  .s-block { color: var(--block); border-color: color-mix(in srgb, var(--block) 45%, transparent); background: color-mix(in srgb, var(--block) 12%, transparent); }
+
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 16px 18px; margin: 10px 0; }
+  .card p { margin: 6px 0; }
+  .note { border-color: color-mix(in srgb, var(--need) 40%, var(--line)); }
+  .note b:first-child { color: var(--need); }
+
+  .ba { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 10px 0; }
+  .ba > div { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; }
+  .ba .tag { font-size: 11px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; margin-bottom: 6px; }
+  .ba .b { border-top: 3px solid var(--before); } .ba .b .tag { color: var(--before); }
+  .ba .a { border-top: 3px solid var(--after); } .ba .a .tag { color: var(--after); }
+  .ba ul { margin: 0; padding-left: 18px; } .ba li { margin: 3px 0; }
+  .ba-title { font-weight: 700; margin: 18px 0 0; }
+
+  table { width: 100%; border-collapse: separate; border-spacing: 0; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
+  th, td { text-align: left; padding: 10px 14px; border-bottom: 1px solid var(--line); vertical-align: top; font-size: 14px; }
+  th { background: var(--panel2); color: var(--mute); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: .05em; }
+  tr:last-child td { border-bottom: 0; }
+  td:first-child { font-weight: 600; white-space: nowrap; }
+
+  .meter { display: flex; align-items: center; gap: 10px; }
+  .bar { flex: 1; height: 8px; background: var(--panel2); border-radius: 999px; overflow: hidden; min-width: 80px; }
+  .bar i { display: block; height: 100%; border-radius: 999px; }
+
+  code { background: var(--panel2); border: 1px solid var(--line); padding: 1px 6px; border-radius: 6px; font-size: 13px; color: #f0d6e0; }
+  ul.clean { margin: 6px 0; padding-left: 20px; } ul.clean li { margin: 4px 0; }
+  .muted { color: var(--mute); }
+  footer { margin-top: 50px; color: var(--dim); font-size: 13px; border-top: 1px solid var(--line); padding-top: 14px; }
+
+  @media (max-width: 680px) {
+    .ba { grid-template-columns: 1fr; }
+    h1 { font-size: 23px; }
+    td:first-child { white-space: normal; }
+  }
 </style>
 </head>
-<body><main>
-<h1>PDF fixes report</h1>
-<p class="sub">GlowUp · 4 Dec 2026 · prepared by Christian Joshua Alamares with Claude Code · commits 08d75cc, a790720, e1bd119</p>
+<body>
+<div class="wrap">
 
-<div class="tiles">
-  <div class="tile"><b>5</b><span>commits (not pushed)</span></div>
-  <div class="tile"><b>515</b><span>Unity tests, 4 old fails</span></div>
-  <div class="tile"><b>50/51</b><span>web unit files pass</span></div>
-  <div class="tile"><b>0</b><span>tests made worse</span></div>
-  <div class="tile"><b>0</b><span>database writes</span></div>
+<header class="rise">
+  <div class="eyebrow">GlowUp · Capstone fixes</div>
+  <h1>Fixes report, 4 December 2026</h1>
+  <p class="sub">Prepared by Christian Joshua Alamares with Claude Code · from the owner's PDF task list</p>
+</header>
+
+<nav>
+  <div class="pills">
+    <a href="#summary">Summary</a>
+    <a href="#ar">AR Try-On</a>
+    <a href="#curator">Ingredient Curator</a>
+    <a href="#status">Feature status</a>
+    <a href="#tests">Tests</a>
+    <a href="#files">Files</a>
+    <a href="#next">Next steps</a>
+  </div>
+</nav>
+
+<!-- ============ SUMMARY ============ -->
+<section id="summary" class="rise">
+  <div class="tiles">
+    <div class="tile"><b style="color:var(--after)">2</b><span>AR root causes fixed</span></div>
+    <div class="tile"><b style="color:var(--after)">2</b><span>Curator tasks done</span></div>
+    <div class="tile"><b>515</b><span>Unity tests, 4 old fails</span></div>
+    <div class="tile"><b>0</b><span>tests made worse</span></div>
+    <div class="tile"><b>0</b><span>database records changed</span></div>
+  </div>
+  <div class="card note">
+    <p><b>Heads-up:</b> the Firestore free quota ran out on 4 Dec (a read at 13:56 PH time answered "Quota exceeded"). It resets at 16:00 PH time.
+    The likely cause is phones still on app 1.3.2/1.3.3, which re-check the catalogue every minute. Testers should be on 1.3.4 or newer.</p>
+  </div>
+</section>
+
+<!-- ============ AR ============ -->
+<section id="ar" class="rise">
+  <h2>AR Try-On <span class="st s-fix">FIXED AND VERIFIED</span></h2>
+  <p class="lead">Tested on a Realme RMX5000 (Android 16, ARCore) with a test build, reading the phone's log live.</p>
+
+  <h3>Root cause, in plain words</h3>
+  <div class="card">
+    <p><b>1. A safety feature crashed the app, then switched AR off.</b> AR has a guard that switches live tracking off if it ever crashes the app.
+    The guard saved its setting during Android's "app paused / resumed" moment, and saving at that exact moment crashed the app itself.
+    The guard then blamed AR and switched live tracking off. Only a backup face finder was left, and it kept freezing, so <b>no makeup appeared</b>.</p>
+    <p><b>2. ARCore sometimes got stuck.</b> On opening AR Try-On, ARCore occasionally opened the camera but sent no picture.
+    The app retried in the same stuck state, so it failed until the app was fully closed.</p>
+    <p class="muted">The first guess before the phone test (the AR camera not following the phone) was wrong: the log showed the face correctly in view.</p>
+  </div>
+
+  <p class="ba-title">Fix 1: crash on resume</p>
+  <div class="ba">
+    <div class="b"><div class="tag">Before</div><ul>
+      <li>Home → back to app: the app <b>crashed</b> (SIGSEGV in <code>PlayerPrefs</code>, from <code>OnApplicationPause</code>)</li>
+      <li>Next start: "live tracking closed the app last time", so live AR was switched off</li>
+      <li>Backup face finder: "stopped responding after two restart attempts"; no colour</li>
+    </ul></div>
+    <div class="a"><div class="tag">After</div><ul>
+      <li>The setting is saved on the next normal frame, never during pause/resume</li>
+      <li>Home → back to app: <b>no crash</b>, live AR continues</li>
+      <li>Live tracking stays on; lips shown every time</li>
+    </ul></div>
+  </div>
+
+  <p class="ba-title">Fix 2: ARCore stuck</p>
+  <div class="ba">
+    <div class="b"><div class="tag">Before</div><ul>
+      <li>"The AR camera did not start in time" on reopening the screen</li>
+      <li>The retry used the same stuck ARCore: failed again</li>
+      <li>Only fully closing the app helped</li>
+    </ul></div>
+    <div class="a"><div class="tag">After</div><ul>
+      <li>The retry first <b>restarts ARCore</b> (<code>LoaderUtility.Deinitialize / Initialize</code>)</li>
+      <li>It happened twice in the phone test; both times the face was tracked again within <b>1–5 s</b></li>
+      <li>3 back-and-reopen cycles: live AR every time</li>
+    </ul></div>
+  </div>
+
+  <h3>Phone test results (after the fix)</h3>
+  <table>
+    <tr><th>Check</th><th>Result</th><th style="width:38%">Colour strength drawn</th></tr>
+    <tr><td>Lips (lip tint, lip liner)</td><td><span class="st s-pass">PASSED</span></td><td><div class="meter"><div class="bar"><i style="width:70%;background:#e0607e"></i></div>0.70</div></td></tr>
+    <tr><td>Cheeks (2 blushes)</td><td><span class="st s-pass">PASSED</span></td><td><div class="meter"><div class="bar"><i style="width:53%;background:#e98aa0"></i></div>0.53</div></td></tr>
+    <tr><td>Eyes (mascara)</td><td><span class="st s-pass">PASSED</span></td><td><div class="meter"><div class="bar"><i style="width:60%;background:#8a8494"></i></div>0.60</div></td></tr>
+    <tr><td>Face (skin tint)</td><td><span class="st s-pass">PASSED</span></td><td><div class="meter"><div class="bar"><i style="width:34%;background:#d8b48f"></i></div>0.34 (faint)</div></td></tr>
+    <tr><td>Shade switching</td><td><span class="st s-pass">PASSED</span></td><td class="muted">changes immediately</td></tr>
+    <tr><td>Strength slider</td><td><span class="st s-pass">PASSED</span></td><td class="muted">0.8 → 1.0 raised 0.53 → 0.66</td></tr>
+    <tr><td>Turning the head</td><td><span class="st s-pass">PASSED</span></td><td class="muted">fades, then comes back</td></tr>
+    <tr><td>Home → resume</td><td><span class="st s-pass">PASSED</span></td><td class="muted">no crash</td></tr>
+    <tr><td>Close and reopen (3×)</td><td><span class="st s-pass">PASSED</span></td><td class="muted">live every time</td></tr>
+    <tr><td>Eyebrow product</td><td><span class="st s-need">NEEDS TESTING</span></td><td class="muted">not tried</td></tr>
+    <tr><td>Smart Scan → Try On</td><td><span class="st s-need">NEEDS TESTING</span></td><td class="muted">no make-up product at hand</td></tr>
+  </table>
+  <p class="muted">Already correct before (checked in code and on the phone): each product kind goes to its own face part, and only the product's own shades are shown.</p>
+
+  <h3>Still open (polish, not fixed)</h3>
+  <ul class="clean">
+    <li>Face tints are faint by design (maximum 45% opacity).</li>
+    <li>The face tint ends in a hard straight line on the forehead.</li>
+  </ul>
+</section>
+
+<!-- ============ CURATOR ============ -->
+<section id="curator" class="rise">
+  <h2>Ingredient Curator <span class="st s-fix">FIXED AND VERIFIED</span></h2>
+  <p class="lead">Verified in the website's test rig at desktop (1440 px) and phone (390 px) width. Saving on the live site still needs one real test.</p>
+
+  <p class="ba-title">Task 1: remove 4 fields from Add Ingredient</p>
+  <div class="ba">
+    <div class="b"><div class="tag">Before</div><ul>
+      <li>Add showed Purpose, Purpose source link, Caution for skin types, Good for skin types</li>
+      <li>Purpose was required to save</li>
+      <li>A "Sources: x of y fields" chip in the header</li>
+    </ul></div>
+    <div class="a"><div class="tag">After</div><ul>
+      <li>All four are hidden in <b>Add</b>, with no empty gap; <b>Edit is unchanged</b></li>
+      <li>Saving works without Purpose</li>
+      <li>Purpose and caution skin types are still filled automatically and saved (the app's scoring uses them)</li>
+    </ul></div>
+  </div>
+
+  <p class="ba-title">Task 2: automatic fill without made-up information</p>
+  <div class="ba">
+    <div class="b"><div class="tag">Before</div><ul>
+      <li>Definition was a <b>template</b>: "X is a &lt;kind&gt; used in make-up."</li>
+      <li>Classification could be a guess from words in the name</li>
+    </ul></div>
+    <div class="a"><div class="tag">After</div><ul>
+      <li>Definition = ChEBI's first sentence (via PubChem) for the <b>same</b> compound, with its link under Reference links; otherwise left <b>empty</b> with a note</li>
+      <li>Classification only from official EU CosIng functions; otherwise empty</li>
+      <li>Hazard or legal notices (e.g. California OEHHA on titanium dioxide) are never used as a definition</li>
+    </ul></div>
+  </div>
+  <div class="card">
+    <p><b>Kept as it was:</b> one search box for a name or a link, "Bacillus" lists 526 matches, picking a result fills everything without another button, links from EU CosIng / CosIng Checker / COSMILE / PubChem work, and an existing ingredient opens its own record instead of a duplicate.</p>
+    <p class="muted"><b>Limits:</b> ChEBI sentences use chemistry words, so the admin still rewrites them in plain words. CosIng Checker was down (HTTP 502) all day on 4 Dec, so its live path wasn't re-checked.</p>
+  </div>
+</section>
+
+<!-- ============ STATUS ============ -->
+<section id="status" class="rise">
+  <h2>Feature status</h2>
+  <p class="lead">Main features first. Secondary fixes wait for the owner's OK.</p>
+  <table>
+    <tr><th>Feature</th><th>Status</th><th>Evidence</th></tr>
+    <tr><td>AR Try-On</td><td><span class="st s-fix">FIXED AND VERIFIED</span></td><td>On the phone; eyebrows and Smart Scan handoff not yet tried</td></tr>
+    <tr><td>AI Smart Scan</td><td><span class="st s-need">NEEDS TESTING</span></td><td>Needs a make-up product to scan; Try On handoff checked in code</td></tr>
+    <tr><td>Brand &amp; Product Inventory</td><td><span class="st s-need">NEEDS TESTING</span></td><td>Most tests pass; 3 test files fail the same way as before today</td></tr>
+    <tr><td>Ingredient Curator</td><td><span class="st s-fix">FIXED AND VERIFIED</span></td><td>New tests: 37 + 9 checks pass</td></tr>
+    <tr><td>Admin Dashboard</td><td><span class="st s-block">BLOCKED</span></td><td>Numbers can't be checked while the Firestore quota is out</td></tr>
+    <tr><td>Website login, users, admins, support</td><td><span class="st s-pass">PASSED</span></td><td>Browser tests pass</td></tr>
+    <tr><td>Other app screens</td><td><span class="st s-need">NEEDS TESTING</span></td><td>Login, onboarding, Find My Tone, Medical ID, history on the phone</td></tr>
+  </table>
+</section>
+
+<!-- ============ TESTS ============ -->
+<section id="tests" class="rise">
+  <h2>Tests</h2>
+  <div class="tiles">
+    <div class="tile"><b>511 / 515</b><span>Unity tests pass</span></div>
+    <div class="tile"><b>50 / 51</b><span>website unit files pass</span></div>
+    <div class="tile"><b>38 / 50</b><span>browser scenarios pass</span></div>
+  </div>
+  <div class="card">
+    <p>Every failure was checked against the code from before 4 Dec (tag <code>pre-pdf-fixes</code>): <b>all of them already failed there</b>, so none came from these changes.</p>
+    <p class="muted">Unity: 3 HoldToScan tests and 1 Redesign test (failing since 29 Nov). Website: showAs, headerAccount, guidelinesOpen, shortcuts, headerAlignment, inventoryModals, productSources, quickFill, sourceLinks, ingredientModal (icon size), signup (flaky). <code>cosingClassMap</code> passes all 54 checks but prints the wrong summary line.</p>
+  </div>
+</section>
+
+<!-- ============ FILES ============ -->
+<section id="files" class="rise">
+  <h2>Files changed</h2>
+  <table>
+    <tr><th>File</th><th>Change</th></tr>
+    <tr><td><code>Scripts/AR/ArFaceTrackingController.cs</code></td><td>Both AR fixes, plus log lines</td></tr>
+    <tr><td><code>Scripts/AR/ArFaceMakeup.cs</code>, <code>ArGuidedFace.cs</code>, <code>ArTryOnFlowController.cs</code></td><td>Log lines only (<code>[AR Try-On]</code> in the phone log)</td></tr>
+    <tr><td><code>_Admin_Ingredient_Curator/adminIngredientCurator.js / .html / .css</code></td><td>Add hides 4 fields; save rules; sourced definition</td></tr>
+    <tr><td><code>_Shared/smartAdd.js</code>, <code>_Shared/quickFill.js</code></td><td>ChEBI definition and CAS check</td></tr>
+    <tr><td>3 test files</td><td>New: <code>ingredientDefinition</code>, <code>addIngredientFill</code>; updated: <code>ingredientModal</code></td></tr>
+    <tr><td><code>docs/SOURCES_REGISTER.md</code></td><td>New row: ChEBI via PubChem</td></tr>
+  </table>
+  <p class="muted">Database records: none changed. Firebase config and Unity packages: unchanged. Commits 08d75cc, a790720, e1bd119, 241ca14. Restore point: tag <code>pre-pdf-fixes</code>.</p>
+</section>
+
+<!-- ============ NEXT ============ -->
+<section id="next" class="rise">
+  <h2>Next steps</h2>
+  <table>
+    <tr><th>What</th><th>Why</th></tr>
+    <tr><td>Release app 1.3.5 (code 121)</td><td>The AR fix is only on the test phone so far</td></tr>
+    <tr><td>Push the website to main</td><td>Deploys the Curator changes to glowupapp.xyz</td></tr>
+    <tr><td>Save one ingredient on the live site</td><td>Saving is off in the test rig</td></tr>
+    <tr><td>Try an eyebrow product and Smart Scan → Try On</td><td>The last two AR checks</td></tr>
+    <tr><td>Restore 16 deleted <code>.meta</code> files</td><td>Deleted outside Unity before this session; open Unity or run <code>git restore</code></td></tr>
+  </table>
+</section>
+
+<footer>GlowUp capstone · report generated 4 Dec 2026 · statuses: PASSED, FIXED AND VERIFIED, NEEDS TESTING, FAILED, BLOCKED</footer>
 </div>
-
-<div class="card warn">
-  <b>Read this first: the Firestore free quota ran out again today.</b> At 13:56 (PH time) a plain read of <code>products</code> answered
-  <code>429 Quota exceeded</code>. While that lasts, the app cannot load fresh products or shades, and the admin website cannot read data.
-  It resets at <b>16:00 PH time</b> (midnight Pacific). Likely cause, from the rollback notes: phones still on the friend's app 1.3.2/1.3.3
-  re-check the catalogue every minute. Ask testers to install 1.3.4 (code 120). Check the Firebase console's Usage tab.
-</div>
-
-<h2>1. AR Try-On</h2>
-<p><span class="st FIXED">FIXED AND VERIFIED</span> on the Realme RMX5000 (Android 16, ARCore), afternoon of 4 Dec, test build with the fixes (commit e1bd119).</p>
-<div class="card">
-<b>Actual root cause (found with the phone log):</b>
-<ul>
-  <li><b>A crash that switched AR off.</b> AR's crash guard saved a setting (PlayerPrefs) inside Unity's pause/resume message. On the phone that crashed the app (SIGSEGV in <code>PlayerPrefs::Set</code> from <code>OnApplicationPause</code>), for example after pressing Home during AR. The guard then blamed live tracking and switched it off for that app version. Only the backup face finder was left, and it kept failing ("face finding stopped responding"), so <b>no makeup was shown at all</b>.</li>
-  <li><b>ARCore stuck within one app run.</b> Sometimes, on opening AR Try-On, ARCore opened the camera but sent no picture. The retry used the same stuck session, so every later visit failed until the app was closed.</li>
-</ul>
-<b>Fixes</b> (only <code>ArFaceTrackingController.cs</code>): the guard writes on the next normal frame, never inside pause/resume, and coming back does not re-mark "starting". A stuck start now restarts ARCore (<code>LoaderUtility.Deinitialize/Initialize</code>) before its retry.<br>
-<b>Phone results after the fix:</b> Home → resume: no crash. 3× back-and-reopen: live every time. ARCore got stuck twice during the test and recovered both times within 1–5 s. Lips (tint, liner) alpha ~0.7, cheeks (2 blushes) 0.53, eyes (mascara) 0.60, face tint 0.34. Shade switching is immediate. Strength 0.8 → 1.0 raised the alpha from 0.53 to 0.66. Turning the head fades and restores the colour.<br>
-<b>Not tested:</b> an eyebrow product; AI Smart Scan → Try On (no make-up product at hand).<br>
-<b>Remaining (polish, not fixed):</b> face tints are faint by design (opacity cap 0.45), and the face tint ends in a hard straight line on the forehead.
-</div>
-<p>The rest of this section is the investigation from before the phone was connected; hypothesis 1 below turned out to be <b>wrong</b> (the face sat correctly in view).</p>
-<h3>What reading the code showed</h3>
-<ul>
-  <li>The path from a shade tap to the face is wired correctly: shaders are in the build, masks exist, every layer has its material, and the shade hex is parsed and pushed each frame.</li>
-  <li>The 1.3.4 rollback lost no AR work (the <code>ar-latency</code> and <code>smart-scan-ar-autolook</code> branches are already in main).</li>
-  <li>Category mapping (spec 3) is already in <code>ShadeAdvisor.AreaFor</code>: skin tint/foundation → face, blush → cheeks, lip* → lips, eye* → eyes, brow → brows. An unknown kind is <b>not</b> painted on the lips; the screen says it can't show it.</li>
-  <li>Smart Scan → Try On (spec 5) hands over the whole scan record (<code>ScanSession.TryOn</code>); the button always passes the product on screen.</li>
-  <li>Shade list (spec 4): only the product's own listed <code>#RRGGBB</code> shades, else the colour read from the pack; no random colours.</li>
-</ul>
-<h3>Leading hypotheses (need the phone log)</h3>
-<table>
-  <tr><th>#</th><th>Hypothesis</th><th>What the log will show</th></tr>
-  <tr><td>1</td><td>Live ARCore: the AR camera never follows the phone (no pose driver; Input System off), so the face mesh lands off-screen, or the head-turn fade sets presence to 0.</td><td><code>live: face at viewport (x, y), depth …, presence …</code>: x/y outside 0–1, depth ≤ 0, or presence 0.00</td></tr>
-  <tr><td>2</td><td>Phone without ARCore: the guided face finder fails and only the fixed outline shows.</td><td><code>guided face finder failed …: reason</code></td></tr>
-  <tr><td>3</td><td>Data: the product has no readable shades, or its kind has no face part. Today also: the quota is out, so no fresh shades.</td><td><code>product: … kind "…", part …, 0 shades</code></td></tr>
-  <tr><td>4</td><td>Face products are faint by design (opacity cap 0.45 × slider 0.8).</td><td><code>colour: Face #…, alpha 0.3x</code> while it does draw</td></tr>
-</table>
-<h3>What I changed (no behaviour change)</h3>
-<p>Diagnostic warnings under <code>[AR Try-On]</code> that stay in a release build:
-<code>ArFaceTrackingController.cs</code>, <code>ArFaceMakeup.cs</code>, <code>ArGuidedFace.cs</code>, <code>ArTryOnFlowController.cs</code>.</p>
-<h3>5-minute phone test (next session)</h3>
-<pre>Unity.exe -batchmode -nographics -projectPath GlowUp -buildTarget Android ^
-  -executeMethod GlowUp.EditorTools.AndroidApkBuilder.BuildAndroidDebug -logFile build.log
-adb install -r GlowUp\Builds\Android\GlowUp.35-dev.apk
-adb logcat -c &amp;&amp; adb logcat -s Unity | findstr "AR Try-On"
-1. Open AR Try-On directly, pick a lipstick, then a blush, then a foundation.
-2. Move the strength slider; turn the head left/right; cover the camera and uncover it.
-3. Scan a product in AI Smart Scan, tap Try On.
-4. Close AR Try-On and open it again.</pre>
-<p>The fix is then chosen from the log. Adding a <code>TrackedPoseDriver</code> and switching Input handling to "Both" (hypothesis 1) is a project-setting change: <b>it needs your OK first</b>.</p>
-
-<h2>2. Ingredient Curator: remove 4 fields from Add</h2>
-<p><span class="st FIXED">FIXED AND VERIFIED</span> in the test rig (desktop 1440 px and phone 390 px). Saving on the live site: <span class="st NEEDS">NEEDS TESTING</span>, because the test copy blocks saving.</p>
-<ul>
-  <li>Add hides Purpose (and its source link), Caution for skin types, Good for skin types, and the "Sources: x of y fields" chip, which only counted Purpose's link. No gap is left.</li>
-  <li>Purpose is no longer required when adding. <b>Edit is unchanged</b> and shows all four.</li>
-  <li>Your choice: the automatic fill still saves Purpose (CosIng functions) and caution skin types, so the app's scoring keeps them. No database field was removed.</li>
-  <li>Kept: INCI name, classification, definition, Also known as, Reference links, the search box, "Fill from the name", the duplicate checks.</li>
-</ul>
-
-<h2>3. Ingredient Curator: automatic fill</h2>
-<p><span class="st FIXED">FIXED AND VERIFIED</span> in the test rig with real PubChem answers copied into the test. <span class="st BLOCKED">BLOCKED</span> live CosIng: cosingchecker.com answered 502 to every query today.</p>
-<ul>
-  <li>Already worked (kept): one box, live name search ("Bacillus" → 526 INCI matches, BACILLUS first), picking a result fills everything without another button, pasted links from EU CosIng / CosIng Checker / COSMILE / PubChem, and an existing ingredient opens its record instead of a duplicate.</li>
-  <li><b>Fixed: the definition was made up.</b> It was a template: "X is a &lt;kind&gt; used in make-up." Now a new ingredient's definition is ChEBI's first sentence through PubChem, for the same compound (CID checked, and the CAS must match CosIng's), with the ChEBI page under Reference links. Otherwise it stays empty and the status line says to type one.</li>
-  <li><b>Fixed: the classification was a word guess</b> when CosIng had no functions. On Add it now comes only from official CosIng functions; otherwise it's empty.</li>
-  <li>Found on the way: for titanium dioxide, PubChem's first text is a California cancer-law notice. The picker skips such texts and only uses ChEBI.</li>
-  <li>Honest limit: ChEBI sentences are chemist wording ("Nicotinamide is a pyridinecarboxamide …"). The admin still rewrites them in plain words. A pasted COSMILE page is not scraped: its name drives the same sourced look-ups.</li>
-</ul>
-
-<h2>4. Main features: status</h2>
-<table>
-  <tr><th>Feature</th><th>Status</th><th>Evidence / note</th></tr>
-  <tr><td>AR Try-On</td><td><span class="st FIXED">FIXED AND VERIFIED</span></td><td>On the phone; see section 1. Eyebrows and the Smart Scan handoff not tested.</td></tr>
-  <tr><td>AI Smart Scan</td><td><span class="st NEEDS">NEEDS TESTING</span></td><td>Camera, flashlight and recognition need the phone. Try On handoff checked in code. 3 old HoldToScan EditMode failures remain (since 29 Nov).</td></tr>
-  <tr><td>Brand &amp; Product Inventory</td><td><span class="st NEEDS">NEEDS TESTING</span></td><td>brandFind, siteScan, officialPage, importCheck, captureReview, reviewQueueReceived pass. Older failures: inventoryModals "Quick fill and four sections", quickFill (4), productSources (blocked network in the rig). Same on the code before today. Not fixed: needs your OK.</td></tr>
-  <tr><td>Ingredient Curator</td><td><span class="st FIXED">FIXED AND VERIFIED</span></td><td>Sections 2–3. addIngredientFill (37 checks), ingredientSources (66), cosingFill pass.</td></tr>
-  <tr><td>Admin Dashboard</td><td><span class="st BLOCKED">BLOCKED</span></td><td>Numbers can't be checked against Firestore while the quota is out.</td></tr>
-</table>
-<h3>Secondary website features (browser tests)</h3>
-<p><span class="st PASSED">PASSED</span> admin management, user management, auth actions, lockout, login card and mask, reset password, sign-out, support panel, report panels, layouts sync, phone layout and scale, CSP, style editor.<br>
-<span class="st FAILED">FAILED (older, not mine)</span> showAs (2), headerAccount, guidelinesOpen, shortcuts (3), headerAlignment (1), signup (times out at the dashboard's Admin requests Retry, also on the old code).</p>
-<p>Secondary app features (login, onboarding, Find My Tone, Medical ID, history …): <span class="st NEEDS">NEEDS TESTING</span> on the phone.</p>
-
-<h2>5. Files changed</h2>
-<table>
-  <tr><th>File</th><th>Why</th></tr>
-  <tr><td><code>_Admin_Ingredient_Curator/adminIngredientCurator.{js,html,css}</code></td><td>Add mode hides 4 fields; save rules; sourced definition; no word guess on Add</td></tr>
-  <tr><td><code>_Shared/smartAdd.js</code>, <code>_Shared/quickFill.js</code></td><td><code>definitionFromPubchem</code>, <code>casFromPubchem</code>; the look-up returns them</td></tr>
-  <tr><td><code>tests/ingredientDefinition.test.mjs</code>, <code>tests/responsive/addIngredientFill.scenario.mjs</code>, <code>ingredientModal.scenario.mjs</code></td><td>New tests; one test updated for the hidden Purpose</td></tr>
-  <tr><td><code>docs/SOURCES_REGISTER.md</code></td><td>Row for ChEBI via PubChem</td></tr>
-  <tr><td><code>Scripts/AR/*.cs</code> (4 files)</td><td>Diagnostic log lines</td></tr>
-  <tr><td><code>Scripts/AR/ArFaceTrackingController.cs</code></td><td>The two AR fixes (crash guard outside pause/resume; ARCore restart on a stuck start)</td></tr>
-</table>
-<p>Database changes: <b>none</b>. Firebase config: unchanged. Unity packages: unchanged. Nothing pushed or deployed.</p>
-
-<h2>6. Needs your attention</h2>
-<ul>
-  <li><b>16 <code>.meta</code> files under <code>GlowUp/Assets/</code> show as deleted</b> (SafeAreaFix backups and <code>SecureProfileStore.cs.meta</code>). This happened outside Unity, before this session. I didn't commit or touch them. Open Unity once so it can rebuild them, or restore them with <code>git restore</code>.</li>
-  <li>Push to main to deploy the website changes (this also deploys glowupapp.xyz).</li>
-  <li>On the phone, the Curator's section tabs wrap to 3 lines (older; not changed, per the scope rules).</li>
-  <li><code>cosingClassMap.test.mjs</code> passes all 54 checks but prints the wrong summary line, so the runner counts it as failed (older).</li>
-</ul>
-</main></body></html>
+</body>
+</html>
