@@ -26,7 +26,7 @@
 //                                            ingredientsText, shades } | { ok: false, url, why }] }   (at most 6 per call)
 //     The browser asks for the pages a few at a time, so no call runs into Vercel's time limit and the progress is real.
 const dns = require("dns").promises;
-const { adminUid } = require("./_adminAuth.js");
+const { adminCheck } = require("./_adminAuth.js");
 const crawl = require("./_brandCrawl.js");
 
 const MODEL = "gemini-flash-latest";
@@ -417,8 +417,9 @@ module.exports = async (req, res) => {
         if (req.method !== "POST") return send(res, 405, { error: "Use POST." });
         const key = process.env.GLOWUP_WEB_AI || process.env.GLOWUP_APP_AI;
         if (!key) return send(res, 503, { error: "not-set-up" });
-        const uid = await adminUid(String((req.headers && req.headers.authorization) || "").replace(/^Bearer\s+/i, ""));
-        if (!uid) return send(res, 401, { error: "sign-in" });
+        const signIn = await adminCheck(String((req.headers && req.headers.authorization) || "").replace(/^Bearer\s+/i, ""));
+        if (signIn.reason) return send(res, 401, { error: "sign-in", reason: signIn.reason });
+        const uid = signIn.uid;
         const body = typeof req.body === "string" ? JSON.parse(req.body || "{}") : (req.body || {});
 
         // 3c: the swatch pictures of shades the page shows without a colour code. The browser cannot read pixels of another

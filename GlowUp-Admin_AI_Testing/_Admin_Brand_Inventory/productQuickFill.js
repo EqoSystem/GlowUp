@@ -4,6 +4,7 @@
 // never replaced unless the admin ticks it in the comparison window.
 // 28 Nov 2026 (owner): the photo, gallery and phone buttons were removed. Opening a product that lacks details fills the EMPTY
 // fields by itself (autoFill): it asks the sources by barcode, then by brand and name, and takes only a sure match of the same brand.
+import { signInWords } from "../_Shared/signInWords.js";
 import { escapeHtml } from "../_Shared/adminCommon.js";
 import { auth } from "../_Database/firebase-console.js";
 import { icon, dialogFrame } from "../_Shared/adminShell.js";
@@ -109,7 +110,7 @@ export function mountProductQuickFill({ brands, products, readForm, fill, openEx
             } catch (error) { if (mine === run) status("The page could not be read: no connection. Try again.", "warn"); return; }
             if (mine !== run) return;
             const answer = await response.json().catch(() => ({}));
-            if (response.status === 401) { status("Sign in again, then try the link once more.", "warn"); return; }
+            if (response.status === 401) { status(signInWords(answer.reason), "warn"); return; }
             if (response.status === 429) { status("Six pages a minute at most. Wait a minute, then try again.", "warn"); return; }
             if (response.status === 503) { status("Reading pages is not set up on this website yet.", "warn"); return; }
             if (!response.ok) { status("The page could not be read this time. Try again in a minute, or paste the ingredient list from the page.", "warn"); return; }

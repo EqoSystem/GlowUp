@@ -11,7 +11,7 @@
 // The website never writes the result into the product: it queues it in "Web ingredient lists to review" for an admin to approve.
 // Only admins may ask. Nothing about a person is accepted: a product name and brand only.
 // Key: GLOWUP_WEB_AI (the admin site's key; GLOWUP_APP_AI is the fallback). Free plan: one call per product, 10 per minute per admin.
-const { adminUid } = require("./_adminAuth");
+const { adminCheck } = require("./_adminAuth");
 
 const MODEL = "gemini-flash-latest";
 const MAX_BODY = 8 * 1024, SECONDS = 28, PER_MINUTE = 10, MIN_CONFIDENCE = 0.6, MIN_INGREDIENTS = 4, MAX_INGREDIENTS = 80;
@@ -115,8 +115,9 @@ module.exports = async (req, res) => {
         if (req.method !== "POST") return send(res, 405, { error: "Use POST." });
         const key = process.env.GLOWUP_WEB_AI || process.env.GLOWUP_APP_AI;
         if (!key) return send(res, 503, { error: "not-set-up" });
-        const uid = await adminUid(String((req.headers && req.headers.authorization) || "").replace(/^Bearer\s+/i, ""));
-        if (!uid) return send(res, 401, { error: "sign-in" });
+        const signIn = await adminCheck(String((req.headers && req.headers.authorization) || "").replace(/^Bearer\s+/i, ""));
+        if (signIn.reason) return send(res, 401, { error: "sign-in", reason: signIn.reason });
+        const uid = signIn.uid;
         if (!withinLimit(uid)) return send(res, 429, { error: "wait" });
         const text = await readBody(req);
         if (text === null) return send(res, 413, { error: "too-large" });

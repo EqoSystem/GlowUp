@@ -9,6 +9,7 @@
 //   4. Preparing results          - sorted by category, checked against the inventory
 // A page that cannot be read is listed with the reason and the scan goes on. Nothing is saved until the admin presses
 // Review & Edit (the form fills; Save Product saves) or Import selected (saved as Pending, every value Detected).
+import { signInWords } from "../_Shared/signInWords.js";
 import { escapeHtml } from "../_Shared/adminCommon.js";
 import { productScope } from "../_Shared/adminCommon.js";
 import { icon } from "../_Shared/adminShell.js";
@@ -187,7 +188,7 @@ export function mountSiteScan({ host, token, brands, products, review, importRec
             return { status: response.status, data: await response.json().catch(() => ({})) };
         }
     }
-    const failText = (status) => (status === 0 ? "No connection." : status === 401 ? "Sign in again, then scan once more." : status === 429 ? "Too many scans this minute: wait a minute." : status === 503 ? "Reading pages is not set up on this website yet." : "The server did not answer this time.");
+    const failText = (status, data) => (status === 0 ? "No connection." : status === 401 ? signInWords(data && data.reason) : status === 429 ? "Too many scans this minute: wait a minute." : status === 503 ? "Reading pages is not set up on this website yet." : "The server did not answer this time.");
 
     // what the rules read, made into a product the list can show (nothing is added that the page did not print)
     function toItem(r) {
@@ -232,7 +233,7 @@ export function mountSiteScan({ host, token, brands, products, review, importRec
             meter(0.3, "Reading that page...");
             const one = await post({ mode: "pages", urls: [url] });
             if (mine !== run) return;
-            if (one.status !== 200) { stop(`${failText(one.status)} Nothing was read.`, true); return; }
+            if (one.status !== 200) { stop(`${failText(one.status, one.data)} Nothing was read.`, true); return; }
             const r = (one.data.results || [])[0];
             if (r && r.ok && r.name) {
                 const host = new URL(url).hostname.replace(/^www\./, "");
@@ -248,7 +249,7 @@ export function mountSiteScan({ host, token, brands, products, review, importRec
 
         const found = await post({ mode: "discover", url });
         if (mine !== run) return;
-        if (found.status !== 200) { stop(`${failText(found.status)} Nothing was scanned.`, true); return; }
+        if (found.status !== 200) { stop(`${failText(found.status, found.data)} Nothing was scanned.`, true); return; }
         if (!found.data.ok) { stop(found.data.message || "The site could not be scanned.", true); return; }
         const done = () => { scanning = false; if (onDone) onDone(items, site); };
         site = found.data;
