@@ -390,6 +390,11 @@ namespace GlowUp.AR
             Fill(productShadeButtons, own);
             ScrollToStart(productShadeButtons);
             productHasShades = own.Count > 0;
+            // 4 Dec 2026 (owner: "makeup is not applied"): what reached this screen (from the scan result or the picker), in the phone log
+            Debug.LogWarning(record == null ? "[AR Try-On] product: none chosen"
+                : "[AR Try-On] product: " + record.productId + " \"" + record.productName + "\", kind \"" + record.cosmeticType + "\", part " + area
+                  + (ShadeAdvisor.KnowsArea(record.cosmeticType) ? "" : " (kind has no part)") + ", " + own.Count + " shades, start " + startShade
+                  + (own.Count > 0 ? " " + own[Mathf.Clamp(startShade, 0, own.Count - 1)] : ""));
             ApplySource();
 
             ShowRecommended(area);

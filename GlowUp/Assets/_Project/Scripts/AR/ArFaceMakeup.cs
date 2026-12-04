@@ -266,6 +266,7 @@ namespace GlowUp.AR
             }
 
             shownLayer = has ? active : -1;
+            DiagnoseColour(has, active);
             float twinkle = 0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * choices.TwinkleSpeed);
             float presence = Mathf.Clamp01(Presence);
 
@@ -301,6 +302,20 @@ namespace GlowUp.AR
                 strength = Mathf.Max(strength, glossOn ? activeShare * choices.Intensity * choices.FinishGlitter * 0.8f * ShineGain * presence : 0f);
                 gloss.SetColor(colourProperty, new Color(tint.r, tint.g, tint.b, Mathf.Clamp01(strength)));
             }
+        }
+
+        // 4 Dec 2026 (owner: "makeup is not applied to my face"): in `adb logcat -s Unity`, one line 1 s after the part, shade or
+        // strength changes: which layer is drawn and the alpha it reached (0 = invisible), so a phone run tells data from drawing.
+        string diagKey = ""; float diagAt = -1f;
+        void DiagnoseColour(bool has, int active)
+        {
+            string key = (has ? choices.Area + " " + ColorUtility.ToHtmlStringRGB(choices.Shade) : "no shade") + " " + Mathf.RoundToInt(choices.Intensity * 10f);
+            if (key != diagKey) { diagKey = key; diagAt = Time.unscaledTime + 1f; return; }
+            if (diagAt < 0f || Time.unscaledTime < diagAt) return;
+            diagAt = -1f;
+            Debug.LogWarning(string.Format("[AR Try-On] colour: {0}, strength {1:0.00}, finish {2}, layer {3}, alpha {4:0.00}, presence {5:0.00}",
+                has ? choices.Area + " #" + ColorUtility.ToHtmlStringRGB(choices.Shade) : "no shade chosen", choices.Intensity, choices.FinishName,
+                active >= 0 ? Areas[active] : "none", active >= 0 ? shown[active].a : 0f, Presence));
         }
 
         float SharpnessFor(string finish)

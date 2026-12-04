@@ -382,7 +382,7 @@ namespace GlowUp.AR
             Say(msgStarting);
             bool prepared = false;
             try { PreparePicture(); Subscribe(); prepared = true; }
-            catch (Exception e) { { } }
+            catch (Exception e) { Debug.LogWarning("[AR Try-On] live tracking could not be prepared: " + e.Message); }
             if (!prepared) { StopLive(); UseGuidedPreview("live tracking could not be prepared"); yield break; }
 
             frames = 0;
@@ -424,6 +424,7 @@ namespace GlowUp.AR
             display.color = Color.white;
             Say(msgLookingForFace);
             routine = null;
+            Debug.LogWarning("[AR Try-On] live tracking started (ARCore session " + ARSession.state + ")");
             ModeDecided?.Invoke(true);
             if (blackWatch != null) StopCoroutine(blackWatch);
             blackWatch = StartCoroutine(WatchForBlackPicture());
@@ -499,7 +500,7 @@ namespace GlowUp.AR
             IsLive = false;
             EndGuard();
             if (quality != null) quality.EndSession();
-            { }
+            Debug.LogWarning("[AR Try-On] guided preview, not live tracking: " + reason);
             if (faceGuide != null) faceGuide.SetActive(true);
             if (guidedCamera != null)
             {
@@ -778,6 +779,23 @@ namespace GlowUp.AR
         }
 
         /// <summary>For the debug overlay: Tracking, Held (lost for a moment), Lost, or Off.</summary>
+        // 4 Dec 2026 (owner: "makeup is not applied to my face"): one line when the face is found or lost, and one every 3 s, in
+        // `adb logcat -s Unity` (warnings stay in a release build). Where the face sits for the AR camera (viewport x/y in 0..1,
+        // depth > 0 = in front), the head-turn fade (presence 0 = invisible) and the face mesh's renderer tell why no colour shows.
+        bool diagSeen; float diagNext;
+        void Diagnose(ARFace tracked, float yaw)
+        {
+            if ((tracked != null) == diagSeen && Time.unscaledTime < diagNext) return;
+            diagSeen = tracked != null; diagNext = Time.unscaledTime + 3f;
+            if (tracked == null || arCamera == null) { Debug.LogWarning("[AR Try-On] live: no tracked face (ARCore session " + ARSession.state + ")"); return; }
+            Vector3 vp = arCamera.WorldToViewportPoint(tracked.transform.position);
+            var mr = tracked.GetComponent<MeshRenderer>(); var mf = tracked.GetComponent<MeshFilter>();
+            string mesh = mr == null ? "no renderer" : "renderer " + (mr.enabled ? "on" : "OFF") + ", " + mr.sharedMaterials.Length + " materials, layer " + tracked.gameObject.layer
+                + ", " + (mf != null && mf.sharedMesh != null ? mf.sharedMesh.vertexCount + " vertices" : "no mesh");
+            Debug.LogWarning(string.Format("[AR Try-On] live: face at viewport ({0:0.00}, {1:0.00}), depth {2:0.00} m, yaw {3:0}, presence {4:0.00}, camera at {5} turned {6}, culling {7}; {8}",
+                vp.x, vp.y, vp.z, yaw, makeup != null ? makeup.Presence : -1f, arCamera.transform.position, arCamera.transform.eulerAngles, arCamera.cullingMask, mesh));
+        }
+
         public string TrackingStateText => !IsLive ? "Off" : trackedNow ? "Tracking" : heldNow ? "Held" : "Lost";
         bool trackedNow, heldNow;
 
@@ -844,6 +862,7 @@ namespace GlowUp.AR
             // head angles (yaw/pitch/roll) relative to the AR camera
             ComputeHeadAngles(tracked, arCamera, out float yaw, out float pitch, out float roll);
             HeadYaw = yaw; HeadPitch = pitch; HeadRoll = roll;
+            Diagnose(tracked, yaw);
 
             // yaw fade: ease overlay to 0 as |yaw| exceeds fadeStartYaw → fadeEndYaw
             if (makeup != null)
