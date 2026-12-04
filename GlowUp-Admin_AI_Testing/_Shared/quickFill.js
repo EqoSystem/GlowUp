@@ -5,7 +5,7 @@ import { dialogFrame, icon } from "./adminShell.js";
 import { hazardCodes } from "./fitReasons.js";
 import {
     queryKind, offProductUrl, offSearchUrl, fromOpenBeautyFacts, searchCatalogue, mergeCandidates,
-    pubchemSynonymsUrl, pubchemDescriptionUrl, aliasesFromPubchem, descriptionFromPubchem, ingredientsFromText, scoreCandidate,
+    pubchemSynonymsUrl, pubchemDescriptionUrl, aliasesFromPubchem, descriptionFromPubchem, definitionFromPubchem, casFromPubchem, ingredientsFromText, scoreCandidate,
     fromUpcItemDb, gtinValid, findInObfDump, searchObfDump, fromFdaCatalogue, fromObfDump
 } from "./smartAdd.js";
 import { compactName } from "./glowupRules.js";
@@ -294,5 +294,6 @@ export async function lookupIngredient(name) {
     const [synonyms, description] = await Promise.all([getJson(pubchemSynonymsUrl(typed)), getJson(pubchemDescriptionUrl(typed))]);
     if (!synonyms && !description) return null;
     const a = aliasesFromPubchem(synonyms, typed), d = descriptionFromPubchem(description);
-    return { cid: a.cid || d.cid, aliases: a.aliases, chemical: d.text };
+    // definition: a sourced first sentence of the SAME compound as the synonyms (both asked by this name), or null
+    return { cid: a.cid || d.cid, aliases: a.aliases, chemical: d.text, definition: a.cid ? definitionFromPubchem(description, a.cid) : null, cas: casFromPubchem(synonyms) };
 }

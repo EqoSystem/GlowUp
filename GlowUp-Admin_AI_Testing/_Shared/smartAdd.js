@@ -265,6 +265,29 @@ export function descriptionFromPubchem(json, most = 600) {
     return { cid: Number(hit.CID) || 0, text };
 }
 
+// 4 Dec 2026 (owner, "do not fabricate"): the User-Friendly Definition of a NEW ingredient comes from a real source or stays empty.
+// Only a definition-style source counts (ChEBI); a law or hazard notice (for example California OEHHA on titanium dioxide) never
+// does. Only the first sentence ("X is a ..."), because the next ones list lab roles ("mouse metabolite"). `cid` must be the
+// compound the synonyms look-up found, so the text belongs to the same ingredient. Returns { text, url } or null.
+const DEFINITION_SOURCES = ["ChEBI"];
+export function definitionFromPubchem(json, cid, most = 400) {
+    const list = (json && json.InformationList && json.InformationList.Information) || [];
+    const hit = list.find((i) => i && Number(i.CID) === Number(cid) && Number(cid) > 0 && DEFINITION_SOURCES.includes(i.DescriptionSourceName)
+        && typeof i.Description === "string" && i.Description.length > 20);
+    if (!hit) return null;
+    const all = clean(hit.Description);
+    const end = all.search(/\.\s+[A-Z]/);
+    const text = end > 0 ? all.slice(0, end + 1) : all;
+    if (text.length > most) return null;                            // a sentence this long is not a definition
+    return { text, url: /^https:\/\//.test(hit.DescriptionURL || "") ? hit.DescriptionURL : "" };
+}
+
+// The CAS numbers in PubChem's synonym list (to check that PubChem and CosIng mean the same substance).
+export function casFromPubchem(json) {
+    const info = json && json.InformationList && json.InformationList.Information && json.InformationList.Information[0];
+    return (info && Array.isArray(info.Synonym) ? info.Synonym : []).filter((s) => /^\d{2,7}-\d{2}-\d$/.test(String(s).trim())).map((s) => String(s).trim());
+}
+
 // A first classification from words in the name and the technical text. Only a suggestion: the admin sees it chosen and can change it.
 const CLASS_WORDS = [
     ["Preservative", /\b(paraben|phenoxyethanol|benzoate|sorbate|chlorphenesin|ethylhexylglycerin|isothiazolinone|dmdm|imidazolidinyl|benzyl alcohol|caprylyl glycol)\b/i],

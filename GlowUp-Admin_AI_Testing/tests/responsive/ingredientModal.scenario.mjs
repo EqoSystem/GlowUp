@@ -198,6 +198,10 @@ try {
 
 
         const purpose = '[data-field-sources="purpose"]';
+        // 4 Dec 2026 (owner): Add hides Purpose and both skin-type groups; Edit still shows them. The Sources row below is
+        // checked the way Edit shows it (the same row; only the add-mode class differs).
+        ok(!(await page.isVisible("#ingredientPurposeInput")) && !(await page.isVisible("#skinTypesFit")) && !(await page.isVisible("details.good-fit")), "Add hides Purpose, Caution for and Good for skin types");
+        await page.evaluate(() => document.getElementById("addIngredientForm").classList.remove("add-mode"));
         await page.click(`${purpose} summary`);
         await page.type("#ingredientNameInput", "x");
         ok(await page.locator(`${purpose} details[open]`).count() === 1, "an open Sources row stays open while the name changes");

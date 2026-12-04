@@ -230,7 +230,8 @@
                             </div>
                             <div class="name-clash full" id="ingredientNameClash" hidden></div>
 
-                            <div class="field full">
+                            <!-- 4 Dec 2026 (owner): Purpose, its source link and both skin-type groups are hidden in Add (class add-hide); Edit shows them -->
+                            <div class="field full add-hide">
                                 <div class="label-row"><label for="ingredientPurposeInput">Purpose <span class="required" aria-hidden="true">*</span></label></div>
                                 <textarea id="ingredientPurposeInput" rows="1" class="limited one-line" spellcheck="true" placeholder="e.g., Helps prevent microbial growth and maintain product quality." aria-required="true"></textarea>
                                 <div class="field-sources" data-field-sources="purpose" hidden></div>
@@ -295,12 +296,12 @@
                                 <div class="checks pills" id="allergenTagsChecks"></div>
                                 <div class="fit-why" id="allergenWhy"></div>
                             </div>
-                            <div class="field full" role="group" aria-labelledby="skinTypesLabel">
+                            <div class="field full add-hide" role="group" aria-labelledby="skinTypesLabel">
                                 <div class="label-row"><span class="label-text" id="skinTypesLabel">Caution for skin types</span></div>
                                 <div class="fit-list chips" id="skinTypesFit"></div>
                                 <div class="fit-why" id="skinTypesWhy"></div>
                             </div>
-                            <details class="good-fit">
+                            <details class="good-fit add-hide">
                                 <summary>Good for skin types (optional, typed by an admin with a source)</summary>
                                 <div class="fit-list chips" id="skinTypesFitGood"></div>
                             </details>

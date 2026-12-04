@@ -146,6 +146,8 @@
 /* the drop box is out of sight: while a file is read, its holder still gives the progress cover room */
 .import-drop-holder:has(> .import-cover):has(> .import-dropbox[hidden]) { min-height: calc(150 * var(--u)); margin: calc(8 * var(--u)) 0; }
 .good-fit { grid-column: 1 / -1; }
+/* 4 Dec 2026 (owner): Add Ingredient hides Purpose (+ its source link) and both skin-type groups; Edit still shows them */
+.ing-form.add-mode .add-hide { display: none; }
 
 /* 2 Dec 2026 (owner): Manual entry | Search INCI database | Import from URL, at the top of the Add / Edit Ingredient window */
 .ing-fill { display: grid; gap: calc(10 * var(--u)); margin-bottom: calc(14 * var(--u)); }

@@ -207,6 +207,7 @@ function paintSourceCount() {
     const chip = el("ingredientSourceCount");
     if (!chip || !sourceUi) return;
     const { n, total } = sourceUi.count();
+    chip.hidden = el("addIngredientForm").classList.contains("add-mode");   // 4 Dec 2026: it counts Purpose's source, hidden in Add
     chip.textContent = `Sources: ${n} of ${total} fields`;
     chip.classList.toggle("ok", total > 0 && n === total);
 }
@@ -872,6 +873,7 @@ async function quickFillIngredient() {
     lastAutoName = sameKey(name);                                    // leaving the box afterwards does not ask again
     status(`Looking up "${name}" on PubChem and the EU CosIng index...`);
     const filled = [];
+    let noDefinition = false;
     try {
         const found = await lookupIngredient(name).catch(() => null);
         const cos = await cosingFor(name, found ? found.aliases : []);
@@ -896,18 +898,32 @@ async function quickFillIngredient() {
             // (_Shared/cosingClassMap.js), the word guess only when they match no classification. No match: the box stays empty.
             const classes = classifications();
             const officialId = hit ? classForFunctions(hit.functions, classes.map((c) => c.id), hit.inci) : "";
-            const guess = (officialId && classes.find((c) => c.id === officialId)) || suggestClassification(name, [found ? found.chemical : "", hit ? (hit.functions || []).join(" ") : ""].join(" "), classes);
+            // 4 Dec 2026 (owner, "verified classification, do not fabricate"): a NEW ingredient takes only the official CosIng
+            // functions; the word guess is left to Edit. No official match: the box stays empty for the admin.
+            const guess = (officialId && classes.find((c) => c.id === officialId))
+                || (editingIngredientId ? suggestClassification(name, [found ? found.chemical : "", hit ? (hit.functions || []).join(" ") : ""].join(" "), classes) : null);
             if (guess) { select.value = guess.id; select.dataset.last = guess.id; markClassAuto(guess.id); if (classCombo) classCombo.refresh(); className = guess.name; filled.push(`classification (${guess.name})`); }
         }
         if (className && empty("ingredientPurposeInput")) put("ingredientPurposeInput", className.split("/")[0].trim().slice(0, MAX_PURPOSE), "purpose");
-        put("ingredientDescInput", friendlyStarter(name, className.split("/")[0].trim()), "a first plain-words sentence");
+        if (editingIngredientId) put("ingredientDescInput", friendlyStarter(name, className.split("/")[0].trim()), "a first plain-words sentence");
+        else {
+            // 4 Dec 2026 (owner): a NEW ingredient's definition is PubChem's ChEBI sentence for the same compound, or nothing.
+            // Same compound: PubChem's CAS numbers must include CosIng's when both have one.
+            const def = found ? found.definition : null;
+            const hitCas = hit && hit.cas ? hit.cas.split(/[^0-9-]+/).filter((c) => /^\d{2,7}-\d{2}-\d$/.test(c)) : [];
+            const pubCas = found && Array.isArray(found.cas) ? found.cas : [];
+            const sameSubstance = !hitCas.length || !pubCas.length || hitCas.some((c) => pubCas.includes(c));
+            if (def && sameSubstance && put("ingredientDescInput", def.text.slice(0, 600), "definition (ChEBI via PubChem)")) addAutoLine(`ChEBI via PubChem | ${def.url || pubchemCompoundPage(found.cid)}`);
+            else if (empty("ingredientDescInput")) noDefinition = true;
+        }
         if (!(await fillSkinFit(name, found, filled))) { status(""); return; }
         showNameClash(); paintLimited(); paintSourceCount();
         // what the CosIng index said: the official name, how it was found, and any EU restriction (never turned into a risk level)
         const official = hit ? `EU CosIng: ${hit.inci}${cos.via !== name ? ` (found through "${cos.via}")` : ""}.` + (hit.restriction ? ` EU restriction listed: ${hit.restriction.slice(0, 140)}. Read it before you set the risk level.` : "")
             : cos.reached ? `"${name}" is not an INCI name in the EU CosIng index: check the spelling on the pack.` : "The CosIng index could not be reached; PubChem only.";
-        if (filled.length === 0) status(`${official} ${found || hit ? "Nothing new to fill: the boxes already have text." : `PubChem does not know "${name}" either. Fill the boxes by hand.`}`, "warn");
-        else status(`${official} Filled: ${filled.join(", ")}. Read each box, then press Save. Nothing is saved yet.`, hit && !hit.restriction ? "ok" : "warn");
+        const noDef = noDefinition ? " No sourced definition was found: type one in plain words." : "";
+        if (filled.length === 0) status(`${official} ${found || hit ? "Nothing new to fill: the boxes already have text." : `PubChem does not know "${name}" either. Fill the boxes by hand.`}${noDef}`, "warn");
+        else status(`${official} Filled: ${filled.join(", ")}. Read each box, then press Save. Nothing is saved yet.${noDef}`, hit && !hit.restriction && !noDef ? "ok" : "warn");
         // the typed name is not the official one: offer it as the name (the typed one stays as Also known as)
         if (hit && sameKey(hit.inci) !== sameKey(name)) {
             const use = document.createElement("button");
@@ -938,7 +954,8 @@ let quickBusy = false;
 function paintQuickBtn() {
     const button = el("ingredientQuickBtn"), full = el("ingredientQuickFull");
     if (!button || quickBusy) return;
-    const allFilled = QUICK_BOXES.every((id) => String(el(id).value || "").trim() !== "");
+    const adding = el("addIngredientForm").classList.contains("add-mode");   // Purpose is hidden in Add, so it does not count
+    const allFilled = QUICK_BOXES.filter((id) => !(adding && id === "ingredientPurposeInput")).every((id) => String(el(id).value || "").trim() !== "");
     button.disabled = allFilled;
     button.classList.toggle("is-full", allFilled);
     if (full) full.hidden = !allFilled;
@@ -948,8 +965,18 @@ function paintQuickBtn() {
 // Picking another result before saving takes back what the previous one filled by itself (only boxes still holding exactly
 // that text, and its links), so the new ingredient never keeps the old one's automatic classification or purpose. A
 // classification the admin chose is kept. select.dataset.auto marks an automatic classification.
-let autoFilled = { boxes: {}, sources: {}, link: "", classId: "" };
-function resetAutoFilled() { autoFilled = { boxes: {}, sources: {}, link: "", classId: "" }; delete el("ingredientClassInput").dataset.auto; }
+let autoFilled = { boxes: {}, sources: {}, link: "", classId: "", lines: [] };
+function resetAutoFilled() { autoFilled = { boxes: {}, sources: {}, link: "", classId: "", lines: [] }; delete el("ingredientClassInput").dataset.auto; }
+// a Reference links line the fill added (the definition's source); taken back with the rest when another result is picked
+function addAutoLine(line) {
+    const box = el("ingredientSourcesInput");
+    const lines = box.value.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+    const url = line.split("|").pop().trim();
+    if (lines.some((l) => l.endsWith(url)) || lines.length >= 10 || lines.concat(line).join("\n").length > (box.maxLength > 0 ? box.maxLength : 900)) return;
+    box.value = lines.concat(line).join("\n");
+    autoFilled.lines.push(line);
+    box.dispatchEvent(new Event("input", { bubbles: true }));
+}
 function markClassAuto(id) { autoFilled.classId = id; el("ingredientClassInput").dataset.auto = "1"; }
 function autoSource(key, url) { if (!url || !sourceUi) return; const before = sourceUi.values(); sourceUi.setIfEmpty(key, url); if (JSON.stringify(before) !== JSON.stringify(sourceUi.values())) autoFilled.sources[key] = url; }
 function takeBackAutoFilled() {
@@ -957,9 +984,10 @@ function takeBackAutoFilled() {
         if (el(id).value === value) { el(id).value = ""; el(id).dispatchEvent(new Event("input", { bubbles: true })); }
     }
     for (const [key, url] of Object.entries(autoFilled.sources)) sourceUi.clearIf(key, url);
-    if (autoFilled.link) {
+    if (autoFilled.link || autoFilled.lines.length) {
         const box = el("ingredientSourcesInput");
-        const lines = box.value.split(/\r?\n/).filter((l) => l.trim() && l.trim() !== autoFilled.link);
+        const gone = new Set([autoFilled.link, ...autoFilled.lines].filter(Boolean));
+        const lines = box.value.split(/\r?\n/).filter((l) => l.trim() && !gone.has(l.trim()));
         if (lines.join("\n") !== box.value) { box.value = lines.join("\n"); box.dispatchEvent(new Event("input", { bubbles: true })); }
     }
     const select = el("ingredientClassInput");
@@ -2125,6 +2153,8 @@ function openIngredientForm(item) {
     setFormError(form, "");
     form.querySelectorAll(".paste-note").forEach((note) => note.remove());
     editingIngredientId = item ? item.id : null;
+    form.classList.toggle("add-mode", !item);                        // 4 Dec 2026: Add hides Purpose and the skin types
+    paintSourceCount();
     forgetSkinFit(false);
     differentIds = new Set(item ? item.differentFrom : []);
     assisted = null;
@@ -2229,13 +2259,15 @@ async function saveIngredient(event) {
 
     const existing = editingIngredientId ? everyIngredient.find((i) => i.id === editingIngredientId) : null;
     if ((!classificationId || classificationId === ADD_CLASS) && (!existing || CLASSIFICATION_REQUIRED_ON_EXISTING || !lacksClass(existing))) { setFormError(form, "Choose the ingredient classification."); el("ingredientClassInput").focus(); return; }
-    if (!purpose && (!existing || PURPOSE_REQUIRED_ON_EXISTING || existing.purpose)) { setFormError(form, "Write one line on what this ingredient does in a product."); el("ingredientPurposeInput").focus(); return; }
+    // 4 Dec 2026 (owner): Add has no Purpose box, so it is not asked for there (the fill still saves CosIng's functions)
+    const adding = !editingIngredientId;
+    if (!adding && !purpose && (!existing || PURPOSE_REQUIRED_ON_EXISTING || existing.purpose)) { setFormError(form, "Write one line on what this ingredient does in a product."); el("ingredientPurposeInput").focus(); return; }
     if (!description) { setFormError(form, "Write a short user-friendly definition."); el("ingredientDescInput").focus(); return; }
 
     const sourceLines = el("ingredientSourcesInput").value.split(/\r?\n/).map((line) => line.replace(/\s+/g, " ").trim()).filter(Boolean);
     const badLine = sourceLines.find((line) => { try { return new URL((line.split("|").pop() || "").trim()).protocol !== "https:"; } catch (error) { return true; } });
     if (badLine) { setFormError(form, "Each reference link must contain a web address that starts with https://  (" + badLine.slice(0, 50) + ")"); el("ingredientSourcesInput").focus(); return; }
-    const badSource = sourceUi ? sourceUi.firstError() : null;
+    const badSource = sourceUi && !adding ? sourceUi.firstError() : null;   // the only source box is Purpose's, hidden in Add
     if (badSource) { setFormError(form, badSource.message); badSource.input.focus(); return; }
     if (minAgeText !== "" && (!/^\d+$/.test(minAgeText) || minAge > 99)) { setFormError(form, "Minimum age must be a whole number from 0 to 99."); el("ingredientMinAgeInput").focus(); return; }
 
