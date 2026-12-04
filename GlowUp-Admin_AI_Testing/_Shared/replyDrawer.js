@@ -8,13 +8,30 @@ import { auth, db } from "../_Database/firebase-console.js";
 import * as fb from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
 import { writeBatch } from "./adminStore.js";
 import { icon, askConfirm } from "./adminShell.js";
+import { formatManila } from "./adminCommon.js";
 
 export const REPLY_MAX = 500;
 let open = null;
 
 const node = (tag, className, text) => { const el = document.createElement(tag); if (className) el.className = className; if (text !== undefined) el.textContent = text; return el; };
 
-/** report: { id, uid, userName, category, message }. onSent(report) runs after a successful send. */
+/** The report's details as [term, value] rows; a value the report does not have is left out. */
+export function reportFacts(report) {
+    const r = report || {};
+    const when = formatManila(r.when || r.createdAt || r.createdAtUnix || 0);
+    const scan = r.lastScan && typeof r.lastScan === "object" ? r.lastScan : null;
+    const scanText = scan ? [[scan.product, scan.brand].filter(Boolean).join(" · ") || "(no name)", scan.result ? "result: " + scan.result : ""].filter(Boolean).join(", ") : "";
+    return [
+        ["From", String(r.userName || "").trim() || (r.uid ? "Account " + String(r.uid).slice(0, 8) : "")],
+        ["Received", when],
+        ["App version", String(r.appVersion || "")],
+        ["Device", String(r.device || "")],
+        ["Last scan", scanText]
+    ].filter(([, value]) => value);
+}
+
+/** report: { id, uid, userName, category, message, and when it has them: when/createdAtUnix, appVersion, device, lastScan }.
+ *  onSent(report) runs after a successful send. */
 export function openReplyDrawer(report, { onSent } = {}) {
     if (open) return;
     const opener = document.activeElement;
@@ -36,6 +53,13 @@ export function openReplyDrawer(report, { onSent } = {}) {
 
     const quote = node("div", "reply-quote");
     quote.append(node("span", "chip", report.category || "Report"), node("p", "", report.message || ""));
+    // 4 Dec 2026: the whole report, not only its text: who sent it, when, and from which app and phone
+    const facts = reportFacts(report);
+    if (facts.length) {
+        const list = node("dl", "reply-meta");
+        facts.forEach(([term, value]) => list.append(node("dt", "", term), node("dd", "", value)));
+        quote.append(list);
+    }
 
     const form = node("form", "reply-form");
     form.noValidate = true;

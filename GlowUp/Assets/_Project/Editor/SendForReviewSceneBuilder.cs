@@ -69,10 +69,12 @@ namespace GlowUp.EditorTools
             A.At(scan.transform, A.MR, Vector2.zero, new Vector2(230, FieldH));
             ((RectTransform)scan.transform).pivot = new Vector2(1f, 0.5f);
 
-            Heading(content, "NameHeading", "Brand and product name");
-            TMP_InputField brand = Input(content, "BrandInput", "Brand");
+            // 4 Dec 2026 (owner): one heading over two boxes did not say which box is which. Each box has its own label now.
+            Heading(content, "BrandHeading", "Brand Name");
+            TMP_InputField brand = Input(content, "BrandInput", "e.g. BLK Cosmetics");
             brand.characterLimit = 60; A.Size(brand, -1, FieldH);
-            TMP_InputField productName = Input(content, "ProductNameInput", "Product name");
+            Heading(content, "ProductNameHeading", "Product Name");
+            TMP_InputField productName = Input(content, "ProductNameInput", "e.g. Cover Matte Foundation");
             productName.characterLimit = 100; A.Size(productName, -1, FieldH);
 
             Heading(content, "LabelHeading", "Label text");
@@ -132,13 +134,35 @@ namespace GlowUp.EditorTools
             var display = displayObject.GetComponent<RawImage>();
             display.color = new Color(0, 0, 0, 0); display.raycastTarget = false;
             GameObject frame = A.Node(viewport.transform, "ScanFrame", typeof(Image));
-            A.Fill(frame.transform, 56, 196, 56, 140);
+            // the top of the frame sits under the two camera buttons (24 + 92 + 56 + 92 + 26), so they never cover what is read
+            A.Fill(frame.transform, 56, 196, 56, FrameTop);
             var frameImage = frame.GetComponent<Image>(); frameImage.sprite = IconFactory.ScanFrame; frameImage.type = Image.Type.Sliced; frameImage.preserveAspect = false;
             frameImage.color = Color.white; frameImage.raycastTarget = false;
             Image hintBack = A.RawPanel(viewport.transform, "HintBackdrop", new Color(0, 0, 0, 0.5f), 60f);
             A.BottomStrip(hintBack.transform, 46, 104, 56, 56); hintBack.raycastTarget = false;
             TextMeshProUGUI hint = A.RawLabel(hintBack.transform, "HintText", "Hold the barcode inside the frame", 30, Color.white, FontRole.Label, TextAlignmentOptions.Center, true);
             A.Fill(hint.transform, 34, 6, 34, 6);
+            // ---- camera controls (4 Dec 2026, owner): a column on the upper right of the picture. They change the real camera:
+            // auto focus (ScanFocusAssistant: on = the camera focuses by itself, off = it holds the focus) and auto brightness
+            // (CameraExposureControl: the camera's exposure lock). A tap on the picture focuses there (the ring shows where) and,
+            // with auto brightness on, measures the light there too. A button is hidden when the camera cannot do it.
+            Image focusRing = A.RawIcon(viewport.transform, "FocusRing", IconFactory.RingThin, 170, new Color(1f, 0.86f, 0.5f, 1f));
+            focusRing.raycastTarget = false;
+            A.At(focusRing.transform, A.MC, Vector2.zero, new Vector2(170, 170));
+            focusRing.gameObject.SetActive(false);
+
+            GameObject focusHelper = A.Node(viewport.transform, "FocusAssistant", typeof(ScanFocusAssistant));
+            A.Fill(focusHelper.transform);
+            Button focusButton = SmartScanSceneBuilder.CameraButton(focusHelper.transform, "AutoFocusButton", IconFactory.FocusAuto, out Image focusIcon);
+            A.At(focusButton.transform, A.TR, new Vector2(-24, -24), new Vector2(92, 92));
+            CanvasGroup focusNote = ControlNote(focusHelper.transform, "FocusNote", 34, out TextMeshProUGUI focusNoteText);
+
+            GameObject lightHelper = A.Node(viewport.transform, "ExposureControl", typeof(CameraExposureControl));
+            A.Fill(lightHelper.transform);
+            Button lightButton = SmartScanSceneBuilder.CameraButton(lightHelper.transform, "AutoBrightnessButton", IconFactory.Exposure, out Image lightIcon);
+            A.At(lightButton.transform, A.TR, new Vector2(-24, -24 - ControlStep), new Vector2(92, 92));
+            CanvasGroup lightNote = ControlNote(lightHelper.transform, "BrightnessNote", 34 + ControlStep, out TextMeshProUGUI lightNoteText);
+
             Button shutter = A.PillButton(cam.transform, "TakePhotoButton", "Take photo", 36, ThemeRole.ButtonFill, ThemeRole.ButtonText, IconFactory.CameraIcon);
             A.BottomStrip(shutter.transform, 150, 120, 0, 0);
             Button camCancel = A.PillButton(cam.transform, "CancelButton", "Cancel", 34, ThemeRole.SurfaceAlt, ThemeRole.MainText);
@@ -151,6 +175,28 @@ namespace GlowUp.EditorTools
             var camera = SceneBuilderCore.Ensure<CameraFeedController>(c.gameObject);
             A.Set(camera, "display", display); A.Set(camera, "viewport", viewport.rectTransform); A.Set(camera, "mirrorRoot", mirror.transform);
             A.Set(camera, "useFrontCamera", false);
+            A.Set(camera, "focusRing", focusRing.rectTransform);
+            A.Set(camera, "tapToFocus", true); A.Set(camera, "tapLocksFocus", false);
+
+            var focusAssistant = focusHelper.GetComponent<ScanFocusAssistant>();
+            A.Set(focusAssistant, "cameraFeed", camera);
+            A.Set(focusAssistant, "lockButton", focusButton); A.Set(focusAssistant, "lockIcon", focusIcon);
+            // here the button reads "auto focus": bright when the camera focuses by itself, dim when the focus is held
+            A.Set(focusAssistant, "lockedSprite", IconFactory.FocusHeld); A.Set(focusAssistant, "freeSprite", IconFactory.FocusAuto);
+            A.Set(focusAssistant, "iconAlphaWhenFree", 1f);
+            A.Set(focusAssistant, "lockBackground", focusButton.targetGraphic);
+            A.Set(focusAssistant, "backgroundWhenLocked", new Color(0f, 0f, 0f, 0.5f));
+            A.Set(focusAssistant, "backgroundWhenFree", (Color)new Color32(226, 184, 96, 235));
+            A.Set(focusAssistant, "lockByItself", false);
+            A.Set(focusAssistant, "note", focusNote); A.Set(focusAssistant, "noteText", focusNoteText);
+            A.Set(focusAssistant, "lockedNote", "Auto focus off: the focus is held. Tap the picture to move it.");
+            A.Set(focusAssistant, "lockedByItselfNote", "Auto focus off: the focus is held");
+            A.Set(focusAssistant, "releasedNote", "Auto focus on");
+
+            var exposure = lightHelper.GetComponent<CameraExposureControl>();
+            A.Set(exposure, "cameraFeed", camera);
+            A.Set(exposure, "button", lightButton); A.Set(exposure, "icon", lightIcon); A.Set(exposure, "background", lightButton.targetGraphic);
+            A.Set(exposure, "note", lightNote); A.Set(exposure, "noteText", lightNoteText);
 
             A.Set(c, "backButton", s.back); A.Set(c, "formPanel", form); A.Set(c, "formScroll", scroll);
             A.Set(c, "barcodeInput", barcode); A.Set(c, "brandInput", brand); A.Set(c, "nameInput", productName);
@@ -166,6 +212,24 @@ namespace GlowUp.EditorTools
             A.Set(c, "confirmDialog", confirm);
             A.Finish(s);
             Debug.Log("[GlowUp] SendForReviewScene built. Form, camera panel, Sent panel and the discard dialog are scene objects; words are on SendForReviewController.");
+        }
+
+        const float ControlStep = 148;          // 92 button + 56 gap, as on the AI Smart Scan camera
+        const float FrameTop = 24 + 92 + 56 + 92 + 26;
+
+        /// <summary>The short line left of a camera button that says what the button did (hidden until then).</summary>
+        static CanvasGroup ControlNote(Transform parent, string name, float fromTop, out TextMeshProUGUI text)
+        {
+            Image back = A.RawPanel(parent, name, new Color(0, 0, 0, 0.72f), 40f);
+            back.raycastTarget = false;
+            A.At(back.transform, A.TR, new Vector2(-140, -fromTop), new Vector2(560, 72));
+            text = A.RawLabel(back.transform, "NoteText", "", 26, Color.white, FontRole.Label, TextAlignmentOptions.Center, true);
+            A.Fill(text.transform, 22, 6, 22, 6);
+            A.ShrinkWrapped(text, 18);
+            CanvasGroup group = SceneBuilderCore.Ensure<CanvasGroup>(back.gameObject);
+            group.blocksRaycasts = false; group.interactable = false;
+            back.gameObject.SetActive(false);
+            return group;
         }
 
         static void Heading(Transform parent, string name, string text)

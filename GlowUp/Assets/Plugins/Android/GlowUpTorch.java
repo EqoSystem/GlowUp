@@ -6,6 +6,8 @@ import android.hardware.camera2.CameraCaptureSession;
 import android.hardware.camera2.CameraCharacteristics;
 import android.hardware.camera2.CameraManager;
 import android.hardware.camera2.CaptureRequest;
+import android.hardware.camera2.params.MeteringRectangle;
+import android.graphics.Rect;
 import android.os.Handler;
 
 import java.lang.reflect.Field;
@@ -23,7 +25,7 @@ import java.lang.reflect.Field;
  * between Unity versions). If Unity ever keeps its camera differently, set() answers with the reason and the app
  * tells the user, exactly as before this class existed.
  *
- * Used by Assets/_Project/Scripts/Common/Flashlight.cs.
+ * Used by Assets/_Project/Scripts/Common/Flashlight.cs, and (exposure) by Assets/_Project/Scripts/Scan/CameraExposureControl.cs.
  */
 public final class GlowUpTorch {
 
@@ -58,6 +60,99 @@ public final class GlowUpTorch {
      * reason it could not be done.
      */
     public static String set(Activity activity, final boolean on) {
+        return change(activity, new Change() {
+            @Override
+            public String check(CameraCharacteristics about) {
+                // does THIS camera have a light? (the selfie camera usually has none)
+                Boolean flash = about.get(CameraCharacteristics.FLASH_INFO_AVAILABLE);
+                return flash != null && !flash ? "This camera has no flashlight." : "";
+            }
+            @Override
+            public void apply(CaptureRequest.Builder builder, CameraCharacteristics about) {
+                builder.set(CaptureRequest.FLASH_MODE, on ? CaptureRequest.FLASH_MODE_TORCH : CaptureRequest.FLASH_MODE_OFF);
+            }
+        });
+    }
+
+    // ---------------------------------------------------------------------------------------------
+    // Exposure ("auto brightness" of the camera picture), 4 Dec 2026, Send for Review camera.
+    // Unity keeps the camera's automatic exposure on and offers no way to hold it or to say where to measure the light.
+    // The same open request is changed here: AE lock holds the brightness the camera has now; AE regions make the
+    // camera measure the light on the spot the user tapped. Used by Assets/_Project/Scripts/Scan/CameraExposureControl.cs.
+    // ---------------------------------------------------------------------------------------------
+
+    /** "" when the open camera can hold its exposure (auto brightness off); otherwise the reason it cannot. */
+    public static String exposureSupport(Activity activity) {
+        return change(activity, new Change() {
+            @Override
+            public String check(CameraCharacteristics about) {
+                Boolean lockable = about.get(CameraCharacteristics.CONTROL_AE_LOCK_AVAILABLE);
+                return lockable != null && lockable ? "" : "This camera cannot hold its brightness.";
+            }
+            @Override
+            public void apply(CaptureRequest.Builder builder, CameraCharacteristics about) { }
+        }, false);
+    }
+
+    /** auto = the camera sets the brightness by itself (the usual); false = it holds the brightness it has now. */
+    public static String setAutoExposure(Activity activity, final boolean auto) {
+        return change(activity, new Change() {
+            @Override
+            public String check(CameraCharacteristics about) {
+                Boolean lockable = about.get(CameraCharacteristics.CONTROL_AE_LOCK_AVAILABLE);
+                return auto || (lockable != null && lockable) ? "" : "This camera cannot hold its brightness.";
+            }
+            @Override
+            public void apply(CaptureRequest.Builder builder, CameraCharacteristics about) {
+                builder.set(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_ON);
+                builder.set(CaptureRequest.CONTROL_AE_LOCK, !auto);
+            }
+        });
+    }
+
+    /**
+     * Measures the light on one spot: x across, y UP, both 0 to 1, in the camera's own picture (the point Unity's
+     * WebCamTexture.autoFocusPoint takes). The camera's sensor counts from the top left, so y is turned round.
+     */
+    public static String meterAt(Activity activity, final float x, final float y) {
+        return change(activity, new Change() {
+            @Override
+            public String check(CameraCharacteristics about) {
+                Integer regions = about.get(CameraCharacteristics.CONTROL_MAX_REGIONS_AE);
+                return regions != null && regions > 0 ? "" : "This camera measures the light on the whole picture only.";
+            }
+            @Override
+            public void apply(CaptureRequest.Builder builder, CameraCharacteristics about) {
+                Rect sensor = about != null ? about.get(CameraCharacteristics.SENSOR_INFO_ACTIVE_ARRAY_SIZE) : null;
+                if (sensor == null) return;
+                int w = sensor.width(), h = sensor.height();
+                int half = Math.max(16, Math.min(w, h) / 10);
+                int cx = sensor.left + Math.round(clamp01(x) * w), cy = sensor.top + Math.round((1f - clamp01(y)) * h);
+                int left = Math.max(sensor.left, cx - half), top = Math.max(sensor.top, cy - half);
+                int right = Math.min(sensor.right - 1, cx + half), bottom = Math.min(sensor.bottom - 1, cy + half);
+                builder.set(CaptureRequest.CONTROL_AE_REGIONS, new MeteringRectangle[] {
+                    new MeteringRectangle(left, top, Math.max(1, right - left), Math.max(1, bottom - top), MeteringRectangle.METERING_WEIGHT_MAX - 1)
+                });
+            }
+        });
+    }
+
+    private static float clamp01(float v) { return v < 0f ? 0f : (v > 1f ? 1f : v); }
+
+    // ---------------------------------------------------------------------------------------------
+    // One change of the running camera request
+    // ---------------------------------------------------------------------------------------------
+    private interface Change {
+        /** "" when this camera can take the change, otherwise why not (then nothing is changed). */
+        String check(CameraCharacteristics about);
+        /** `about` is null when the phone did not describe the camera. */
+        void apply(CaptureRequest.Builder builder, CameraCharacteristics about);
+    }
+
+    private static String change(Activity activity, final Change what) { return change(activity, what, true); }
+
+    /** Adds `what` to the request Unity's open camera repeats. Returns "" when the camera took it, otherwise why not. */
+    private static String change(Activity activity, final Change what, boolean send) {
         try {
             Object holder = sessionHolder(activity);
             if (holder == null) return "The camera is not running.";
@@ -67,19 +162,24 @@ public final class GlowUpTorch {
             final Handler handler = (Handler) valueOfType(holder, Handler.class);
             if (builder == null || session == null) return "The camera is not running.";
 
-            // does THIS camera have a light? (the selfie camera usually has none)
+            CameraCharacteristics found = null;
             try {
                 CameraManager manager = (CameraManager) activity.getSystemService(Context.CAMERA_SERVICE);
-                Boolean flash = manager.getCameraCharacteristics(session.getDevice().getId()).get(CameraCharacteristics.FLASH_INFO_AVAILABLE);
-                if (flash != null && !flash) return "This camera has no flashlight.";
+                found = manager.getCameraCharacteristics(session.getDevice().getId());
             } catch (Throwable ignored) { }
+            final CameraCharacteristics about = found;
+            if (about != null) {
+                String refused = what.check(about);
+                if (refused != null && refused.length() > 0) return refused;
+            }
+            if (!send) return about != null ? "" : "The camera did not say what it can do.";
 
             final String[] problem = { "" };
-            Runnable change = new Runnable() {
+            final Runnable run = new Runnable() {
                 @Override
                 public void run() {
                     try {
-                        builder.set(CaptureRequest.FLASH_MODE, on ? CaptureRequest.FLASH_MODE_TORCH : CaptureRequest.FLASH_MODE_OFF);
+                        what.apply(builder, about);
                         session.setRepeatingRequest(builder.build(), callback, handler);
                     } catch (Throwable t) {
                         problem[0] = String.valueOf(t.getMessage() != null ? t.getMessage() : t);
@@ -94,7 +194,7 @@ public final class GlowUpTorch {
                     handler.post(new Runnable() {
                         @Override
                         public void run() {
-                            change.run();
+                            run.run();
                             synchronized (done) { finished[0] = true; done.notifyAll(); }
                         }
                     });
@@ -103,7 +203,7 @@ public final class GlowUpTorch {
                 }
                 if (!finished[0]) return "The camera did not answer.";
             } else {
-                change.run();
+                run.run();
             }
             return problem[0];
         } catch (Throwable t) {

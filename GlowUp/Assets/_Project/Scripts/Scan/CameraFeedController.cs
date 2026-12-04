@@ -345,9 +345,15 @@ namespace GlowUp.Scan
                 focusRing.anchoredPosition = local - area.center;
                 ringT = 0f;
             }
-            if (tapLocksFocus) LockFocus(ToCameraPoint(seen), true);
-            else Refocus(ToCameraPoint(seen));
+            Vector2 point = ToCameraPoint(seen);
+            if (tapLocksFocus) LockFocus(point, true);
+            else Refocus(point);
+            FocusTapped?.Invoke(point);
         }
+
+        /// <summary>The picture was tapped to focus: the spot in the camera's own picture (0 to 1 across and up). The exposure
+        /// control (CameraExposureControl) meters the light on the same spot.</summary>
+        public event Action<Vector2> FocusTapped;
 
         /// <summary>A spot of the picture as the user sees it -> the same spot in the camera's own picture (which may lie on its side or be mirrored).</summary>
         Vector2 ToCameraPoint(Vector2 seen)

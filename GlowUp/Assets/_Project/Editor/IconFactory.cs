@@ -191,6 +191,18 @@ namespace GlowUp.EditorTools
         /// <summary>A lightning bolt (the flashlight button).</summary>
         public static Sprite Bolt => Get("icon_bolt", (x, y) =>
             Stroke(x, y, 0.09f, new[] { 0.22f, 0.86f, -0.42f, -0.06f, 0.06f, -0.06f, -0.22f, -0.86f, 0.42f, 0.1f, -0.04f, 0.1f, 0.22f, 0.86f }));
+        /// <summary>Four focus corners and a dot: the camera focuses by itself (auto focus on). 4 Dec 2026, Send for Review camera.</summary>
+        public static Sprite FocusAuto => Get("icon_focus_auto", (x, y) => FocusCorners(x, y) || Disc(x, y, 0.2f));
+        /// <summary>Four focus corners and a ring: the focus is held where it is (auto focus off).</summary>
+        public static Sprite FocusHeld => Get("icon_focus_held", (x, y) => FocusCorners(x, y) || Ring(x, y, 0.24f, 0.07f));
+        static bool FocusCorners(float x, float y)
+        {
+            float ax = Mathf.Abs(x), ay = Mathf.Abs(y);
+            return (Mathf.Abs(ay - 0.8f) < 0.08f && ax > 0.42f && ax < 0.88f) || (Mathf.Abs(ax - 0.8f) < 0.08f && ay > 0.42f && ay < 0.88f);
+        }
+        /// <summary>A sun whose middle is half filled: the camera's own brightness (exposure). Not the screen brightness (Sun).</summary>
+        public static Sprite Exposure => Get("icon_exposure", (x, y) =>
+            Ring(x, y, 0.4f, 0.07f) || (Disc(x, y, 0.4f) && x < 0f) || Rays(x, y, 0.6f, 0.88f, 0.07f));
         /// <summary>A closed padlock (the focus of the scan camera is locked).</summary>
         public static Sprite LockClosed => Get("icon_lock_closed", (x, y) => Padlock(x, y, false));
         /// <summary>An open padlock (the scan camera focuses by itself).</summary>

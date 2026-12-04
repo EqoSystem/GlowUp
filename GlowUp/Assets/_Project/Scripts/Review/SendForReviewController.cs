@@ -81,13 +81,14 @@ namespace GlowUp.Review
 
         [Header("Words")]
         [SerializeField] private string msgNeedOne = "Enter a barcode or a product name first.";
+        [SerializeField] private string msgNeedName = "Add the Product Name too (or a barcode). The Brand Name alone is not enough to find the product.";
         [SerializeField] private string msgBadBarcode = "A barcode has 6 to 14 digits. Correct it, or leave it empty and give the product name.";
         [SerializeField] private string msgSignIn = "Sign in first: reports come from a GlowUp account.";
         [SerializeField] private string msgReading = "Reading the text on this phone...";
         [SerializeField] private string msgReadDone = "Read on this phone. Check and correct it. The photo is not sent.";
         [SerializeField] private string msgNothingRead = "No text was found in that photo. Hold the label flat, in good light, and try again, or type it.";
         [SerializeField] private string msgBarcodeHint = "Hold the barcode inside the frame";
-        [SerializeField] private string msgPhotoHint = "Fill the frame with the ingredient list, then tap the button";
+        [SerializeField] private string msgPhotoHint = "Fill the frame with the ingredient list. Tap the picture to focus, then Take photo";
         [SerializeField] private string msgBarcodeRead = "Barcode read. Check the digits.";
         [SerializeField] private string msgSending = "Sending...";
         [SerializeField] private string msgStillSending = "Still sending. Retry checks again; the report is never sent twice.";
@@ -323,7 +324,7 @@ namespace GlowUp.Review
             if (sending) return;
             string barcode = Digits(T(barcodeInput)), brand = Limit(T(brandInput), 60), name = Limit(T(nameInput), 100);
             string ingredients = Limit(T(ingredientInput), ingredientLimit), note = Limit(T(noteInput), noteLimit);
-            if (barcode.Length == 0 && name.Length == 0) { Say(msgNeedOne); return; }
+            if (barcode.Length == 0 && name.Length == 0) { Say(brand.Length > 0 ? msgNeedName : msgNeedOne); return; }
             if (barcode.Length > 0 && MlKitBarcodeReader.Key(barcode).Length == 0) { Say(msgBadBarcode); return; }
 
             FirebaseUser user = null;

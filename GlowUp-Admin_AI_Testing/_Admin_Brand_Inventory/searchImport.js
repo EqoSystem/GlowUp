@@ -678,7 +678,7 @@ export function mountSearchImport(deps) {
         frame.body.append(body);
         frame.foot.append(actions);
         closeBtn.addEventListener("click", closeReportModal);
-        reply.addEventListener("click", () => { frame.close(); openReplyDrawer({ id: r.id, uid: r.uid, category: NEW_PRODUCT, message: r.message, userName: r.userName }, { onSent: () => paintQueue() }); });
+        reply.addEventListener("click", () => { frame.close(); openReplyDrawer({ id: r.id, uid: r.uid, category: NEW_PRODUCT, message: r.message, userName: r.userName, createdAtUnix: r.createdAtUnix }, { onSent: () => paintQueue() }); });
         importBtn.addEventListener("click", () => {
             frame.close();
             fallback = { brand: r.brand, name: r.productName, barcode: r.barcode, ingredientText: r.ingredientText };
@@ -690,11 +690,23 @@ export function mountSearchImport(deps) {
     }
 
     // after "Search and import this" saved the product: the report is done
+    // 4 Dec 2026: the user who sent the report hears about it in the app's Notifications (live, InboxService), in the same
+    // batch that closes the report: never one without the other. The note is a "reply" (the only kind the rules let admins write).
     async function markReportImported(r) {
+        const name = [r.brand, r.productName].map((x) => String(x || "").trim()).filter(Boolean).join(" ") || (r.barcode ? "barcode " + r.barcode : "the product");
         try {
-            await updateDoc(doc(db, "supportReports", r.id), { status: "handled", handledAt: serverTimestamp() });
+            const batch = writeBatch(db);
+            batch.update(doc(db, "supportReports", r.id), { status: "handled", handledAt: serverTimestamp() });
+            if (r.uid) {
+                batch.set(doc(collection(db, "users", r.uid, "notifications")), {
+                    kind: "reply", title: "Your product was added to GlowUp",
+                    body: `Thank you for sending ${name.slice(0, 200)}. We added it to GlowUp from your report. It waits for a final check by the GlowUp team.`,
+                    reportId: r.id, read: false, createdAt: serverTimestamp(), createdBy: auth.currentUser ? auth.currentUser.uid : ""
+                });
+            }
+            await batch.commit();
             reports = reports.filter((x) => x.id !== r.id);
-            notify("The report was imported and closed. Reply to the user from the bell if you like.", "ok");
+            notify(r.uid ? "The report was imported and closed. The user was told in the app." : "The report was imported and closed.", "ok");
         } catch (error) { notify("The report was not closed. " + describeError(error), "error"); }
     }
 

@@ -2474,6 +2474,9 @@ td .chip { flex-shrink: 1; overflow-wrap: anywhere; }
 .reply-quote { padding: calc(12 * var(--u)); border-radius: var(--radius-sm); background: var(--surface-2); border: 1px solid var(--border); font-size: var(--fs-sm); color: var(--text-2); }
 .reply-quote .chip { margin: 0 0 calc(6 * var(--u)); }
 .reply-quote p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; max-height: calc(220 * var(--u)); overflow-y: auto; }
+.reply-meta { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: calc(4 * var(--u)) calc(12 * var(--u)); margin: calc(10 * var(--u)) 0 0; padding-top: calc(10 * var(--u)); border-top: 1px solid var(--border); }
+.reply-meta dt { font-weight: 600; color: var(--text-2); }
+.reply-meta dd { margin: 0; color: var(--text); overflow-wrap: anywhere; }
 .reply-form { display: flex; flex-direction: column; gap: calc(10 * var(--u)); }
 .reply-form textarea { width: 100%; resize: vertical; min-height: calc(130 * var(--u)); }
 .reply-form .modal-actions { margin-top: 0; }

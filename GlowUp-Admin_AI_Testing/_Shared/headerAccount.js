@@ -53,7 +53,8 @@ function startReports() {
     stopReports = onSnapshot(fb.query(fb.collection(db, "supportReports"), fb.where("status", "==", "new")), (snapshot) => {
         reports = snapshot.docs.map((d) => {
             const data = d.data();
-            return { id: d.id, category: String(data.category || "Other"), message: String(data.message || ""), uid: String(data.uid || ""), userName: String(data.userName || "").trim(), read: data.read === true, when: data.createdAt || data.createdAtUnix || 0 };
+            return { id: d.id, category: String(data.category || "Other"), message: String(data.message || ""), uid: String(data.uid || ""), userName: String(data.userName || "").trim(), read: data.read === true, when: data.createdAt || data.createdAtUnix || 0,
+                appVersion: String(data.appVersion || ""), device: String(data.device || ""), lastScan: data.lastScan && typeof data.lastScan === "object" ? data.lastScan : null };
         }).sort((a, b) => whenMs(b) - whenMs(a));
         problem = null;
         emit();
@@ -215,7 +216,7 @@ function paintNotifications(panel) {
                     if (!r.read) markRead([r.id]);
                     // a "New product" report opens in the inventory's Review queue (one place for every review)
                     if (r.category === "New product") { window.location.href = new URL("../_Admin_Brand_Inventory/adminBrandInventory.html#report=" + encodeURIComponent(r.id), import.meta.url).href; return; }
-                    openReplyDrawer({ id: r.id, uid: r.uid, userName: r.userName, category: r.category, message: r.message });
+                    openReplyDrawer({ id: r.id, uid: r.uid, userName: r.userName, category: r.category, message: r.message, when: r.when, appVersion: r.appVersion, device: r.device, lastScan: r.lastScan });
                 });
                 group.append(item);
             });
