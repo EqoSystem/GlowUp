@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GlowUp: owner PDF fixes, 4 Dec 2026 (second)</title>
+<style>
+:root{--bg:#121014;--panel:#1b181e;--line:#332d38;--ink:#ece7ef;--mute:#a59cab;--pink:#e07a9c;--pass:#4fc48a;--need:#f0b45a}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.6 system-ui,"Segoe UI",Roboto,sans-serif}
+.wrap{max-width:900px;margin:0 auto;padding:24px 16px 60px}
+@keyframes rise{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}.rise{animation:rise .45s ease-out both}
+.eyebrow{color:var(--pink);font-size:12px;letter-spacing:.12em;text-transform:uppercase;font-weight:700}
+h1{font-size:24px;margin:6px 0 16px}h2{font-size:18px;margin:28px 0 8px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.st{padding:2px 10px;border-radius:999px;font-size:11px;font-weight:700;border:1px solid var(--pass);color:var(--pass);white-space:nowrap}
+.st.need{border-color:var(--need);color:var(--need)}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.tile{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px 14px}
+.tile b{display:block;font-size:20px}.tile span{color:var(--mute);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px 16px;margin:10px 0}
+.card p{margin:6px 0}.mute{color:var(--mute)}code{background:#231f27;padding:1px 6px;border-radius:6px;font-size:13px;overflow-wrap:anywhere}
+ul{margin:6px 0;padding-left:20px}li{margin:3px 0}
+</style></head><body><div class="wrap rise">
+<div class="eyebrow">GlowUp · owner PDF · 4 Dec 2026</div>
+<h1>AR fade, URL ingredients, Open Beauty Facts pop-up</h1>
+<div class="tiles">
+<div class="tile"><b>3 of 3</b><span>Tasks fixed</span></div>
+<div class="tile"><b>v1.3.6</b><span>App released (code 122)</span></div>
+<div class="tile"><b>39 / 39</b><span>Lumi-Matte ingredients</span></div>
+<div class="tile"><b>Live</b><span>glowupapp.xyz updated</span></div>
+</div>
+
+<h2>1. AR Try-On: face tint faded <span class="st">FIXED · PHONE-TESTED</span></h2>
+<div class="card">
+<p><b>Root cause.</b> The make-up never lost opacity (the phone log showed opacity 1.00 the whole time). The face tint is drawn as <i>shade ÷ skin under it</i>. In the full quality mode the app slid that "skin under it" from an assumed tone to the real skin over about a second, so a light tint faded to almost invisible. On the Realme this started ~20 s in, when the app switched to full mode.</p>
+<p><b>Proof.</b> Settings test: AR quality Light = no fade, High = fade.</p>
+<p><b>Fix.</b> The skin is measured once, as soon as the face is seen, and used at once; it is kept through a short face loss and a quality-mode switch.</p>
+<p class="mute">Files: <code>ArLightAdapter.cs</code>, <code>ArFaceMakeup.cs</code>, <code>ArFaceTrackingController.cs</code> (+ log lines in <code>ArAdaptiveQuality.cs</code>, <code>ArGuidedFace.cs</code>, <code>ArTryOnFlowController.cs</code>).</p>
+<p><b>Tested</b> on the Realme (release build): face tint, concealer, lips, head turns, cover/uncover, shade and slider changes. <b>Not tested:</b> the owner's own phone. Please ask them to retest with v1.3.6.</p>
+</div>
+
+<h2>2. Product link fills the full ingredient list <span class="st">FIXED · LIVE</span></h2>
+<div class="card">
+<p><b>Root cause.</b> The Maybelline page has two product records; the reader used only the first, which has no ingredients. Its backup needed "Ingredients:" with a colon, but the page hides the list in an accordion labelled only in its code.</p>
+<p><b>Fix.</b> All product records are read; accordions, tabs and pop-ups titled "Ingredients" are read when they hold exactly one list; sales sentences are rejected. "May contain" colours keep their own group in the box. No list: <i>"No ingredient list found. Please provide the ingredient list manually."</i> Nothing is made up.</p>
+<ul>
+<li>Maybelline US Lumi-Matte: 39 names (32 + 7 May contain), printed order, 0 duplicates</li>
+<li>L'Oréal Paris US: 28 · Maybelline PH: 38 · Rare Beauty: none (one list per shade, not guessed)</li>
+<li>Green/red matching runs by itself as before; the list stays editable</li>
+</ul>
+<p class="mute">Files: <code>api/_brandCrawl.js</code>, <code>api/official-page.js</code>, <code>_Shared/ingredientPaste.js</code>, <code>productQuickFill.js</code>, <code>adminBrandInventory.js</code>.</p>
+</div>
+
+<h2>3. "Fill from Open Beauty Facts?" pop-up <span class="st">FIXED · LIVE</span></h2>
+<div class="card">
+<p><b>Root cause.</b> One CSS rule let every cell break anywhere, so "Product name" shrank to one letter per line.</p>
+<p><b>Fix.</b> Field names and headings stay on one line, only the value columns wrap, the pop-up is wider on big screens, and the table scrolls sideways inside the pop-up on small ones. Same colours and corners.</p>
+<p class="mute">Files: <code>_Shared/adminCommon.css</code>, <code>productQuickFill.js</code>. New test at 6 screen sizes incl. 200% zoom: 78/78 pass (63/78 before).</p>
+</div>
+
+<h2>Still open <span class="st need">YOUR CALL</span></h2>
+<div class="card"><ul>
+<li>Pages with one ingredient list per shade (Rare Beauty): pick the selected shade's list? Extra work, not in the PDF.</li>
+<li>Older test failures unchanged (quickFill 4, productSources 1): they fail the same way without these changes.</li>
+</ul></div>
+<p class="mute">Prepared by Christian Joshua Alamares. Commits d4dd149, cf502f1, b58a6ce on main.</p>
+</div></body></html>
