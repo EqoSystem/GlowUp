@@ -29,10 +29,10 @@
 </head>
 <body><main>
 <h1>PDF fixes report</h1>
-<p class="sub">GlowUp · 4 Dec 2026 · prepared by Christian Joshua Alamares with Claude Code · commits 08d75cc, a790720</p>
+<p class="sub">GlowUp · 4 Dec 2026 · prepared by Christian Joshua Alamares with Claude Code · commits 08d75cc, a790720, e1bd119</p>
 
 <div class="tiles">
-  <div class="tile"><b>2</b><span>commits (not pushed)</span></div>
+  <div class="tile"><b>5</b><span>commits (not pushed)</span></div>
   <div class="tile"><b>515</b><span>Unity tests, 4 old fails</span></div>
   <div class="tile"><b>50/51</b><span>web unit files pass</span></div>
   <div class="tile"><b>0</b><span>tests made worse</span></div>
@@ -47,7 +47,19 @@
 </div>
 
 <h2>1. AR Try-On</h2>
-<p><span class="st BLOCKED">BLOCKED</span> No phone was connected this session, so I do <b>not</b> claim it is fixed.</p>
+<p><span class="st FIXED">FIXED AND VERIFIED</span> on the Realme RMX5000 (Android 16, ARCore), afternoon of 4 Dec, test build with the fixes (commit e1bd119).</p>
+<div class="card">
+<b>Actual root cause (found with the phone log):</b>
+<ul>
+  <li><b>A crash that switched AR off.</b> AR's crash guard saved a setting (PlayerPrefs) inside Unity's pause/resume message. On the phone that crashed the app (SIGSEGV in <code>PlayerPrefs::Set</code> from <code>OnApplicationPause</code>), for example after pressing Home during AR. The guard then blamed live tracking and switched it off for that app version. Only the backup face finder was left, and it kept failing ("face finding stopped responding"), so <b>no makeup was shown at all</b>.</li>
+  <li><b>ARCore stuck within one app run.</b> Sometimes, on opening AR Try-On, ARCore opened the camera but sent no picture. The retry used the same stuck session, so every later visit failed until the app was closed.</li>
+</ul>
+<b>Fixes</b> (only <code>ArFaceTrackingController.cs</code>): the guard writes on the next normal frame, never inside pause/resume, and coming back does not re-mark "starting". A stuck start now restarts ARCore (<code>LoaderUtility.Deinitialize/Initialize</code>) before its retry.<br>
+<b>Phone results after the fix:</b> Home → resume: no crash. 3× back-and-reopen: live every time. ARCore got stuck twice during the test and recovered both times within 1–5 s. Lips (tint, liner) alpha ~0.7, cheeks (2 blushes) 0.53, eyes (mascara) 0.60, face tint 0.34. Shade switching is immediate. Strength 0.8 → 1.0 raised the alpha from 0.53 to 0.66. Turning the head fades and restores the colour.<br>
+<b>Not tested:</b> an eyebrow product; AI Smart Scan → Try On (no make-up product at hand).<br>
+<b>Remaining (polish, not fixed):</b> face tints are faint by design (opacity cap 0.45), and the face tint ends in a hard straight line on the forehead.
+</div>
+<p>The rest of this section is the investigation from before the phone was connected; hypothesis 1 below turned out to be <b>wrong</b> (the face sat correctly in view).</p>
 <h3>What reading the code showed</h3>
 <ul>
   <li>The path from a shade tap to the face is wired correctly: shaders are in the build, masks exist, every layer has its material, and the shade hex is parsed and pushed each frame.</li>
@@ -100,7 +112,7 @@ adb logcat -c &amp;&amp; adb logcat -s Unity | findstr "AR Try-On"
 <h2>4. Main features: status</h2>
 <table>
   <tr><th>Feature</th><th>Status</th><th>Evidence / note</th></tr>
-  <tr><td>AR Try-On</td><td><span class="st BLOCKED">BLOCKED</span></td><td>No phone. Diagnostics added; see section 1.</td></tr>
+  <tr><td>AR Try-On</td><td><span class="st FIXED">FIXED AND VERIFIED</span></td><td>On the phone; see section 1. Eyebrows and the Smart Scan handoff not tested.</td></tr>
   <tr><td>AI Smart Scan</td><td><span class="st NEEDS">NEEDS TESTING</span></td><td>Camera, flashlight and recognition need the phone. Try On handoff checked in code. 3 old HoldToScan EditMode failures remain (since 29 Nov).</td></tr>
   <tr><td>Brand &amp; Product Inventory</td><td><span class="st NEEDS">NEEDS TESTING</span></td><td>brandFind, siteScan, officialPage, importCheck, captureReview, reviewQueueReceived pass. Older failures: inventoryModals "Quick fill and four sections", quickFill (4), productSources (blocked network in the rig). Same on the code before today. Not fixed: needs your OK.</td></tr>
   <tr><td>Ingredient Curator</td><td><span class="st FIXED">FIXED AND VERIFIED</span></td><td>Sections 2–3. addIngredientFill (37 checks), ingredientSources (66), cosingFill pass.</td></tr>
@@ -118,7 +130,8 @@ adb logcat -c &amp;&amp; adb logcat -s Unity | findstr "AR Try-On"
   <tr><td><code>_Shared/smartAdd.js</code>, <code>_Shared/quickFill.js</code></td><td><code>definitionFromPubchem</code>, <code>casFromPubchem</code>; the look-up returns them</td></tr>
   <tr><td><code>tests/ingredientDefinition.test.mjs</code>, <code>tests/responsive/addIngredientFill.scenario.mjs</code>, <code>ingredientModal.scenario.mjs</code></td><td>New tests; one test updated for the hidden Purpose</td></tr>
   <tr><td><code>docs/SOURCES_REGISTER.md</code></td><td>Row for ChEBI via PubChem</td></tr>
-  <tr><td><code>Scripts/AR/*.cs</code> (4 files)</td><td>Diagnostic log lines only</td></tr>
+  <tr><td><code>Scripts/AR/*.cs</code> (4 files)</td><td>Diagnostic log lines</td></tr>
+  <tr><td><code>Scripts/AR/ArFaceTrackingController.cs</code></td><td>The two AR fixes (crash guard outside pause/resume; ARCore restart on a stuck start)</td></tr>
 </table>
 <p>Database changes: <b>none</b>. Firebase config: unchanged. Unity packages: unchanged. Nothing pushed or deployed.</p>
 
