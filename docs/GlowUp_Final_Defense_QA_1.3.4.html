@@ -1,0 +1,244 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GlowUp 1.3.4: final defense QA</title>
+<style>
+  :root { --bg:#faf7f8; --surface:#fff; --surface-2:#f5eff1; --border:#eadfe3; --text:#2a2226; --text-2:#5d5157; --muted:#8b7f85;
+          --accent:#c94f74; --accent-soft:#fbe9ef; --ok:#2f7d5b; --ok-soft:#e7f4ee; --bad:#b5472f; --bad-soft:#fbeae6; --warn:#a8641a; --warn-soft:#fbf1e4;
+          --radius:14px; --radius-sm:10px; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:15px/1.5 "Segoe UI", system-ui, -apple-system, Roboto, sans-serif; }
+  .page { max-width:900px; margin:0 auto; padding:32px 20px 64px; }
+  @keyframes rise { from { opacity:0; transform:translateY(8px); } to { opacity:1; transform:none; } }
+  .rise { animation:rise .4s ease-out both; }
+  @media (prefers-reduced-motion: reduce) { .rise { animation:none; } }
+  .eyebrow { color:var(--accent); font-weight:700; font-size:12px; letter-spacing:.08em; text-transform:uppercase; }
+  h1 { margin:6px 0 4px; font-size:26px; line-height:1.2; }
+  .byline { color:var(--muted); font-size:14px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .setup { background:var(--surface); border:1px solid var(--border); border-radius:var(--radius); padding:16px 18px; margin:18px 0 0; }
+  .setup h2 { margin:0 0 8px; font-size:16px; }
+  .setup ul { margin:0; padding-left:18px; color:var(--text-2); font-size:14px; } .setup li { margin:3px 0; }
+  .fields { display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); gap:10px; margin-top:12px; }
+  .fields label { display:block; font-size:12px; color:var(--text-2); margin-bottom:4px; white-space:nowrap; }
+  input[type=text], textarea { width:100%; font:inherit; font-size:14px; color:var(--text); background:var(--surface); border:1px solid var(--border); border-radius:var(--radius-sm); padding:8px 10px; }
+  input[type=text]:focus, textarea:focus { outline:2px solid var(--accent); outline-offset:0; border-color:var(--accent); }
+  .tiles { display:grid; grid-template-columns:repeat(4, minmax(0,1fr)); gap:10px; margin:16px 0 0; }
+  .tile { background:var(--surface); border:1px solid var(--border); border-radius:var(--radius-sm); padding:10px 12px; min-width:0; }
+  .tile b { display:block; font-size:22px; line-height:1.2; } .tile span { display:block; color:var(--text-2); font-size:13px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .tile.pass b { color:var(--ok); } .tile.fail b { color:var(--bad); } .tile.skip b { color:var(--warn); }
+  .bar { position:sticky; top:0; z-index:5; background:var(--bg); padding:12px 0 10px; margin-top:8px; }
+  .switch { display:flex; width:100%; background:var(--surface-2); border:1px solid var(--border); border-radius:999px; padding:4px; gap:4px; }
+  .switch button { flex:1 1 0; border:0; background:transparent; color:var(--text-2); font:600 14px/1 inherit; font-family:inherit; padding:10px 6px; border-radius:999px; cursor:pointer; white-space:nowrap; min-width:0; }
+  .switch button[aria-selected="true"] { background:var(--accent); color:#fff; }
+  .switch button small { display:block; font-weight:500; font-size:11px; margin-top:3px; opacity:.85; }
+  .part[hidden] { display:none; }
+  .test { background:var(--surface); border:1px solid var(--border); border-radius:var(--radius); padding:14px 16px; margin-bottom:10px; }
+  .test.pass { border-color:color-mix(in srgb, var(--ok) 45%, var(--border)); } .test.fail { border-color:color-mix(in srgb, var(--bad) 55%, var(--border)); background:color-mix(in srgb, var(--bad-soft) 40%, var(--surface)); }
+  .test-head { display:flex; align-items:flex-start; gap:12px; justify-content:space-between; }
+  .test h3 { margin:0; font-size:15px; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .test p { margin:6px 0 0; color:var(--text-2); font-size:14px; }
+  .test ol { margin:6px 0 0; padding-left:18px; color:var(--text-2); font-size:14px; } .test li { margin:2px 0; overflow-wrap:anywhere; }
+  .expect { overflow-wrap:anywhere; }
+  .expect { margin-top:6px; font-size:14px; } .expect b { color:var(--ok); }
+  .verdict { display:inline-flex; flex:none; background:var(--surface-2); border:1px solid var(--border); border-radius:999px; padding:3px; gap:3px; }
+  .verdict button { border:0; background:transparent; color:var(--text-2); font:600 13px/1 inherit; font-family:inherit; padding:8px 12px; border-radius:999px; cursor:pointer; white-space:nowrap; min-height:34px; }
+  .verdict button[aria-pressed="true"][data-v="pass"] { background:var(--ok); color:#fff; }
+  .verdict button[aria-pressed="true"][data-v="fail"] { background:var(--bad); color:#fff; }
+  .verdict button[aria-pressed="true"][data-v="skip"] { background:var(--warn); color:#fff; }
+  .test textarea { margin-top:10px; min-height:40px; resize:vertical; }
+  .actions { display:flex; gap:10px; flex-wrap:wrap; margin:20px 0 0; }
+  .btn { border:1px solid var(--border); background:var(--surface); color:var(--text); font:600 14px/1 inherit; font-family:inherit; padding:12px 18px; border-radius:999px; cursor:pointer; white-space:nowrap; }
+  .btn.primary { background:var(--accent); border-color:var(--accent); color:#fff; }
+  .note { color:var(--muted); font-size:13px; margin-top:8px; }
+  .toast { position:fixed; left:50%; bottom:24px; transform:translateX(-50%) translateY(8px); opacity:0; background:var(--text); color:#fff; padding:10px 16px; border-radius:999px; font-size:14px; transition:opacity .25s ease-out, transform .25s ease-out; pointer-events:none; white-space:nowrap; }
+  .toast.show { opacity:1; transform:translateX(-50%); }
+  @media (max-width:640px) {
+    .fields { grid-template-columns:1fr; } .tiles { grid-template-columns:repeat(2, minmax(0,1fr)); }
+    .test-head { flex-direction:column; gap:8px; } .switch button { font-size:13px; padding:9px 2px; } .switch button small { display:none; }
+  }
+  @media print { .bar, .actions, .toast { display:none; } .part[hidden] { display:block; } .rise { animation:none; } .test { break-inside:avoid; } }
+  .rules { background:var(--warn-soft); border:1px solid color-mix(in srgb, var(--warn) 35%, var(--border)); border-radius:var(--radius); padding:14px 18px; margin:12px 0 0; }
+  .rules h2 { margin:0 0 6px; font-size:16px; color:var(--warn); }
+  .rules ul { margin:0; padding-left:18px; font-size:14px; color:var(--text-2); } .rules li { margin:3px 0; }
+  .when { display:inline-block; font-size:12px; font-weight:600; padding:2px 8px; border-radius:999px; margin-left:8px; vertical-align:2px; white-space:nowrap; }
+  .when.now { background:var(--ok-soft); color:var(--ok); } .when.later { background:var(--accent-soft); color:var(--accent); }
+</style>
+</head>
+<body>
+<div class="page">
+<header class="rise">
+  <div class="eyebrow">GlowUp QA · app 1.3.4 · final defense</div>
+  <h1>Final defense checklist</h1>
+  <div class="byline">Christian Joshua Alamares · 4 Dec 2026</div>
+  <div class="setup">
+    <h2>Before you start</h2>
+    <ul>
+      <li>Install 1.3.4 from glowupapp.xyz <b>over</b> the old app (don't uninstall first). Settings must say 1.3.4.</li>
+      <li><span class="when now">Now</span> tests work while the database is blocked. <span class="when later">After 4 PM</span> tests need the database: do them after 4 PM PH time.</li>
+      <li>For every Fail: what you did, what you expected, what happened. A screenshot or screen recording helps.</li>
+      <li>Answers save in this browser. When done, press Copy results and send the text to Christian.</li>
+    </ul>
+    <div class="fields">
+      <div><label for="tester">Tester</label><input type="text" id="tester" autocomplete="off" placeholder="Your name"></div>
+      <div><label for="phone">Phone model</label><input type="text" id="phone" autocomplete="off" placeholder="e.g. Realme C55"></div>
+      <div><label for="arcore">App version (Settings)</label><input type="text" id="arcore" autocomplete="off" placeholder="1.3.4"></div>
+    </div>
+  </div>
+  <div class="rules">
+    <h2>Database-safe rules (until the defense is over)</h2>
+    <ul>
+      <li>Don't uninstall, clear app data, or tap <b>Download now</b> in Settings. Each one re-downloads the whole catalogue.</li>
+      <li>Website: stay logged in on one browser. Don't press <b>Refresh data</b>. Don't browse the Firebase Data tab.</li>
+      <li>No imports bigger than 5 rows, no "Pick all", no bulk edits, no scripts, no deploys.</li>
+      <li>Delete GlowUp 1.3.2 / 1.3.3 from every phone. Close the app when you're not testing.</li>
+    </ul>
+  </div>
+  <div class="tiles">
+    <div class="tile pass"><b id="nPass">0</b><span>Pass</span></div>
+    <div class="tile fail"><b id="nFail">0</b><span>Fail</span></div>
+    <div class="tile skip"><b id="nSkip">0</b><span>Skipped</span></div>
+    <div class="tile"><b id="nLeft">0</b><span>Not done yet</span></div>
+  </div>
+</header>
+
+<div class="bar">
+  <div class="switch" role="tablist" id="tabs"></div>
+</div>
+
+<main id="parts"></main>
+
+<div class="actions">
+  <button type="button" class="btn primary" id="copyBtn">Copy results</button>
+  <button type="button" class="btn" id="printBtn">Print or save as PDF</button>
+  <button type="button" class="btn" id="resetBtn">Clear all answers</button>
+</div>
+<p class="note">Copy results puts every answer and note on the clipboard as plain text, ready to paste into a chat.</p>
+</div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+const NOW = "now", LATER = "later";
+const SECTIONS = [
+  { id: "now", title: "Now", time: "Database blocked", tests: [
+    { id: "n-version", when: NOW, name: "Right version installed", steps: ["Open Settings in the app.", "Check the version number."], expect: "1.3.4. If it says 1.3.2 or 1.3.3, install 1.3.4 from glowupapp.xyz over it." },
+    { id: "n-open", when: NOW, name: "App opens", steps: ["Close the app fully, then open it.", "Watch the startup and loading screens."], expect: "Reaches the dashboard (or login) with no freeze and no error message." },
+    { id: "n-dash", when: NOW, name: "Dashboard", steps: ["Look at the greeting, the bell and the bottom bar."], expect: "First name shown; Recent · Start Scan · Try On visible; nothing overlapping." },
+    { id: "n-scan", when: NOW, name: "Scan a known product", steps: ["Start Scan → point at a product GlowUp has (ingredient list or barcode).", "Hold steady."], expect: "Finds the product and opens Your Result." },
+    { id: "n-result", when: NOW, name: "Result screen", steps: ["Read the badge, FDA line and How it matches you.", "Scroll down to Key ingredients and the full list."], expect: "Ingredients are listed (not empty). Nothing hidden behind the bottom buttons at the end of the scroll." },
+    { id: "n-ingredient", when: NOW, name: "Ingredient details", steps: ["Tap More about this ingredient on 2 entries."], expect: "Opens smoothly, one at a time, no overlapping text." },
+    { id: "n-ar", when: NOW, name: "AR Try-On from a result", steps: ["From a lip product's result, tap AR Try-On.", "Tap 2–3 shades, move Strength, turn your head slowly."], expect: "Colour on the lips, follows the face, changes per shade." },
+    { id: "n-recent", when: NOW, name: "Recent scans", steps: ["Back to the dashboard → Recent → open a past scan."], expect: "The past result opens." },
+    { id: "n-tone", when: NOW, name: "Find My Tone camera", steps: ["Settings → retake the skin quiz → Step 3 → Find My Tone.", "Take photo, drag the box, then press Back WITHOUT saving."], expect: "Camera opens, tone updates while dragging. Don't finish the quiz before 4 PM." }
+  ]},
+  { id: "app", title: "App demo", time: "After 4 PM", tests: [
+    { id: "a-signup", when: LATER, name: "Sign up + Step 1", steps: ["Sign out (Settings) → create a new test account.", "Fill Step 1; watch the checklist turn green."], expect: "Continue lights up only when everything is valid; age worked out from the birthday." },
+    { id: "a-step2", when: LATER, name: "Step 2: skin type", steps: ["Pick a skin type, optionally a condition, Continue."], expect: "Tiles highlight; Continue works." },
+    { id: "a-step3", when: LATER, name: "Step 3: Find My Tone", steps: ["Take photo, drag to cheek and forehead, Use tone."], expect: "Tone picked; Delete my selfie shown." },
+    { id: "a-step4", when: LATER, name: "Step 4: allergens", steps: ["Add allergen → search \"paraben\" → pick one.", "Type \"Hotdog\"."], expect: "Paraben added; Hotdog refused with a message." },
+    { id: "a-step5", when: LATER, name: "Step 5: summary + terms", steps: ["Tap Edit, then Done.", "Generate Profile, accept Privacy Policy and Terms."], expect: "Lands on the dashboard with the new name." },
+    { id: "a-allergen-hit", when: LATER, name: "Allergen warning works", steps: ["Scan a product that contains a paraben."], expect: "The result flags the paraben for your profile." },
+    { id: "a-notfound", when: LATER, name: "Product not in GlowUp", steps: ["Scan the product GlowUp does not have.", "Send it for review ONCE (don't repeat)."], expect: "Shows it's not in the catalogue; Send for Review works and says it was sent." },
+    { id: "a-settings", when: LATER, name: "Settings", steps: ["Open Settings: retake quiz, notifications, safety alerts, theme, Contact support."], expect: "Each opens; theme switches; nothing cut off." },
+    { id: "a-backup", when: LATER, name: "Backup account works", steps: ["Sign out, sign in with the backup account (already set up)."], expect: "Goes straight to the dashboard (no onboarding). Keep this account for the defense." }
+  ]},
+  { id: "web", title: "Website demo", time: "After 4 PM", tests: [
+    { id: "w-landing", when: LATER, name: "Landing page", steps: ["Open glowupapp.xyz.", "Tap Download for Android on a phone."], expect: "Downloads GlowUp 1.3.4. QR code works." },
+    { id: "w-login", when: LATER, name: "Admin login", steps: ["Open Admin login, sign in (password off screen)."], expect: "Dashboard opens. Stay logged in from now on." },
+    { id: "w-dash", when: LATER, name: "Operations dashboard", steps: ["Look at the tiles, Waiting for review, Recent activity, Reports → Reply."], expect: "Numbers show (not 0 or blank); Reply opens." },
+    { id: "w-add", when: LATER, name: "Add a product", steps: ["Inventory → Add → Product: brand, type, paste ingredients, a shade, source, Save."], expect: "Saved; shows in the list." },
+    { id: "w-quick", when: LATER, name: "Quick fill (one product)", steps: ["Add Product → Quick fill with one barcode or name.", "Cancel or Save one only."], expect: "Fields fill with the Detected label; nothing overlapping." },
+    { id: "w-import", when: LATER, name: "Import a small file", steps: ["Use the demo import file with at most 5 rows.", "Drop it on the import box."], expect: "Rows arrive as Pending / not reviewed. Never import a big file." },
+    { id: "w-review", when: LATER, name: "Review and approve", steps: ["Open the Pending item sent from the app (id starts scan_).", "Approve."], expect: "Status becomes Active." },
+    { id: "w-curator", when: LATER, name: "Ingredient Curator", steps: ["Open one ingredient.", "Import from URL or Search INCI → Cancel (don't Save)."], expect: "Details show; nothing saved after Cancel." },
+    { id: "w-users", when: LATER, name: "Users, Admins, Recycle bin, Archive", steps: ["Open each page briefly."], expect: "Each loads; tiles and tables show." },
+    { id: "w-link", when: LATER, name: "Website → app", steps: ["Approve a product on the website.", "Wait 10 minutes (or reopen the app), then scan it."], expect: "The app finds it. Changes take up to 10 minutes: say that in the demo." }
+  ]},
+  { id: "final", title: "Defense day", time: "Morning", tests: [
+    { id: "f-usage", when: LATER, name: "Firebase usage is low", steps: ["Firebase console → Firestore → Usage (not the Data tab)."], expect: "Reads only a few thousand, writes a few hundred." },
+    { id: "f-rehearse", when: LATER, name: "Full run-through, timed", steps: ["Run the whole demo script once (App, then Website) with a timer."], expect: "Fits the time slot; no step fails." },
+    { id: "f-mirror", when: LATER, name: "Screen mirroring", steps: ["Mirror the phone to the projector or laptop."], expect: "Readable and smooth." },
+    { id: "f-props", when: LATER, name: "Products on the table", steps: ["One product in GlowUp with lip shades, one with a paraben, one NOT in GlowUp."], expect: "All three ready and tested today." },
+    { id: "f-net", when: LATER, name: "Internet + charge", steps: ["Wi-Fi or hotspot works at the venue; phone and laptop charged."], expect: "Both on. Backup: scanning still works offline." },
+    { id: "f-friend", when: LATER, name: "Nobody changes anything", steps: ["Confirm no deploys, scripts or imports since this checklist passed."], expect: "Same app (1.3.4) and website as tested." }
+  ]}
+];
+const KEY = "glowup-qa-final-1.3.4";
+const state = JSON.parse(localStorage.getItem(KEY) || "{}");
+state.answers = state.answers || {};
+const save = () => localStorage.setItem(KEY, JSON.stringify(state));
+const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+const tabs = document.getElementById("tabs"), parts = document.getElementById("parts");
+SECTIONS.forEach((s, i) => {
+  tabs.insertAdjacentHTML("beforeend", `<button type="button" role="tab" data-part="${s.id}" aria-selected="${i === 0}">${esc(s.title)}<small>${esc(s.time)}</small></button>`);
+  parts.insertAdjacentHTML("beforeend", `<section class="part rise" data-part="${s.id}"${i === 0 ? "" : " hidden"}>${s.tests.map((t) => `
+    <div class="test" data-test="${t.id}">
+      <div class="test-head"><h3>${esc(t.name)}<span class="when ${t.when}">${t.when === "now" ? "Now" : "After 4 PM"}</span></h3>
+        <div class="verdict" role="group" aria-label="Result of ${esc(t.name)}">
+          <button type="button" data-v="pass" aria-pressed="false">Pass</button><button type="button" data-v="fail" aria-pressed="false">Fail</button><button type="button" data-v="skip" aria-pressed="false">Skip</button>
+        </div></div>
+      <ol>${t.steps.map((x) => `<li>${esc(x)}</li>`).join("")}</ol>
+      <div class="expect"><b>Expected:</b> ${esc(t.expect)}</div>
+      <textarea rows="1" placeholder="Notes (what happened, if it failed)" aria-label="Notes for ${esc(t.name)}"></textarea>
+    </div>`).join("")}</section>`);
+});
+
+function paint() {
+  let pass = 0, fail = 0, skip = 0, total = 0;
+  document.querySelectorAll(".test").forEach((box) => {
+    const a = state.answers[box.dataset.test] || {};
+    total++; if (a.v === "pass") pass++; else if (a.v === "fail") fail++; else if (a.v === "skip") skip++;
+    box.classList.toggle("pass", a.v === "pass"); box.classList.toggle("fail", a.v === "fail");
+    box.querySelectorAll(".verdict button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.v === a.v)));
+  });
+  nPass.textContent = pass; nFail.textContent = fail; nSkip.textContent = skip; nLeft.textContent = total - pass - fail - skip;
+}
+
+document.querySelectorAll(".test").forEach((box) => {
+  const id = box.dataset.test, notes = box.querySelector("textarea");
+  notes.value = (state.answers[id] || {}).notes || "";
+  box.querySelectorAll(".verdict button").forEach((b) => b.addEventListener("click", () => {
+    const a = state.answers[id] = state.answers[id] || {};
+    a.v = a.v === b.dataset.v ? "" : b.dataset.v;          // a second tap clears it
+    save(); paint();
+  }));
+  notes.addEventListener("input", () => { (state.answers[id] = state.answers[id] || {}).notes = notes.value; save(); });
+});
+["tester", "phone", "arcore"].forEach((f) => { const el = document.getElementById(f); el.value = state[f] || ""; el.addEventListener("input", () => { state[f] = el.value; save(); }); });
+
+tabs.addEventListener("click", (e) => {
+  const b = e.target.closest("button[data-part]"); if (!b) return;
+  tabs.querySelectorAll("button").forEach((o) => o.setAttribute("aria-selected", String(o === b)));
+  document.querySelectorAll(".part").forEach((p) => { p.hidden = p.dataset.part !== b.dataset.part; });
+  window.scrollTo({ top: document.querySelector(".bar").offsetTop - 4, behavior: "smooth" });
+});
+
+const toast = (t) => { const el = document.getElementById("toast"); el.textContent = t; el.classList.add("show"); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove("show"), 2200); };
+
+function resultsText() {
+  const words = { pass: "PASS", fail: "FAIL", skip: "SKIP" };
+  const lines = [`GlowUp 1.3.4 final defense QA`, `Tester: ${state.tester || "-"} | Phone: ${state.phone || "-"} | App version: ${state.arcore || "-"}`,
+    `Pass ${nPass.textContent}, Fail ${nFail.textContent}, Skipped ${nSkip.textContent}, Not done ${nLeft.textContent}`, ""];
+  SECTIONS.forEach((s) => {
+    lines.push(`== ${s.title} ==`);
+    s.tests.forEach((t) => { const a = state.answers[t.id] || {}; lines.push(`[${words[a.v] || "----"}] ${t.name}${a.notes ? " | " + a.notes.trim().replace(/\s+/g, " ") : ""}`); });
+    lines.push("");
+  });
+  return lines.join("\n");
+}
+document.getElementById("copyBtn").addEventListener("click", async () => {
+  const text = resultsText();
+  try { await navigator.clipboard.writeText(text); toast("Results copied. Paste them in a chat or email."); }
+  catch (e) { const t = document.createElement("textarea"); t.value = text; document.body.appendChild(t); t.select(); document.execCommand("copy"); t.remove(); toast("Results copied."); }
+});
+document.getElementById("printBtn").addEventListener("click", () => window.print());
+document.getElementById("resetBtn").addEventListener("click", () => {
+  if (!confirm("Clear every answer and note on this checklist?")) return;
+  localStorage.removeItem(KEY); location.reload();
+});
+paint();
+</script>
+</body>
+</html>
