@@ -237,10 +237,20 @@ namespace GlowUp.AR
         }
 
         // leaving the app for a moment (a call, the home button, a permission question) is not a crash
+        // 4 Dec 2026 (phone log): writing PlayerPrefs INSIDE Unity's pause/resume message crashed the app natively on the Realme
+        // (SIGSEGV in PlayerPrefs::Set from OnApplicationPause, while ARCore paused the app during its start). The crash guard then
+        // blamed live tracking and switched it off for this app version, so only the guided preview was left. Now the pause only
+        // notes what to write, and the next ordinary frame (Update) writes it. Coming back does not mark "starting" again.
+        bool guardSuspendDue;
         void OnApplicationPause(bool paused)
         {
-            if (!guarding) return;
-            if (paused) FeatureCrashGuard.Suspend(GuardName); else FeatureCrashGuard.Begin(GuardName);
+            if (paused && guarding) { guarding = false; guardSuspendDue = true; }
+        }
+        void WriteDueGuard()
+        {
+            if (!guardSuspendDue) return;
+            guardSuspendDue = false;
+            FeatureCrashGuard.Suspend(GuardName);
         }
 
         void EndGuard()
@@ -284,7 +294,8 @@ namespace GlowUp.AR
 
         IEnumerator Run()
         {
-            if (quality != null) quality.BeginSession();         // which pipeline this phone gets (and the frame-rate cap of the light one)
+            yield return null;                                   // 4 Dec 2026: never inside a pause/focus message (PlayerPrefs crash, see OnApplicationPause)
+            if (quality != null) quality.BeginSession();        // which pipeline this phone gets (and the frame-rate cap of the light one)
             if (!CanTryLive()) { UseGuidedPreview("live tracking is switched off, or its objects are not set on this script"); yield break; }
             if (Is32BitAppOn64BitPhone())
             {
@@ -405,6 +416,10 @@ namespace GlowUp.AR
                 {
                     liveRetries++;
                     EndGuard();
+                    // 4 Dec 2026 (phone log, Realme): ARCore can stay stuck for the rest of the app run (camera open, no picture), and a
+                    // retry in the same ARCore session failed every time; only closing the app helped. The retry now first restarts
+                    // ARCore itself (what closing the app did), then starts again.
+                    if (frames < 3) yield return RestartArCore();
                     yield return new WaitForSecondsRealtime(0.6f);
                     yield return CameraHandover.WaitUntilFree();
                     routine = StartCoroutine(Run());
@@ -463,6 +478,18 @@ namespace GlowUp.AR
                 yield break;
             }
             blackWatch = null;
+        }
+
+        /// <summary>Shuts Google's AR service down and starts it again (the AR session and origin are already switched off by StopLive).</summary>
+        static IEnumerator RestartArCore()
+        {
+            Debug.LogWarning("[AR Try-On] ARCore sent no picture: restarting ARCore before the retry");
+            bool ok = true;
+            try { LoaderUtility.Deinitialize(); } catch (Exception e) { ok = false; Debug.LogWarning("[AR Try-On] ARCore stop failed: " + e.Message); }
+            yield return null; yield return null;
+            try { LoaderUtility.Initialize(); } catch (Exception e) { ok = false; Debug.LogWarning("[AR Try-On] ARCore start failed: " + e.Message); }
+            yield return null;
+            Debug.LogWarning("[AR Try-On] ARCore restarted" + (ok ? "" : " (with an error, see above)") + ", session " + ARSession.state);
         }
 
         /// <summary>Runs another routine for at most `seconds` (time spent while the app is paused does not count), then gives up on it.</summary>
@@ -829,6 +856,7 @@ namespace GlowUp.AR
 
         void Update()
         {
+            WriteDueGuard();
             if (!IsLive) return;
             LayoutPicture(false);
             if (compare) DrawBefore();
