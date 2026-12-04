@@ -759,12 +759,15 @@ namespace GlowUp.AR
         /// </summary>
         void SyncHelpers()
         {
-            bool wantLight = lightAdapter != null && (quality == null || quality.LightAdaptation);
+            // 4 Dec 2026: the skin is measured in both pipelines (once in the light one), so a pipeline change never changes the colour
+            bool wantLight = lightAdapter != null;
+            bool followRoom = quality == null || quality.LightAdaptation;
             bool wantHold = faceHold != null && (quality == null || quality.HoldLostFace);
             bool wantMouth = mouthMask != null && (quality == null || quality.MouthMask);
             bool wantBrow = browMask != null;                                                   // made once per face: both pipelines
             bool wantSmooth = meshSmoother != null && (quality == null || quality.MeshSmoothing);
-            if (wantLight != usingLight) { if (wantLight) lightAdapter.BeginSession(arCamera, makeup); else lightAdapter.EndSession(); usingLight = wantLight; }
+            if (wantLight != usingLight) { if (wantLight) lightAdapter.BeginSession(arCamera, makeup, followRoom); else lightAdapter.EndSession(); usingLight = wantLight; }
+            else if (usingLight) lightAdapter.SetFollowRoom(followRoom);
             if (wantHold != usingHold) { if (wantHold) faceHold.BeginSession(faceManager, makeup); else faceHold.EndSession(); usingHold = wantHold; }
             if (wantMouth != usingMouth) { if (wantMouth) mouthMask.BeginSession(makeup); else mouthMask.EndSession(); usingMouth = wantMouth; }
             if (wantBrow != usingBrow) { if (wantBrow) browMask.BeginSession(makeup); else browMask.EndSession(); usingBrow = wantBrow; }
@@ -819,8 +822,42 @@ namespace GlowUp.AR
             var mr = tracked.GetComponent<MeshRenderer>(); var mf = tracked.GetComponent<MeshFilter>();
             string mesh = mr == null ? "no renderer" : "renderer " + (mr.enabled ? "on" : "OFF") + ", " + mr.sharedMaterials.Length + " materials, layer " + tracked.gameObject.layer
                 + ", " + (mf != null && mf.sharedMesh != null ? mf.sharedMesh.vertexCount + " vertices" : "no mesh");
-            Debug.LogWarning(string.Format("[AR Try-On] live: face at viewport ({0:0.00}, {1:0.00}), depth {2:0.00} m, yaw {3:0}, presence {4:0.00}, camera at {5} turned {6}, culling {7}; {8}",
-                vp.x, vp.y, vp.z, yaw, makeup != null ? makeup.Presence : -1f, arCamera.transform.position, arCamera.transform.eulerAngles, arCamera.cullingMask, mesh));
+            Debug.LogWarning(string.Format("[AR Try-On] live: face at viewport ({0:0.00}, {1:0.00}), depth {2:0.00} m, yaw {3:0}, presence {4:0.00}, camera at {5} turned {6}, culling {7}; {8}; shown alpha {9:0.00}, tracking {10}, pipeline {11}",
+                vp.x, vp.y, vp.z, yaw, makeup != null ? makeup.Presence : -1f, arCamera.transform.position, arCamera.transform.eulerAngles, arCamera.cullingMask, mesh,
+                makeup != null ? makeup.LayerColour(makeup.ShownLayer).a : -1f, tracked.trackingState, quality != null ? quality.Tier.ToString() : "?"));
+        }
+
+        // 4 Dec 2026 (owner PDF: "the make-up fades, disappears or flickers after a few seconds"): one line when ARCore's state for
+        // the face changes (Tracking / Limited / None), and one when the colour is dimmed below 90% and when it is back, with why.
+        TrackingState diagFaceState = (TrackingState)(-1);
+        bool diagDimmed; float diagDimmedAt, diagLowest;
+        void DiagnoseFade(float yaw, bool holding)
+        {
+            TrackingState state = TrackingState.None; int faces = 0;
+            foreach (ARFace f in faceManager.trackables) { if (f == null) continue; if (faces == 0) state = f.trackingState; faces++; }
+            if (state != diagFaceState)
+            {
+                Debug.LogWarning(string.Format("[AR Try-On] face tracking: {0} -> {1} ({2} face{3}, held {4}, presence {5:0.00})",
+                    (int)diagFaceState < 0 ? "start" : diagFaceState.ToString(), state, faces, faces == 1 ? "" : "s", holding, makeup != null ? makeup.Presence : -1f));
+                diagFaceState = state;
+            }
+            if (makeup == null) return;
+            float p = makeup.Presence;
+            if (!diagDimmed && p < 0.9f && faces > 0)
+            {
+                diagDimmed = true; diagDimmedAt = Time.unscaledTime; diagLowest = p;
+                Debug.LogWarning(string.Format("[AR Try-On] colour dimmed: presence {0:0.00}, tracking {1}, held {2}, yaw {3:0}, pipeline {4}",
+                    p, state, holding, yaw, quality != null ? quality.Tier.ToString() : "?"));
+            }
+            else if (diagDimmed)
+            {
+                diagLowest = Mathf.Min(diagLowest, p);
+                if (p >= 0.99f)
+                {
+                    diagDimmed = false;
+                    Debug.LogWarning(string.Format("[AR Try-On] colour full again after {0:0.0} s (lowest presence {1:0.00}), tracking {2}", Time.unscaledTime - diagDimmedAt, diagLowest, state));
+                }
+            }
         }
 
         public string TrackingStateText => !IsLive ? "Off" : trackedNow ? "Tracking" : heldNow ? "Held" : "Lost";
@@ -902,6 +939,7 @@ namespace GlowUp.AR
                 if (Mathf.Abs(makeup.Presence - prevPresence) > 0.2f)
                     { }
             }
+            DiagnoseFade(yaw, holding);
 
             string say = hasFace ? msgTracking
                 : holding ? msgFaceHeld

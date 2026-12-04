@@ -65,15 +65,29 @@ namespace GlowUp.AR
         Color skinNow = Color.white, skinTarget = Color.white;
         float gainNow = 1f, gainTarget = 1f;
         bool running;
+        // 4 Dec 2026 (owner PDF: "the face tint fades after a few seconds", proven on the Realme): the skin used to be blended in
+        // from the assumed tone over about a second, and only in the full pipeline (so also when the phone was moved to it
+        // mid-visit): a light tint visibly faded. Now the skin is measured once, as soon as a face is seen, and used AT ONCE;
+        // it is kept while the face is lost for a moment. followRoom (full pipeline) keeps following real light changes slowly;
+        // the light pipeline measures once and then stops (no readback cost), so a pipeline change does not change the colour.
+        bool followRoom = true, measured;
 
-        /// <summary>Live tracking started: the camera's background is what is measured.</summary>
-        public void BeginSession(Camera arCamera, ArFaceMakeup targetMakeup)
+        /// <summary>Live tracking started: the camera's background is what is measured. follow = keep following the room.</summary>
+        public void BeginSession(Camera arCamera, ArFaceMakeup targetMakeup, bool follow = true)
         {
             makeup = targetMakeup;
             background = arCamera != null ? arCamera.GetComponent<ARCameraBackground>() : null;
             running = background != null && makeup != null;
+            followRoom = follow; measured = false;
             LowLight = false; darkFor = 0f; nextSample = 0f; skinAmount = 0f; gainNow = gainTarget = 1f;
             if (makeup != null) { makeup.ShineGain = 1f; makeup.SkinAdapt = 0f; }
+        }
+
+        /// <summary>The pipeline changed while AR Try-On is open: the measured skin is kept; only the room-following changes.</summary>
+        public void SetFollowRoom(bool follow)
+        {
+            followRoom = follow;
+            if (!follow) { LowLight = false; darkFor = 0f; }
         }
 
         /// <summary>Live tracking stopped: everything is put back and the tiny picture is released.</summary>
@@ -89,17 +103,26 @@ namespace GlowUp.AR
         void Update()
         {
             if (!running || makeup == null) return;
-            if (Time.unscaledTime >= nextSample) { nextSample = Time.unscaledTime + sampleSeconds; Sample(); }
+            bool wasMeasured = measured;
+            if (!measured && FaceVisible) nextSample = Mathf.Min(nextSample, Time.unscaledTime);   // the first face: measured this frame
+            if ((followRoom || !measured) && Time.unscaledTime >= nextSample) { nextSample = Time.unscaledTime + sampleSeconds; Sample(); }
 
             float t = 1f - Mathf.Exp(-followSpeed * Time.unscaledDeltaTime);
-            // skin colour: only while a face is in view
-            float wanted = adaptSkinColour && FaceVisible ? skinStrength : 0f;
-            skinAmount = Mathf.Lerp(skinAmount, wanted, t);
-            skinNow = Color.Lerp(skinNow, skinTarget, t);
-            makeup.SkinSample = skinNow;
-            makeup.SkinAdapt = skinAmount;
+            if (measured && !wasMeasured)
+            {
+                // the first measurement is used at once: no fade from the assumed tone
+                skinNow = skinTarget; skinAmount = adaptSkinColour ? skinStrength : 0f;
+                makeup.SkinSample = skinNow; makeup.SkinAdapt = skinAmount; makeup.SnapSkinBase();
+            }
+            else if (measured)
+            {
+                // later measurements (full pipeline) follow real light changes slowly; a lost face keeps its skin
+                skinNow = Color.Lerp(skinNow, skinTarget, t);
+                makeup.SkinSample = skinNow;
+                makeup.SkinAdapt = skinAmount;
+            }
             // highlight
-            gainNow = Mathf.Lerp(gainNow, adaptHighlight ? gainTarget : 1f, t);
+            gainNow = Mathf.Lerp(gainNow, adaptHighlight && followRoom ? gainTarget : 1f, t);
             makeup.ShineGain = gainNow;
         }
 
@@ -114,8 +137,8 @@ namespace GlowUp.AR
                     tiny.Create();
                     readBack = new Texture2D(sampleSize, sampleSize, TextureFormat.RGBA32, false);
                 }
+                RenderTexture previous = RenderTexture.active;     // 4 Dec 2026: saved BEFORE the Blit (the Blit makes `tiny` active)
                 Graphics.Blit(null, tiny, background.material);
-                RenderTexture previous = RenderTexture.active;
                 RenderTexture.active = tiny;
                 readBack.ReadPixels(new Rect(0, 0, sampleSize, sampleSize), 0, 0, false);
                 readBack.Apply(false);
@@ -137,8 +160,9 @@ namespace GlowUp.AR
             Brightness = count > 0 ? (float)(all / count) / 255f : 0.5f;
             gainTarget = Mathf.Clamp(Brightness / Mathf.Max(0.05f, referenceBrightness), darkestHighlight, brightestHighlight);
 
-            if (middle > 0)
+            if (middle > 0 && FaceVisible)       // 4 Dec 2026: the skin only while a face is in view (not a wall or a hand)
             {
+                measured = true;
                 // the hue of the skin, kept at the brightness the layers assume (the brightness itself must keep following the room)
                 var sample = new Color((float)(r / middle) / 255f, (float)(g / middle) / 255f, (float)(b / middle) / 255f, 1f);
                 float assumed = makeup != null ? makeup.AssumedSkinBrightness : 0.6f;
@@ -148,7 +172,7 @@ namespace GlowUp.AR
             }
 
             if (Brightness < darkBelow) darkFor += sampleSeconds; else if (Brightness > darkBelow + 0.05f) darkFor = 0f;
-            LowLight = darkFor >= hintAfterSeconds;
+            LowLight = followRoom && darkFor >= hintAfterSeconds;
         }
 
         static float Luma(float r, float g, float b) => 0.299f * r + 0.587f * g + 0.114f * b;

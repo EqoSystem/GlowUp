@@ -150,6 +150,9 @@ namespace GlowUp.AR
 
             bool automatic = debugAdaptiveEnabled || ArQualitySettings.Choice == ArQualityChoice.Automatic;
             ArTierPolicy.Verdict verdict = policy.Observe(window, automatic, lightFrameRate);
+            // 4 Dec 2026 (owner PDF, make-up fades/flickers): a pipeline change while AR Try-On is open is written to the phone log
+            if (verdict != ArTierPolicy.Verdict.Stay)
+                Debug.LogWarning(string.Format("[AR Try-On] quality: {0}, now {1} pipeline ({2:0} fps, slowest 5% of frames {3:0} ms)", verdict, Tier, window.averageFps, window.p95Ms));
             switch (verdict)
             {
                 case ArTierPolicy.Verdict.MoveToLight:

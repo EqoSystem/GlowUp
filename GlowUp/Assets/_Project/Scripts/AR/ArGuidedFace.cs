@@ -301,7 +301,8 @@ namespace GlowUp.AR
 
             // no new answer for a while (the finder is slow, or busy): the face is HELD where it was and only let go after
             // holdLostSeconds; it then fades over fadeSeconds. A late answer is normal, so it never switches the make-up off at once.
-            if (haveFace && LandmarkAgeMs > holdLostSeconds * 1000f) haveFace = false;
+            if (haveFace && LandmarkAgeMs > holdLostSeconds * 1000f) { haveFace = false; diagLateDrops++; diagLateMs = Mathf.Max(diagLateMs, LandmarkAgeMs); }
+            DiagnoseGuided(now);
 
             // Prediction advances the filtered result from its source camera frame to the currently displayed frame.
             if (haveFace)
@@ -608,6 +609,18 @@ namespace GlowUp.AR
             if (drawn != null && drawn != shineMaterial) { drawn.SetFloat("_Sharpness", sharp); drawn.SetFloat("_Sparkle", sparkle); }
         }
 
+        // 4 Dec 2026 (owner PDF: "the make-up fades or flickers after a few seconds"): every 3 s while the guided try-on runs, how
+        // often the face was let go because the finder's answer came too late, how late, and how much the frame-time check skips.
+        int diagLateDrops; float diagLateMs, diagNextLine;
+        void DiagnoseGuided(float now)
+        {
+            if (now < diagNextLine) return;
+            diagNextLine = now + 3f;
+            Debug.LogWarning(string.Format("[AR Try-On] guided: presence {0:0.00}, face {1}, let go {2}x for a late answer (up to {3:0} ms, limit {4:0} ms), answer age now {5:0} ms, frames skipped per look {6}",
+                presence, haveFace ? "held" : "none", diagLateDrops, diagLateMs, holdLostSeconds * 1000f, LandmarkAgeMs, adaptiveFrameSkip));
+            diagLateDrops = 0; diagLateMs = 0f;
+        }
+
         void AdaptToFrameTime(float dt)
         {
             if (!adaptiveQualityEnabled) return;
@@ -660,7 +673,7 @@ namespace GlowUp.AR
             haveFace = false;
             presence = 0f;
             makeup.Presence = 0f;
-            { }
+            Debug.LogWarning("[AR Try-On] guided: the face finder was stuck for 2 s and was restarted (make-up hidden until the next answer)");   // 4 Dec 2026 diagnosis
         }
 
         // ---------------------------------------------------------------------------------------

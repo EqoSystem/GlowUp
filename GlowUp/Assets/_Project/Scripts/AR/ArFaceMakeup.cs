@@ -226,6 +226,8 @@ namespace GlowUp.AR
         public bool Ready => faceMaterial != null && cheeksMaterial != null && eyesMaterial != null && lipsMaterial != null;
         /// <summary>The smoothed _SkinBase value last pushed to the face/cheeks/eyes layer shaders (read by the debug overlay).</summary>
         public Color SkinBaseNow => skinBaseNow;
+        /// <summary>4 Dec 2026: the skin was just measured: the layers take it on the next frame, without the 0.3 s glide.</summary>
+        public void SnapSkinBase() { skinBaseInit = false; }
         void Update()
         {
             if (!made || choices == null) return;

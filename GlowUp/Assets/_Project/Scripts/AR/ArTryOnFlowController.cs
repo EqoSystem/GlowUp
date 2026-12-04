@@ -451,6 +451,7 @@ namespace GlowUp.AR
             catch (Exception) { return; }
             if (this == null || record != r || !ApplyListing(r, fresh)) return;
             string keep = selected != null && Array.IndexOf(productShadeButtons ?? new ShadeButton[0], selected) >= 0 ? selected.Hex : null;
+            Debug.LogWarning("[AR Try-On] the product's listing changed in the database: shown again" + (keep != null ? ", keeping shade " + keep : ", no shade to keep"));   // 4 Dec 2026 diagnosis
             ShowProduct();
             if (string.IsNullOrEmpty(keep) || productShadeButtons == null) return;
             foreach (ShadeButton b in productShadeButtons)
