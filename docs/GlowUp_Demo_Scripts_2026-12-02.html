@@ -51,12 +51,18 @@ h1 { margin:6px 0 4px; font-size:27px; line-height:1.2; }
 
 .qa .q { font-weight:600; margin:10px 0 2px; font-size:14px; } .qa .q:first-of-type { margin-top:0; }
 .qa .a { color:var(--text-2); font-size:14px; margin:0; }
+.stack .row { display:grid; grid-template-columns:150px 220px minmax(0,1fr); gap:12px; padding:8px 0; border-top:1px solid var(--border); font-size:14px; }
+.stack .row:first-child { border-top:0; padding-top:0; } .stack .use { color:var(--text); } .stack .why { color:var(--text-2); }
+.flow { display:grid; grid-template-columns:40px minmax(0,1fr); gap:12px; margin-top:10px; } .flow:first-of-type { margin-top:0; }
+.flow b { font-size:15px; } .flow p { margin:2px 0 0; color:var(--text-2); font-size:14px; }
+.switch.off { display:none; }
 .foot { color:var(--muted); font-size:13px; margin-top:18px; }
 
 @media (max-width:720px) {
   .bar { gap:8px; } .switch { display:flex; width:100%; } .switch button { flex:1 1 0; padding:10px 4px; font-size:13px; }
   .bar .spacer { display:none; } .bar .btn { width:100%; }
   .tiles { grid-template-columns:repeat(2,minmax(0,1fr)); } h1 { font-size:23px; }
+  .stack .row { grid-template-columns:1fr; gap:2px; }
   .step { grid-template-columns:1fr; gap:6px; } .byline .more { display:none; }
 }
 @media print {
@@ -71,11 +77,11 @@ h1 { margin:6px 0 4px; font-size:27px; line-height:1.2; }
     <div class="eyebrow">GlowUp · presentation</div>
     <h1>Demo steps and presenter scripts</h1>
     <div class="byline">Christian Joshua Alamares · 4 December 2026<span class="more"> · app 1.3.4 · glowupapp.xyz</span></div>
-    <p class="lead">Pick the part (App or Website), the language and the length. Each step says what to <b>do</b> on screen and what to <b>say</b>. Summary is for a short slot; Detailed walks every screen. Print or save as PDF prints the version you are looking at.</p>
+    <p class="lead">Pick the part (App, Website, or Tech &amp; Q&amp;A for the tech stack and panel questions), the language and the length. Each step says what to <b>do</b> on screen and what to <b>say</b>. Summary is for a short slot; Detailed walks every screen. Print or save as PDF prints the version you are looking at.</p>
   </header>
 
   <div class="bar" role="toolbar" aria-label="Choose version">
-    <div class="switch" data-key="sys"><button data-v="app" aria-pressed="true">App</button><button data-v="web" aria-pressed="false">Website</button></div>
+    <div class="switch" data-key="sys"><button data-v="app" aria-pressed="true">App</button><button data-v="web" aria-pressed="false">Website</button><button data-v="tech" aria-pressed="false">Tech &amp; Q&amp;A</button></div>
     <div class="switch" data-key="lang"><button data-v="en" aria-pressed="true">English</button><button data-v="tl" aria-pressed="false">Taglish</button></div>
     <div class="switch" data-key="len"><button data-v="sum" aria-pressed="true">Summary</button><button data-v="det" aria-pressed="false">Detailed</button></div>
     <span class="spacer"></span>
@@ -275,10 +281,107 @@ const DATA = {
       ["Who can become an admin?", "Only accounts added by hand in the Firebase console. Signing up on the website does not make anyone an admin."],
       ["Can wrong AI data reach users?", "No. AI and imported data always arrive as Pending / not reviewed, and the app only shows approved, active entries."],
       ["Does the website cost money to run?", "It runs on the free tiers of Vercel and Firebase, and AI help uses the free quota."],
-      ["Where is user data kept?", "Each user's profile and scans can be read only by that user. The dashboard's scan activity is anonymous."]
+      ["Where is user data kept?", "In Firebase. A user's profile and scans can be read only by that user and by admins (for support). The dashboard's scan activity is anonymous."]
     ]
   }
 };
+
+/* Tech & Q&A part (4 Dec 2026). English only. Facts from docs/SOURCES_REGISTER.md, firestore.rules and the code. */
+const TECH = {
+  stack: [
+    ["Mobile app", "Unity 2022.3 (C#), Android 6.0 or newer", "One engine for the camera, AR and screens; written in C#; builds the Android app (APK)."],
+    ["AR Try-On", "ARCore + MediaPipe Face Landmarker", "Finds points on the face live, on the phone. The face video never leaves the phone."],
+    ["Reading labels", "Google ML Kit (text + barcode)", "Runs on the phone, free and fast, and works offline."],
+    ["Pack recognition", "MobileNet picture model", "Recognizes a pack by its look, on the phone."],
+    ["Accounts", "Firebase Authentication", "E-mail + password, Google sign-in and a 6-digit e-mail code. Google stores the passwords, not us."],
+    ["Database", "Cloud Firestore (Firebase)", "One shared database for the app and the website; see \"Why Firebase\" below."],
+    ["Admin website", "Plain HTML, CSS, JavaScript", "No build step, opens in any browser, easy to maintain."],
+    ["Hosting + server code", "Vercel (free plan)", "Hosts glowupapp.xyz and small server functions (api/) that keep secret keys off the phone."],
+    ["AI help", "Google Gemini, through our Vercel function", "The key is never inside the app. Requires sign-in, has a per-user limit, and stores nothing."],
+    ["Ingredient data", "EU CosIng, PubChem, BEAUTEE dataset, CureSkin flags", "Official or public sources; each one is listed in the Sources Register."],
+    ["Product data", "Open Beauty Facts (1,075 make-up products), brand websites, FDA Philippines list", "Real products, barcodes and ingredient lists; FDA Philippines for registration status."],
+    ["App download", "GitHub Releases + landing page QR", "Free; one link always gives the newest version."]
+  ],
+  firebase: [
+    "One database for both sides: an admin's change on the website reaches every phone, and a product sent from a phone appears on the website.",
+    "No server of our own to build, host, patch and secure. Compared with running our own server and SQL database, that removes a whole part of the work and its cost.",
+    "Login is built in (Firebase Authentication): password storage, reset e-mails and Google sign-in are handled by Google.",
+    "Security rules run on Google's side, so even a modified app cannot break them: a user reads only their own profile, the app can only add Pending entries and +1 to a scan count, and admins are added only by hand or by another admin's approval.",
+    "Works offline: the phone keeps its own copy of the catalogue, so scanning still works without internet.",
+    "Free (Spark plan) with hard daily limits: 50,000 reads and 20,000 writes a day. It can never send us a bill. The trade-off is that the database pauses for the rest of the day if a limit is reached, so the app keeps its own copy and only asks for what changed, at most every 10 minutes."
+  ],
+  flow: [
+    ["Read", "The camera reads the barcode and/or the ingredient text on the pack (ML Kit, on the phone)."],
+    ["Split", "The text is split into ingredient names. Label words in other languages count as the same ingredient: AQUA, EAU, AGUA = water; PARFUM = fragrance."],
+    ["Match the product", "By barcode, or by the ingredient list: if it is nearly the same as a catalogue product's list, it is that product (real name, brand, shades; +1 scan). Close calls show a short list to pick from, or None of these."],
+    ["Look up each ingredient", "GlowUp's database first, then the knowledge built into the app. Online, unknown ingredients are looked up too."],
+    ["Check against the profile", "Allergens, skin type, skin conditions and age, on the phone. The profile is never sent to the AI."],
+    ["Verdict", "If fewer than half the names could be checked, the result says incomplete, never \"nothing flagged\". An ingredient nobody has reviewed is never called safe."],
+    ["FDA Philippines", "Checked alongside. If it is slow, the result opens anyway and the FDA badge fills in when the answer arrives."],
+    ["Save", "Saved to Recent scans (the user's own). The dashboard only gets an anonymous count: safe, caution or harmful."]
+  ],
+  qa: [
+    { group: "Why we chose these tools", items: [
+      ["Why Unity and not Android Studio or Flutter?", "Camera, live AR on the face and the screens all live in one engine, in one language (C#). Unity can also build for iOS later without rewriting the app."],
+      ["Why Firebase?", "One shared database for the app and the website, built-in login, security rules enforced by Google, offline support, and a free plan that can never bill us. See the \"Why Firebase\" card above."],
+      ["Why not your own server with MySQL?", "We would have to host it, secure it, update it and pay for it. Firebase gives the same shared data with login and security rules included, for free at our size."],
+      ["Why Vercel?", "Free hosting for the website plus small server functions. Those functions hold the secret keys (the AI key), so the keys are never inside the app or the web page."],
+      ["Why ML Kit for reading labels?", "It runs on the phone: fast, free, and it works without internet. The website uses Tesseract.js and ZXing in the browser for the same job."],
+      ["Why Gemini?", "It can search the web and say where its answer came from. We only use it to describe or identify a product, never to decide whether something is safe."],
+      ["Does it work on iPhone?", "Not yet; the study is Android only. Unity can build for iOS, but that needs a Mac and Apple's AR (ARKit)."],
+      ["Which phones are supported?", "Android 6.0 or newer for the app. AR Try-On also needs a phone that supports ARCore (Google Play Services for AR); scanning and results do not."]
+    ]},
+    { group: "What if…", items: [
+      ["What if there is no internet?", "Scanning still works: the phone has its own copy of the catalogue and ingredient list. We confirmed this on 4 December while the database was paused. Signing up, saving to the account and Send for Review need the internet."],
+      ["What if the database is down or the free limit is reached?", "Firebase pauses until the next day; nothing is ever billed. The app keeps working from its copy. To stay under the limit, the phone only asks for what changed, at most every 10 minutes, instead of downloading everything."],
+      ["What if the product is not in GlowUp?", "The app says Not in catalog (after None of these if it suggested close matches). The user can Send for Review; it arrives on the website as Pending, and an admin checks it against the pack before anyone else sees it."],
+      ["What if the label is blurry, curved, shiny or in a dark room?", "The app helps with focus and light, stretches the contrast of a flat picture, and asks the user to hold steady. If the label still can't be read, the user can type the product in."],
+      ["What if only some ingredients are recognized?", "If fewer than half could be checked, the result says incomplete. It never says \"nothing flagged\" on half a list, and the result shows how many names were not recognized."],
+      ["What if an ingredient is not in the database?", "It shows as Not checked, never as safe. Online, the app looks it up, and new information goes to the admins as Needs review."],
+      ["What if two products have the same ingredient list?", "The match needs enough ingredients in common, both ways. A brand read on the label narrows it down. If it is still close, the user picks from a short list."],
+      ["What if someone scans shampoo, skin care or perfume?", "GlowUp is make-up only. Products that are not make-up, or whose kind is unclear, are not shown or recommended."],
+      ["What if the AI is wrong?", "The AI never decides safety; ingredient ratings and the user's profile do. Anything the AI or an import adds arrives as Pending / Needs review, and only approved, active entries reach users."],
+      ["What if someone sends fake or spam products?", "The database rules only let the app create Pending entries and add 1 to a scan count. Nothing reaches other users until an admin approves it."],
+      ["What if a user types a random allergen like \"Hotdog\"?", "It is refused: allergens must come from the ingredient list."],
+      ["What if someone guesses passwords?", "After 3 wrong passwords, that e-mail is locked for 5 minutes and Forgot Password is suggested. Firebase also has its own server-side limit."],
+      ["What if the user is under 13?", "Not allowed: the birthday picker stops at 13. Ages 13 to 17 need a parent or guardian's OK on the Terms."],
+      ["What if an admin deletes something by mistake?", "It goes to the Recycle bin first, can be restored, and is kept in the Archive for 30 days."],
+      ["What if an admin changes a product on the website?", "Phones pick it up within about 10 minutes, the next time the app checks for changes."],
+      ["What if the phone has no ARCore?", "AR Try-On can't run there; everything else (scan, result, profile, recent scans) works."],
+      ["What if the light is bad for Find My Tone?", "The sun button brightens the whole screen. The tone is measured from the skin colour in the photo (the ITA method), and the user can retake the photo or pick a tone by hand."],
+      ["What if the FDA Philippines site is slow?", "The result opens anyway; the FDA badge fills in when the answer comes."],
+      ["What if someone steals the AI key from the app?", "There is no key in the app. It lives only on Vercel; the app sends its sign-in token, and the server checks it and limits each user."],
+      ["What if many people use it at once?", "Firestore itself scales. Our limit is the free plan's daily quota, so the phones keep their own copy of the catalogue. For real public use we would move to the paid pay-as-you-go plan."]
+    ]},
+    { group: "Data and privacy", items: [
+      ["What data do you keep about a user?", "Account (name, e-mail), skin profile (skin type, tone, allergens, conditions, age from the birthday) and their scans. Health data is kept only with consent on the Terms, following the Data Privacy Act of 2012 (RA 10173)."],
+      ["Who can see my profile?", "The user, and admins for support. The dashboard's scan activity is anonymous: no user id."],
+      ["Is my profile sent to the AI?", "No. The check against the profile happens on the phone."],
+      ["Is the selfie stored?", "Find My Tone only needs the colour, and the user can delete the selfie on the same screen."],
+      ["Can I delete my account?", "Yes: Settings → Delete Account."]
+    ]},
+    { group: "Accuracy and limits", items: [
+      ["How accurate is it?", "It depends on the photo and on whether we know each ingredient. That is why the app says incomplete or Not checked instead of guessing, and why a Harmful rating needs a regulator's page as its reference."],
+      ["Where do the ratings come from?", "GlowUp's ingredient list, checked by admins against sources such as the EU CosIng database and the EU Cosmetics Regulation. Every source is listed in the Sources Register."],
+      ["Is it medical advice?", "No. It is a guide for buying decisions; the result screen says so."],
+      ["What are the limitations?", "Android only; make-up only; needs a readable label and good light; the catalogue only has the products we have added; AR colours are close but not exact; the free plan has daily limits."],
+      ["What would you add next?", "iOS, more products and brands, a paid plan for more users, and a dermatologist review of the ingredient rules."]
+    ]}
+  ]
+};
+
+function renderTech() {
+  let h = `<section class="card rise"><h2>Tech stack</h2><div class="stack">${TECH.stack.map(([layer, use, why]) =>
+    `<div class="row"><b>${esc(layer)}</b><span class="use">${esc(use)}</span><span class="why">${esc(why)}</span></div>`).join("")}</div></section>`;
+  h += `<section class="card rise"><h2>Why Firebase</h2><ul>${TECH.firebase.map(x => `<li>${esc(x)}</li>`).join("")}</ul></section>`;
+  h += `<section class="card rise"><h2>How a scan flows</h2>${TECH.flow.map(([t, x], i) =>
+    `<div class="flow"><div class="num">${i + 1}</div><div><b>${esc(t)}</b><p>${esc(x)}</p></div></div>`).join("")}</section>`;
+  TECH.qa.forEach((g, gi) => {
+    h += `<section class="card qa rise" style="animation-delay:${gi * 40}ms"><h2>${esc(g.group)}</h2>${g.items.map(([q, a]) => `<p class="q">${esc(q)}</p><p class="a">${esc(a)}</p>`).join("")}</section>`;
+  });
+  document.getElementById("out").innerHTML = h;
+  document.title = "GlowUp demo · Tech & Q&A";
+}
 
 const UI = {
   en: { steps:"Steps", time:"Speaking time", part:"Part", lang:"Language", prep:"Before you present", qa:"If the panel asks", doL:"Do on screen", sayL:"Say", min:"min" },
@@ -294,6 +397,8 @@ function render() {
   document.querySelectorAll(".switch").forEach(sw => {
     sw.querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.v === state[sw.dataset.key])));
   });
+  document.querySelectorAll('.switch[data-key="lang"], .switch[data-key="len"]').forEach(sw => sw.classList.toggle("off", state.sys === "tech"));
+  if (state.sys === "tech") return renderTech();
   const d = DATA[state.sys], t = UI[state.lang];
   const steps = d.steps.filter(s => s.mode === "both" || s.mode === state.len);
   const secs = steps.reduce((a, s) => a + s.sec, 0);
