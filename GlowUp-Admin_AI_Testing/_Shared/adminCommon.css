@@ -2549,7 +2549,15 @@ body:not(.layout-editing) .board.two-sides > .panel[data-side="side"] { grid-col
 .qf-route-strong { color: var(--ok); }
 .qf-route-check, .qf-route-weak { color: var(--warn); }
 .qf-table { width: 100%; border-collapse: collapse; font-size: var(--fs-sm); margin: calc(10 * var(--u)) 0; }
-.qf-table th, .qf-table td { text-align: left; vertical-align: top; padding: calc(8 * var(--u)); border-bottom: 1px solid var(--border); overflow-wrap: anywhere; }
+.qf-table th, .qf-table td { text-align: left; vertical-align: top; padding: calc(8 * var(--u)); border-bottom: 1px solid var(--border); }
+/* 4 Dec 2026 (owner PDF): "Fill from ...?" pop-up. Headings and field names never break inside a word; only the two value
+   columns wrap (long links may break anywhere). The pop-up is wider on big screens; on small ones the table scrolls sideways
+   inside it, never the page. */
+.modal-content.qf-compare { width: min(calc(1040 * var(--u)), 100%); }
+.qf-table-wrap { overflow-x: auto; }
+.qf-table th { white-space: nowrap; }
+.qf-table td:first-child, .qf-table th[scope="row"] { width: 1%; }
+.qf-table td:nth-child(3), .qf-table td:nth-child(4) { min-width: calc(180 * var(--u)); overflow-wrap: anywhere; }
 .qf-table tr.conflict { background: color-mix(in srgb, var(--warn) 8%, transparent); }
 .qf-table input[type="checkbox"] { width: calc(22 * var(--u)); height: calc(22 * var(--u)); }
 .qf-photo-list { list-style: none; padding: 0; margin: calc(10 * var(--u)) 0; display: grid; gap: calc(10 * var(--u)); }

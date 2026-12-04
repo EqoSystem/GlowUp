@@ -227,7 +227,7 @@ export function mountProductQuickFill({ brands, products, readForm, fill, openEx
             const conflictsOf = (key) => ((c.conflicts || []).find((x) => x.key === key) || { values: [] }).values;
             frame.box.insertAdjacentHTML("beforeend", `
                 <p class="modal-intro">Ticked values go into the form. A value the form already has is only replaced if you tick it. Nothing is saved until you press Save Product.</p>
-                <table class="qf-table"><thead><tr><th scope="col">Take</th><th scope="col">Field</th><th scope="col">In the form now</th><th scope="col">From the source</th></tr></thead><tbody>
+                <div class="qf-table-wrap"><table class="qf-table"><thead><tr><th scope="col">Take</th><th scope="col">Field</th><th scope="col">In the form now</th><th scope="col">From the source</th></tr></thead><tbody>
                 ${shownRows.map((r, at) => `<tr class="${r.kind}">
                     <td><input type="checkbox" data-row="${at}" ${r.apply ? "checked" : ""} aria-label="Take the ${escapeHtml(r.label.toLowerCase())} from the source"></td>
                     <th scope="row">${escapeHtml(r.label)}${r.kind === "conflict" ? '<br><small class="qf-warn">differs</small>' : ""}</th>
@@ -235,7 +235,7 @@ export function mountProductQuickFill({ brands, products, readForm, fill, openEx
                     <td>${escapeHtml(r.proposed.slice(0, 220))}<br><small class="muted">from ${escapeHtml(r.from || "the source")}</small>
                         ${conflictsOf(r.key).length ? `<br><small class="qf-warn">Sources disagree: ${conflictsOf(r.key).map((v) => `${escapeHtml(v.from)} says "${escapeHtml(v.value.slice(0, 80))}"`).join("; ")}</small>` : ""}</td>
                 </tr>`).join("")}
-                </tbody></table>
+                </tbody></table></div>
                 ${rows.some((r) => r.kind === "absent") ? `<p class="field-hint">Not given by this source (left as they are): ${escapeHtml(rows.filter((r) => r.kind === "absent").map((r) => r.label).join(", "))}.</p>` : ""}
                 <div class="modal-actions"><button type="button" class="cancel-btn" data-act="cancel">Cancel</button><button type="button" class="save-btn" data-act="ok">Fill the ticked values</button></div>`);
             frame.box.querySelector('[data-act="cancel"]').addEventListener("click", () => finish(null));
