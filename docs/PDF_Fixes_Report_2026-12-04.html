@@ -68,7 +68,7 @@
   .bar { flex: 1; height: 8px; background: var(--panel2); border-radius: 999px; overflow: hidden; min-width: 80px; }
   .bar i { display: block; height: 100%; border-radius: 999px; }
 
-  code { background: var(--panel2); border: 1px solid var(--line); padding: 1px 6px; border-radius: 6px; font-size: 13px; color: #f0d6e0; }
+  code { overflow-wrap: anywhere; background: var(--panel2); border: 1px solid var(--line); padding: 1px 6px; border-radius: 6px; font-size: 13px; color: #f0d6e0; }
   ul.clean { margin: 6px 0; padding-left: 20px; } ul.clean li { margin: 4px 0; }
   .muted { color: var(--mute); }
   footer { margin-top: 50px; color: var(--dim); font-size: 13px; border-top: 1px solid var(--line); padding-top: 14px; }
@@ -77,6 +77,8 @@
     .ba { grid-template-columns: 1fr; }
     h1 { font-size: 23px; }
     td:first-child { white-space: normal; }
+    th, td { padding: 8px 10px; }
+    table { table-layout: fixed; }
   }
 </style>
 </head>
@@ -86,7 +88,7 @@
 <header class="rise">
   <div class="eyebrow">GlowUp · Capstone fixes</div>
   <h1>Fixes report, 4 December 2026</h1>
-  <p class="sub">Prepared by Christian Joshua Alamares with Claude Code · from the owner's PDF task list</p>
+  <p class="sub">By Christian Joshua Alamares · owner PDF tasks</p>
 </header>
 
 <nav>
@@ -108,7 +110,7 @@
     <div class="tile"><b style="color:var(--after)">2</b><span>Curator tasks done</span></div>
     <div class="tile"><b>515</b><span>Unity tests, 4 old fails</span></div>
     <div class="tile"><b>0</b><span>tests made worse</span></div>
-    <div class="tile"><b>0</b><span>database records changed</span></div>
+    <div class="tile"><b>0</b><span>records changed</span></div>
   </div>
   <div class="card note">
     <p><b>Heads-up:</b> the Firestore free quota ran out on 4 Dec (a read at 13:56 PH time answered "Quota exceeded"). It resets at 16:00 PH time.
