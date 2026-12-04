@@ -41,8 +41,8 @@ h1 { margin:6px 0 4px; font-size:23px; line-height:1.25; }
 .tile b { display:block; font-size:19px; line-height:1.25; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .tile span { display:block; color:var(--muted); font-size:13px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 
-/* a card: coloured stripe on the left, coloured title, a faint tint of its colour */
-.card { --c:var(--accent); background:linear-gradient(color-mix(in srgb, var(--c) 7%, var(--surface)), var(--surface) 120px);
+/* a card: coloured stripe on the left and a coloured title */
+.card { --c:var(--accent); background:var(--surface);
   border:1px solid var(--border); border-left:4px solid var(--c); border-radius:var(--radius); padding:16px 16px; margin-bottom:12px; }
 .card h2 { margin:0 0 10px; font-size:17px; color:var(--c); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .card ul { margin:0; padding-left:20px; color:var(--text-2); font-size:15px; } .card li { margin:5px 0; }
